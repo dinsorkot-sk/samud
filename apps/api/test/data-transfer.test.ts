@@ -116,6 +116,18 @@ describe('import / export API', () => {
     expect((await post('model/res.partner/search_count', { domain: [['name', '=', 'Ok']] }, member)).body).toEqual({ count: 0 });
   });
 
+  it('accepts the active company context the web client sends with export and import', async () => {
+    const company = ((await post('model/res.company/search_read', { fields: ['id'], limit: 1 }, member)).body.records as unknown as { id: number }[])[0]!.id;
+    const context = { companyIds: [company] };
+    const csv = await post('model/res.partner/export', { domain: [['name', '=', 'One']], fields: ['name'], format: 'csv', context }, member);
+    expect(csv.status).toBe(200);
+    expect(csv.body.csv).toBe('name\r\nOne\r\n');
+    const dry = await post('model/res.partner/import', { csv: csv.body.csv, dryRun: true, context }, member);
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({ ok: true, dryRun: true });
+    expect((await post('model/res.partner/export', { fields: ['name'], context: { other: 1 } }, member)).status).toBe(400);
+  });
+
   it('accepts import bodies above the 100kb default while other routes keep it', async () => {
     const rows = Array.from({ length: 400 }, (_, i) => [`Bulk ${i} ${'x'.repeat(300)}`]);
     expect(JSON.stringify(rows).length).toBeGreaterThan(120_000);

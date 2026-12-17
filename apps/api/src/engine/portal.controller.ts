@@ -69,7 +69,7 @@ export class PortalController {
   @Header('Referrer-Policy', 'no-referrer')
   async read(@Headers('authorization') authorization?: string) {
     const match = credential.exec(authorization ?? '');
-    if (!match || !this.engine.config.tenants.has(match[1])) throw new NotFoundException('Portal link unavailable');
+    if (!match || !this.engine.hasTenant(match[1])) throw new NotFoundException('Portal link unavailable');
     const [, tenant, secret] = match;
     const store = new PortalTokenStore((await this.engine.tenant(tenant)).driver);
     const link = await store.find(secret);
@@ -91,7 +91,7 @@ export class PortalController {
   @Header('Referrer-Policy', 'no-referrer')
   async act(@Body() body: unknown, @Headers('authorization') authorization?: string) {
     const match = credential.exec(authorization ?? '');
-    if (!match || !this.engine.config.tenants.has(match[1])) throw new NotFoundException('Portal link unavailable');
+    if (!match || !this.engine.hasTenant(match[1])) throw new NotFoundException('Portal link unavailable');
     const [, tenant, secret] = match;
     const store = new PortalTokenStore((await this.engine.tenant(tenant)).driver);
     const link = await store.find(secret);

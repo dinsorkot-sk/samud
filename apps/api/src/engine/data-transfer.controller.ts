@@ -13,7 +13,10 @@ import { MAX_XLSX_BASE64_CHARS, parseXlsx } from './xlsx-import';
 const modelName = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/).max(120);
 const fieldPath = z.string().min(1).max(300);
 const cell = z.union([z.string().max(DATA_TRANSFER_LIMITS.maxCellChars), z.number(), z.boolean(), z.null()]);
+// the web client sends the active company with every call (context.companyIds)
+const companyIds = z.array(z.number().int().positive().max(2_147_483_647)).max(50).optional();
 const importContext = z.strictObject({
+  companyIds,
   lang: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
   tz: z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/).optional(),
   activeTest: z.boolean().optional(),
@@ -26,6 +29,7 @@ const exportRequest = z.strictObject({
   order: z.string().max(200).optional(),
   limit: z.number().int().min(1).max(DATA_TRANSFER_LIMITS.maxExportRecords).optional(),
   format: z.enum(['json', 'csv']).default('json'),
+  context: z.strictObject({ companyIds }).optional(),
 }).refine((b) => !(b.ids && b.domain), { message: 'Use either ids or domain' });
 
 const importOptions = {
@@ -70,15 +74,15 @@ export class DataTransferController {
     @Inject(AuthService) private readonly auth: AuthService,
   ) {}
 
-  private async env(caller: Caller): Promise<Env> {
+  private async env(caller: Caller, companyIds?: number[]): Promise<Env> {
     if (caller.bearerToken) {
       const authenticated = await this.auth.authenticate(caller.bearerToken);
-      return this.engine.env(authenticated.tenant, authenticated.uid);
+      return this.engine.env(authenticated.tenant, authenticated.uid, companyIds);
     }
     if (!this.engine.config.devAuth || caller.tenant === undefined || caller.uid === undefined) {
       throw new UnauthorizedException('A valid bearer token is required');
     }
-    return this.engine.env(caller.tenant, caller.uid);
+    return this.engine.env(caller.tenant, caller.uid, companyIds);
   }
 
   @Post('model/:model/export')
@@ -86,7 +90,7 @@ export class DataTransferController {
   async export(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const name = modelName.parse(model);
     const req = exportRequest.parse(body);
-    const env = await this.env(c);
+    const env = await this.env(c, req.context?.companyIds);
     const result = await new DataExportService(env).exportData(name, req.fields, {
       ...(req.ids ? { ids: req.ids } : {}),
       ...(req.domain ? { domain: req.domain as Domain } : {}),
@@ -102,7 +106,7 @@ export class DataTransferController {
     const name = modelName.parse(model);
     const req = importRequest.parse(body);
     // explicit lang / tz are validated (active language, known zone) and override the user's preferences
-    const env = await this.engine.withRequestContext(await this.env(c), { lang: req.context?.lang, tz: req.context?.tz });
+    const env = await this.engine.withRequestContext(await this.env(c, req.context?.companyIds), { lang: req.context?.lang, tz: req.context?.tz });
     const matrix = 'xlsx' in req ? await parseXlsx(req.xlsx) : 'csv' in req ? parseCsv(req.csv) : req;
     const { header, rows } = matrix;
     const activeTest = req.context?.activeTest;

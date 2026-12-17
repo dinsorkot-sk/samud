@@ -33,6 +33,8 @@ test.describe('Public SaaS Funnel', () => {
 
 test.describe('Authenticated Studio & Dynamic Workspace', () => {
   test('visits Studio (/studio/models, /studio/views) and Dynamic Workspace (/app/[actionXmlId] List/Kanban/Pivot/Graph/Form)', async ({ page }) => {
+    // signup installs the base modules of a new tenant (slow while other workers use the same API)
+    test.setTimeout(150_000);
     if (LOGIN_EMAIL && LOGIN_PASSWORD) {
       await page.goto('/login');
       await page.getByLabel(/Workspace/i).fill(TENANT);
@@ -49,7 +51,7 @@ test.describe('Authenticated Studio & Dynamic Workspace', () => {
       await page.getByRole('button', { name: /Create Workspace|Sign up|Continue/i }).click();
     }
 
-    await page.waitForURL(/\/app/, { timeout: 15_000 });
+    await page.waitForURL(/\/app/, { timeout: 60_000 });
 
     // Studio: Models
     await page.goto('/studio/models');

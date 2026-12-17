@@ -108,11 +108,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @nexa/web exec playwright install --with-deps chromium
+      # report PDFs (tax invoice / credit / debit note) are rendered by the API's own Playwright Chromium
+      - run: pnpm --filter @nexa/api exec playwright install chromium
+      # Ubuntu 24.04 blocks unprivileged user namespaces (AppArmor); the API launches Chromium with its sandbox on
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm build
       - name: Start API
         working-directory: apps/api
+        env:
+          # E2E: 2FA needs an auth key ring; reports need the report module; portal links share sale orders
+          NEXA_AUTH_KEYRING: '{"active":"e2e","keys":{"e2e":"5yNCUltLeHaq5M8XjuqAuoxoed9ksFSJtjIlZ1mICdI"}}'
         run: |
           cp .env.example .env
+          sed -i 's/^NEXA_MODULES=.*/NEXA_MODULES=base,mail,report/; s/^NEXA_PORTAL_MODELS=.*/NEXA_PORTAL_MODELS=x_move,x_sale_order/' .env
           nohup node dist/main.js > api.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS http://localhost:3001/health && exit 0

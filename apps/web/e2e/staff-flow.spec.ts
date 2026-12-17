@@ -24,7 +24,7 @@ function createDefaultState(): MockState {
 
 async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
   await page.context().addCookies([
-    { name: 'nexa_locale', value: 'th', domain: '127.0.0.1', path: '/' },
+    { name: 'nexa_locale', value: 'th', url: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000' },
   ]);
 
   await page.route('**/api/**', async (route) => {

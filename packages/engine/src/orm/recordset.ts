@@ -371,8 +371,9 @@ export class RecordsetImpl implements Recordset {
       await checkRecordRules(this.env, this.model, this.ids, 'read');
     }
     await this.loadColumns(checkOnLoad);
-    const out = this.ids.map((id) => {
-      const c = this.env.cache.get(this.model, id)!;
+    const loaded = await this.cachedRows();
+    const out = this.ids.map((id, index) => {
+      const c = loaded[index]!;
       const r: Vals = { id };
       if (versioned) r._row_version = c._row_version;
       for (const f of defs) if (isColumn(f)) r[f.name] = normalize(f, c[f.name], this.env.context.lang);
@@ -464,6 +465,22 @@ export class RecordsetImpl implements Recordset {
         if (f.type === 'many2one' && f.comodel && models.has(f.comodel)) { cache.invalidate(m.name); break; }
       }
     }
+  }
+
+  /**
+   * The cached rows of this recordset, taken in one synchronous step after a load. A write in another env on the
+   * same driver drops rows from every cache of the group, also while this env awaits its load: rows that are gone
+   * again are reloaded (rules were already checked by the first load).
+   */
+  private async cachedRows(): Promise<Vals[]> {
+    let rows = this.ids.map((id) => this.env.cache.get(this.model, id));
+    for (let attempt = 0; attempt < 5 && rows.some((r) => !r); attempt++) {
+      await this.loadColumns(false);
+      rows = rows.map((r, i) => r ?? this.env.cache.get(this.model, this.ids[i]!));
+    }
+    const gone = this.ids.filter((_, i) => !rows[i]);
+    if (gone.length) throw new MissingRecordError(`Records not found: ${this.model}(${gone.join(',')})`);
+    return rows as Vals[];
   }
 
   private async loadColumns(checkRules: boolean): Promise<void> {

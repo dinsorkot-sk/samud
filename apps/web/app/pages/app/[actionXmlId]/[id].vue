@@ -263,6 +263,30 @@ const statusLabel = computed(() => {
 
 const hasChatter = computed(() => !isNew.value && numericId.value !== null && 'message_ids' in fieldsMeta.value);
 
+/** Report templates (ir.actions.report) of this model; the Print button renders one of them as PDF. */
+const printReports = ref<Array<{ id: number; name: string }>>([]);
+
+async function loadPrintReports(): Promise<void> {
+  if (isNew.value || !modelName.value) {
+    printReports.value = [];
+    return;
+  }
+  try {
+    const res = await api.post<{ records: Array<{ id: number; name: string }> }>('/model/ir.actions.report/search_read', {
+      domain: [['model_name', '=', modelName.value]],
+      fields: ['id', 'name'],
+      order: 'id',
+    });
+    printReports.value = res.records ?? [];
+  } catch {
+    printReports.value = [];
+  }
+}
+
+const printMenuItems = computed(() => [
+  printReports.value.map((report) => ({ label: report.name, onSelect: () => void handlePrintPdf(report.id) })),
+]);
+
 async function loadButtons(): Promise<void> {
   if (isNew.value || numericId.value === null || !modelName.value) {
     buttons.value = [];
@@ -343,6 +367,7 @@ async function loadForm(): Promise<void> {
           { ids: [numericId.value], fields: readFields },
         ),
         loadButtons(),
+        loadPrintReports(),
       ]);
       const rec = readRes.records[0];
       if (!rec) {
@@ -525,7 +550,7 @@ async function runArchive(archived: boolean): Promise<void> {
   }
 }
 
-async function handlePrintPdf(): Promise<void> {
+async function handlePrintPdf(reportId: number): Promise<void> {
   if (isNew.value || numericId.value === null) return;
   printing.value = true;
   formError.value = null;
@@ -535,7 +560,8 @@ async function handlePrintPdf(): Promise<void> {
     if (auth.token.value) headers.Authorization = `Bearer ${auth.token.value}`;
     if (tenant.value) headers['x-nexa-tenant'] = tenant.value;
 
-    const blob = await $fetch<Blob>(`/ui/action/${actionXmlId.value}/pdf`, {
+    // the window action is not a report: render the chosen report template of the model
+    const blob = await $fetch<Blob>(`/reports/${reportId}/pdf`, {
       baseURL,
       method: 'POST',
       headers,
@@ -546,7 +572,7 @@ async function handlePrintPdf(): Promise<void> {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${actionXmlId.value}-${numericId.value}.pdf`;
+    link.download = `${modelName.value}-${numericId.value}-${reportId}.pdf`;
     link.click();
     URL.revokeObjectURL(url);
   } catch (err: unknown) {
@@ -571,7 +597,7 @@ async function handlePrintPdf(): Promise<void> {
         />
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-xl font-semibold tracking-tight">
+            <h1 class="text-xl font-semibold tracking-tight" data-testid="record-title">
               {{
                 isNew
                   ? `New ${actionMeta?.name || 'Record'}`
@@ -580,6 +606,7 @@ async function handlePrintPdf(): Promise<void> {
             </h1>
             <UBadge
               v-if="statusLabel"
+              data-testid="record-status"
               :label="statusLabel"
               color="primary"
               variant="subtle"
@@ -604,6 +631,7 @@ async function handlePrintPdf(): Promise<void> {
           <UButton
             v-for="btn in buttons"
             :key="buttonKey(btn)"
+            :data-testid="`record-button-${buttonKey(btn)}`"
             :label="buttonDisplayLabel(btn)"
             size="sm"
             color="neutral"
@@ -639,14 +667,28 @@ async function handlePrintPdf(): Promise<void> {
           />
 
           <UButton
+            v-if="printReports.length === 1"
+            data-testid="record-print"
             :label="t('staff.print')"
             icon="i-lucide-printer"
             color="neutral"
             variant="outline"
             size="sm"
             :loading="printing"
-            @click="handlePrintPdf"
+            @click="handlePrintPdf(printReports[0]!.id)"
           />
+          <UDropdownMenu v-else-if="printReports.length > 1" :items="printMenuItems">
+            <UButton
+              data-testid="record-print"
+              :label="t('staff.print')"
+              icon="i-lucide-printer"
+              trailing-icon="i-lucide-chevron-down"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :loading="printing"
+            />
+          </UDropdownMenu>
         </template>
 
         <UButton
@@ -698,6 +740,7 @@ async function handlePrintPdf(): Promise<void> {
 
     <UAlert
       v-if="formError"
+      data-testid="record-error"
       color="error"
       variant="subtle"
       icon="i-lucide-alert-triangle"
@@ -854,6 +897,7 @@ async function handlePrintPdf(): Promise<void> {
             @click="confirmModalOpen = false"
           />
           <UButton
+            data-testid="confirm-action"
             :label="buttonDisplayLabel(pendingButton) || t('reconciliation.confirmBtn')"
             color="primary"
             :loading="buttonRunning !== null"

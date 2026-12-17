@@ -34,6 +34,7 @@ beforeAll(async () => {
   vi.stubEnv('NEXA_REGISTRY_DIR', registryDir);
   vi.stubEnv('NEXA_TENANTS', 'dev');
   vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('NEXA_PORTAL_MODELS', 'res.partner');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -141,6 +142,17 @@ describe('platform tenant signup & lifecycle', () => {
     const loginToken = loginRes.body.accessToken as string;
     const meViaLogin = await request('GET', 'auth/me', undefined, loginToken);
     expect(meViaLogin.status).toBe(200);
+  });
+
+  it('serves portal links of a signup tenant (not listed in NEXA_TENANTS)', async () => {
+    const created = await request('POST', 'model/res.partner/create', { values: { name: 'Portal Buyer' } }, signupToken);
+    expect(created.status).toBe(200);
+    const id = (created.body.ids as number[])[0];
+    const link = await request('POST', 'portal/links', { model: 'res.partner', recordId: id, fields: ['name'] }, signupToken);
+    expect(link.status).toBe(201);
+    const read = await request('POST', 'portal/read', undefined, link.body.token as string);
+    expect(read.status).toBe(200);
+    expect(JSON.stringify(read.body)).toContain('Portal Buyer');
   });
 
   it('persists registered tenants across registry reloads', () => {

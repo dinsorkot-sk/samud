@@ -50,3 +50,4 @@ team/PROPOSAL.md
 team/review/
 ref/*
 .claude/settings.local.json
+apps/web/e2e/.state/

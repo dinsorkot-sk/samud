@@ -334,6 +334,7 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
 
               <UDropdownMenu :items="userMenuItems">
                 <UButton
+                  data-testid="user-menu"
                   :label="auth.me.value?.name || 'User'"
                   icon="i-lucide-user"
                   trailing-icon="i-lucide-chevron-down"
