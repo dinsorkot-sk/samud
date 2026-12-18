@@ -1,0 +1,1512 @@
+{
+  "name": "th_pos",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Point of Sale (POS)",
+  "description": "Offline-capable Point of Sale with registers, sessions, orders, Thai Abbreviated Tax Invoices (ABB), and automatic GL posting.",
+  "modules": ["base"],
+  "requires": {
+    "packs": ["th_accounting", "th_product", "th_inventory"]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_pos_user",
+        "model": "res.groups",
+        "values": {
+          "name": "POS / User",
+          "code": "th_pos.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [["code", "=", "base.group_user"]]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_pos_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "POS / Manager",
+          "code": "th_pos.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [{ "$ref": "group_pos_user" }]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_pos_config",
+        "description": "POS Register"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_code",
+        "type": "char",
+        "label": "Register Code",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_name",
+        "type": "char",
+        "label": "Register Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_receipt_prefix",
+        "type": "char",
+        "label": "Receipt Prefix",
+        "default": "ABB/"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_journal_code",
+        "type": "char",
+        "label": "Journal Code",
+        "default": "SAL"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_config",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_pos_config",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_pos_config",
+        "field": "x_active"
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_pos_session",
+        "description": "POS Session"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_name",
+        "type": "char",
+        "label": "Session",
+        "defaultExpr": "sequence_next('th_pos.session')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_config_id",
+        "type": "many2one",
+        "comodel": "x_pos_config",
+        "label": "Register",
+        "required": true,
+        "ondelete": "restrict",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_user_id",
+        "type": "many2one",
+        "comodel": "res.users",
+        "label": "Cashier",
+        "required": true,
+        "defaultExpr": "user.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_opened_at",
+        "type": "datetime",
+        "label": "Opened At"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_closed_at",
+        "type": "datetime",
+        "label": "Closed At"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_opening_cash",
+        "type": "float",
+        "label": "Opening Cash",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_closing_cash",
+        "type": "float",
+        "label": "Closing Cash",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_total_sales",
+        "type": "float",
+        "label": "Total Sales",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_order_count",
+        "type": "integer",
+        "label": "Order Count",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "default": "opening",
+        "required": true,
+        "selection": [
+          ["opening", "Opening"],
+          ["opened", "Opened"],
+          ["closed", "Closed"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_session",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_pos_session",
+        "field": "x_name"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_pos_session",
+        "constraints": [
+          {
+            "name": "non_negative_opening_cash",
+            "expression": "(x_opening_cash or 0) >= 0",
+            "fields": ["x_opening_cash"],
+            "message": "Opening cash must be zero or positive"
+          },
+          {
+            "name": "non_negative_closing_cash",
+            "expression": "(x_closing_cash or 0) >= 0",
+            "fields": ["x_closing_cash"],
+            "message": "Closing cash must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_pos_order",
+        "description": "POS Order"
+      }
+    },
+    {
+      "model": {
+        "name": "x_pos_order_line",
+        "description": "POS Order Line"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_name",
+        "type": "char",
+        "label": "ABB Receipt No.",
+        "defaultExpr": "sequence_next('th_pos.order')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_session_id",
+        "type": "many2one",
+        "comodel": "x_pos_session",
+        "label": "Session",
+        "required": true,
+        "ondelete": "restrict",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "comodel": "res.partner",
+        "label": "Customer"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_date",
+        "type": "date",
+        "label": "Date",
+        "required": true,
+        "defaultExpr": "today"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_payment_method",
+        "type": "selection",
+        "label": "Payment Method",
+        "default": "cash",
+        "required": true,
+        "selection": [
+          ["cash", "Cash"],
+          ["promptpay", "PromptPay"],
+          ["card", "Card"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_subtotal",
+        "type": "float",
+        "label": "Subtotal",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_vat_amount",
+        "type": "float",
+        "label": "VAT 7%",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_total_amount",
+        "type": "float",
+        "label": "Total Amount",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_paid_amount",
+        "type": "float",
+        "label": "Paid Amount",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_change_amount",
+        "type": "float",
+        "label": "Change",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_client_uid",
+        "type": "char",
+        "label": "Client UID"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_move_id",
+        "type": "many2one",
+        "comodel": "x_move",
+        "label": "Journal Entry",
+        "readonly": true,
+        "writeGroups": ["base.group_system"]
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "default": "draft",
+        "required": true,
+        "selection": [
+          ["draft", "Draft"],
+          ["posted", "Posted"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_pos_order",
+        "field": "x_name"
+      }
+    },
+
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_order_id",
+        "type": "many2one",
+        "comodel": "x_pos_order",
+        "label": "POS Order",
+        "required": true,
+        "ondelete": "cascade",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_product_id",
+        "type": "many2one",
+        "comodel": "x_product",
+        "label": "Product"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_description",
+        "type": "char",
+        "label": "Description"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_qty",
+        "type": "float",
+        "label": "Quantity",
+        "default": 1,
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_unit_price",
+        "type": "float",
+        "label": "Unit Price",
+        "default": 0,
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_vat_rate",
+        "type": "float",
+        "label": "VAT %",
+        "default": 7
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_subtotal",
+        "type": "float",
+        "label": "Subtotal",
+        "aggregator": "sum",
+        "store": true,
+        "computeExpr": "round((x_qty or 0) * (x_unit_price or 0), 2)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order_line",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_pos_order_line",
+        "field": "x_description"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_pos_order_line",
+        "constraints": [
+          {
+            "name": "positive_qty",
+            "expression": "(x_qty or 0) > 0",
+            "fields": ["x_qty"],
+            "message": "Quantity must be greater than zero"
+          },
+          {
+            "name": "non_negative_unit_price",
+            "expression": "(x_unit_price or 0) >= 0",
+            "fields": ["x_unit_price"],
+            "message": "Unit price must be zero or positive"
+          }
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_pos_order",
+        "name": "x_line_ids",
+        "type": "one2many",
+        "comodel": "x_pos_order_line",
+        "inverseName": "x_order_id",
+        "label": "Order Lines"
+      }
+    },
+
+    {
+      "record": {
+        "id": "seq_pos_session",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "POS Session",
+          "code": "th_pos.session",
+          "prefix": "POS/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_pos_order",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "POS ABB Receipt",
+          "code": "th_pos.order",
+          "prefix": "ABB/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "pos_config_default",
+        "model": "x_pos_config",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_code": "POS-01",
+          "x_name": "Main Register (POS-01)",
+          "x_receipt_prefix": "ABB/",
+          "x_journal_code": "SAL",
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_pos_config_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_config pos user",
+          "model_name": "x_pos_config",
+          "group_id": { "$ref": "group_pos_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_config_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_config pos manager",
+          "model_name": "x_pos_config",
+          "group_id": { "$ref": "group_pos_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_config_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_config system",
+          "model_name": "x_pos_config",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_pos_session_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_session pos user",
+          "model_name": "x_pos_session",
+          "group_id": { "$ref": "group_pos_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_session_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_session pos manager",
+          "model_name": "x_pos_session",
+          "group_id": { "$ref": "group_pos_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_session_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_session system",
+          "model_name": "x_pos_session",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_pos_order_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order pos user",
+          "model_name": "x_pos_order",
+          "group_id": { "$ref": "group_pos_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_order_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order pos manager",
+          "model_name": "x_pos_order",
+          "group_id": { "$ref": "group_pos_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_order_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order system",
+          "model_name": "x_pos_order",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_pos_order_line_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order_line pos user",
+          "model_name": "x_pos_order_line",
+          "group_id": { "$ref": "group_pos_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_order_line_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order_line pos manager",
+          "model_name": "x_pos_order_line",
+          "group_id": { "$ref": "group_pos_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_pos_order_line_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_pos_order_line system",
+          "model_name": "x_pos_order_line",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "rule_pos_config_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_pos_config company",
+          "model_name": "x_pos_config",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_pos_session_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_pos_session company",
+          "model_name": "x_pos_session",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_pos_order_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_pos_order company",
+          "model_name": "x_pos_order",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_pos_order_line_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_pos_order_line company",
+          "model_name": "x_pos_order_line",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_pos_session",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_pos_session",
+          "state_field": "x_state",
+          "initial_state": "opening",
+          "locks": [
+            {
+              "states": ["closed"],
+              "writable": ["x_closed_at", "x_total_sales", "x_order_count", "x_closing_cash"],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_pos_session_open",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_pos_session",
+          "key": "open",
+          "name": "Open Session",
+          "from": ["opening"],
+          "to": "opened",
+          "already": "error",
+          "groups": ["th_pos.user", "th_pos.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_pos_session_close",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_pos_session",
+          "key": "close",
+          "name": "Close Session",
+          "from": ["opened"],
+          "to": "closed",
+          "already": "error",
+          "groups": ["th_pos.user", "th_pos.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_session_open",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_pos.session_open",
+          "name": "Open Session",
+          "model_name": "x_pos_session",
+          "type": "transition",
+          "transition": "open"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_session_close",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_pos.session_close",
+          "name": "Close Session",
+          "model_name": "x_pos_session",
+          "type": "transition",
+          "transition": "close"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_pos_session_open",
+        "model": "ir.button",
+        "values": {
+          "name": "Open Session",
+          "model_name": "x_pos_session",
+          "action": "th_pos.session_open",
+          "guard": "x_state == 'opening'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_pos_user" },
+                { "$ref": "group_pos_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_pos_session_close",
+        "model": "ir.button",
+        "values": {
+          "name": "Close Session",
+          "model_name": "x_pos_session",
+          "action": "th_pos.session_close",
+          "guard": "x_state == 'opened'",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_pos_user" },
+                { "$ref": "group_pos_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_session_stamp_open",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_pos.session_stamp_open",
+          "name": "Stamp POS Session Opened Timestamp",
+          "model_name": "x_pos_session",
+          "type": "script",
+          "code": "const now = new Date().toISOString();\nconst rows = env.model('x_pos_session').search([['id', 'in', records.ids]], { fields: ['id', 'x_state', 'x_opened_at'] });\nfor (const s of rows) {\n  if (s.x_state === 'opened' && !s.x_opened_at) {\n    env.model('x_pos_session').write([s.id], { x_opened_at: now });\n  }\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_pos_session_opened",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_pos_session\"]",
+          "key": "th_pos.session_opened",
+          "name": "Record opened timestamp when POS session opens",
+          "model_name": "x_pos_session",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "opened"],
+              ["x_opened_at", "=", false]
+            ]
+          },
+          "action": "th_pos.session_stamp_open"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_session_aggregate_close",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_pos.session_aggregate_close",
+          "name": "Aggregate Posted Orders on POS Session Close",
+          "model_name": "x_pos_session",
+          "type": "script",
+          "code": "const cents = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst now = new Date().toISOString();\nconst rows = env.model('x_pos_session').search([['id', 'in', records.ids]], { fields: ['id', 'x_state', 'x_closed_at'] });\nfor (const s of rows) {\n  if (s.x_state !== 'closed' || s.x_closed_at) continue;\n  const orders = env.model('x_pos_order').search([['x_session_id', '=', s.id], ['x_state', '=', 'posted']], { fields: ['id', 'x_total_amount'] });\n  let totalSales = 0;\n  for (const o of orders) {\n    totalSales = cents(totalSales + Number(o.x_total_amount || 0));\n  }\n  env.model('x_pos_session').write([s.id], {\n    x_closed_at: now,\n    x_total_sales: totalSales,\n    x_order_count: orders.length\n  });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_pos_session_closed",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_pos_session\", \"x_pos_order\"]",
+          "key": "th_pos.session_closed",
+          "name": "Aggregate posted orders when POS session closes",
+          "model_name": "x_pos_session",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "closed"],
+              ["x_closed_at", "=", false]
+            ]
+          },
+          "action": "th_pos.session_aggregate_close"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_pos_order",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_pos_order",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            {
+              "states": ["posted"],
+              "writable": ["x_subtotal", "x_vat_amount", "x_total_amount", "x_change_amount", "x_move_id"],
+              "unlink": false
+            },
+            {
+              "states": ["cancelled"],
+              "writable": [],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_pos_order_pay_post",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_pos_order",
+          "key": "pay_post",
+          "name": "Pay & Post ABB Receipt",
+          "from": ["draft"],
+          "to": "posted",
+          "already": "error",
+          "groups": ["th_pos.user", "th_pos.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_line_ids.count() > 0",
+              "message": "POS order must have at least one line item before payment. / คำสั่งซื้อต้องมีอย่างน้อย 1 รายการก่อนชำระเงิน"
+            },
+            {
+              "expr": "!x_move_id",
+              "message": "POS order is already posted to accounting. / คำสั่งซื้อนี้ถูกบันทึกบัญชีแล้ว"
+            },
+            {
+              "expr": "(x_paid_amount or 0) >= round(x_line_ids.sum('x_subtotal') + round(x_line_ids.sum('x_subtotal') * 0.07, 2), 2)",
+              "message": "Paid amount is less than total amount due. / ยอดเงินที่ชำระน้อยกว่ายอดรวมที่ต้องชำระ"
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_pos_order_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_pos_order",
+          "key": "cancel",
+          "name": "Cancel Order",
+          "from": ["draft"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_pos.user", "th_pos.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_order_pay_post",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_pos.order_pay_post",
+          "name": "Pay & Post ABB Receipt",
+          "model_name": "x_pos_order",
+          "type": "transition",
+          "transition": "pay_post"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_order_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_pos.order_cancel",
+          "name": "Cancel Order",
+          "model_name": "x_pos_order",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_pos_order_pay_post",
+        "model": "ir.button",
+        "values": {
+          "name": "Pay & Post ABB Receipt",
+          "model_name": "x_pos_order",
+          "action": "th_pos.order_pay_post",
+          "guard": "x_state == 'draft'",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_pos_user" },
+                { "$ref": "group_pos_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_pos_order_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_pos_order",
+          "action": "th_pos.order_cancel",
+          "guard": "x_state == 'draft'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_pos_user" },
+                { "$ref": "group_pos_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_pos_order_post_gl",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_pos.order_post_gl",
+          "name": "Compute Totals and Post Balanced GL Entry for POS ABB Receipt",
+          "model_name": "x_pos_order",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst cents = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = env.model('x_pos_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_session_id', 'x_partner_id', 'x_date', 'x_payment_method', 'x_paid_amount', 'x_move_id', 'x_state', 'x_company_id'] });\nfor (const order of rows) {\n  if (order.x_state !== 'posted' || idOf(order.x_move_id)) continue;\n  const lines = env.model('x_pos_order_line').search([['x_order_id', '=', order.id]], { fields: ['id', 'x_qty', 'x_unit_price', 'x_subtotal'] });\n  if (!lines.length) raise('POS order must have at least one line item before payment.');\n  let subtotal = 0;\n  for (const l of lines) {\n    const lineSub = l.x_subtotal !== undefined && l.x_subtotal !== null ? Number(l.x_subtotal) : cents(Number(l.x_qty || 0) * Number(l.x_unit_price || 0));\n    subtotal = cents(subtotal + lineSub);\n  }\n  const vat = cents(subtotal * 0.07);\n  const total = cents(subtotal + vat);\n  const paid = cents(order.x_paid_amount);\n  if (paid < total) raise('Paid amount is less than total amount due.');\n  const change = Math.max(0, cents(paid - total));\n  const companyId = idOf(order.x_company_id);\n  const ref = 'POS #' + order.id + ' ' + (order.x_name || '');\n  const [existing] = env.model('x_move').search([['x_ref', '=', ref], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n  if (existing) {\n    env.model('x_pos_order').write([order.id], { x_subtotal: subtotal, x_vat_amount: vat, x_total_amount: total, x_change_amount: change, x_move_id: existing.id });\n    continue;\n  }\n  const [comp] = env.model('res.company').search([['id', '=', companyId]], { fields: ['name', 'currency_id'], limit: 1 });\n  const compName = comp && comp.name ? comp.name : ('company #' + companyId);\n  const currencyId = comp && comp.currency_id ? idOf(comp.currency_id) : false;\n  let journalCode = 'SAL';\n  const sessionId = idOf(order.x_session_id);\n  if (sessionId) {\n    const [sess] = env.model('x_pos_session').search([['id', '=', sessionId]], { fields: ['x_config_id'], limit: 1 });\n    const configId = sess ? idOf(sess.x_config_id) : false;\n    if (configId) {\n      const [cfg] = env.model('x_pos_config').search([['id', '=', configId]], { fields: ['x_journal_code'], limit: 1, activeTest: false });\n      if (cfg && cfg.x_journal_code) journalCode = cfg.x_journal_code;\n    }\n  }\n  const [acCash] = env.model('x_account').search([['x_code', '=', '1110'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acRev] = env.model('x_account').search([['x_code', '=', '4100'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acVat] = env.model('x_account').search([['x_code', '=', '2150'], ['x_company_id', '=', companyId]], { limit: 1 });\n  let [jr] = env.model('x_journal').search([['x_code', '=', journalCode], ['x_company_id', '=', companyId]], { limit: 1 });\n  if (!jr && journalCode !== 'SAL') {\n    [jr] = env.model('x_journal').search([['x_code', '=', 'SAL'], ['x_company_id', '=', companyId]], { limit: 1 });\n  }\n  if (!acCash || !acRev || !acVat || !jr || !currencyId) raise('Cannot post POS receipt: accounts 1110/4100/2150, SAL journal or company currency is missing for ' + compName + '. / ไม่สามารถบันทึกบัญชีใบเสร็จ POS ได้: ไม่พบบัญชี 1110/4100/2150 สมุดรายวัน SAL หรือสกุลเงินของบริษัท ' + compName);\n  const partnerId = idOf(order.x_partner_id);\n  const moveId = env.model('x_move').create({ x_move_type: 'entry', x_journal_id: jr.id, x_partner_id: partnerId || false, x_date: order.x_date || today, x_ref: ref, x_vat_rate: 7, x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId })[0];\n  const label = (order.x_name || ('POS #' + order.id)) + ' (' + (order.x_payment_method || 'cash') + ')';\n  const addLine = (acc, role, debit, credit, name) => {\n    if (debit <= 0 && credit <= 0) return;\n    const vals = { x_move_id: moveId, x_account_id: acc.id, x_role: role, x_name: name, x_debit: debit, x_credit: credit, x_amount_currency: cents(debit - credit), x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId };\n    if (partnerId) vals.x_partner_id = partnerId;\n    env.model('x_move_line').create(vals);\n  };\n  addLine(acCash, 'bank', total, 0, 'POS Cash/Bank receipt ' + label);\n  addLine(acRev, 'base', 0, subtotal, 'POS Sales revenue ' + label);\n  addLine(acVat, 'vat', 0, vat, 'POS Output VAT 7% ' + label);\n  env.model('x_move').write([moveId], { x_auto_post: true });\n  env.model('x_pos_order').write([order.id], { x_subtotal: subtotal, x_vat_amount: vat, x_total_amount: total, x_change_amount: change, x_move_id: moveId });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_pos_order_post_gl",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_pos_order\", \"x_pos_order_line\", \"x_pos_session\", \"x_pos_config\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_pos.order_post_gl",
+          "name": "Compute totals and post balanced GL entry when POS order is paid and posted",
+          "model_name": "x_pos_order",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "posted"],
+              ["x_move_id", "=", false]
+            ]
+          },
+          "action": "th_pos.order_post_gl"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "report_pos_abb_receipt",
+        "model": "ir.actions.report",
+        "values": {
+          "name": "ใบกำกับภาษีอย่างย่อ / ABB Tax Invoice",
+          "model_name": "x_pos_order",
+          "body_html": "<h1>ใบกำกับภาษีอย่างย่อ / ABB Tax Invoice</h1>{% if x_state != 'posted' %}<p><strong>ร่าง ยังไม่ใช่เอกสารภาษี / DRAFT, not a tax document</strong></p>{% endif %}<p><strong>{{ x_company_id.name }}</strong><br>เลขประจำตัวผู้เสียภาษีอากร / Tax ID: {{ x_company_id.partner_id.vat }}</p><p>เลขที่ใบเสร็จ / ABB No.: <strong>{{ x_name }}</strong><br>วันที่ / Date: {{ x_date | date }}<br>วิธีชำระเงิน / Payment Method: {{ x_payment_method }}</p><table><thead><tr><th>รายการ / Item</th><th>จำนวน / Qty</th><th>ราคาต่อหน่วย / Unit Price</th><th>รวม / Subtotal</th></tr></thead><tbody>{% for line in x_line_ids %}<tr><td>{{ line.x_description or line.x_product_id.x_name }}</td><td>{{ line.x_qty }}</td><td>{{ line.x_unit_price }}</td><td>{{ line.x_subtotal }}</td></tr>{% endfor %}</tbody></table><table><tr><td>มูลค่าสินค้าก่อนภาษี / Subtotal</td><td>{{ x_subtotal }}</td></tr><tr><td>ภาษีมูลค่าเพิ่ม 7% / VAT 7%</td><td>{{ x_vat_amount }}</td></tr><tr><td><strong>รวมสุทธิ / Grand Total (THB)</strong></td><td><strong>{{ x_total_amount }}</strong></td></tr><tr><td>รับเงิน / Paid</td><td>{{ x_paid_amount }}</td></tr><tr><td>เงินทอน / Change</td><td>{{ x_change_amount }}</td></tr></table><p><strong>VAT INCLUDED / ราคารวมภาษีมูลค่าเพิ่มแล้ว</strong></p>"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "pos_root",
+        "name": "POS",
+        "sequence": 48,
+        "groups": ["th_pos.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "pos_orders",
+        "name": "POS Orders",
+        "parent": "pos_root",
+        "model": "x_pos_order",
+        "sequence": 10,
+        "groups": ["th_pos.user"],
+        "viewTypes": ["list", "form", "pivot"]
+      }
+    },
+    {
+      "menu": {
+        "id": "pos_sessions",
+        "name": "POS Sessions",
+        "parent": "pos_root",
+        "model": "x_pos_session",
+        "sequence": 20,
+        "groups": ["th_pos.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "pos_configs",
+        "name": "Registers",
+        "parent": "pos_root",
+        "model": "x_pos_config",
+        "sequence": 30,
+        "groups": ["th_pos.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "pos_config_list",
+        "model": "x_pos_config",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_receipt_prefix" } },
+            { "tag": "field", "attrs": { "name": "x_journal_code" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "pos_config_form",
+        "model": "x_pos_config",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_receipt_prefix" } },
+                    { "tag": "field", "attrs": { "name": "x_journal_code" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "pos_session_list",
+        "model": "x_pos_session",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_config_id" } },
+            { "tag": "field", "attrs": { "name": "x_user_id" } },
+            { "tag": "field", "attrs": { "name": "x_opened_at" } },
+            { "tag": "field", "attrs": { "name": "x_closed_at" } },
+            { "tag": "field", "attrs": { "name": "x_order_count" } },
+            { "tag": "field", "attrs": { "name": "x_total_sales" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "pos_session_form",
+        "model": "x_pos_session",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_config_id" } },
+                    { "tag": "field", "attrs": { "name": "x_user_id" } },
+                    { "tag": "field", "attrs": { "name": "x_opened_at" } },
+                    { "tag": "field", "attrs": { "name": "x_closed_at" } },
+                    { "tag": "field", "attrs": { "name": "x_opening_cash" } },
+                    { "tag": "field", "attrs": { "name": "x_closing_cash" } },
+                    { "tag": "field", "attrs": { "name": "x_order_count" } },
+                    { "tag": "field", "attrs": { "name": "x_total_sales" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "pos_order_list",
+        "model": "x_pos_order",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_session_id" } },
+            { "tag": "field", "attrs": { "name": "x_date" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_payment_method" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal" } },
+            { "tag": "field", "attrs": { "name": "x_vat_amount" } },
+            { "tag": "field", "attrs": { "name": "x_total_amount" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "pos_order_form",
+        "model": "x_pos_order",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_session_id" } },
+                    { "tag": "field", "attrs": { "name": "x_date" } },
+                    { "tag": "field", "attrs": { "name": "x_partner_id" } },
+                    { "tag": "field", "attrs": { "name": "x_payment_method" } },
+                    { "tag": "field", "attrs": { "name": "x_subtotal" } },
+                    { "tag": "field", "attrs": { "name": "x_vat_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_total_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_paid_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_change_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_client_uid" } },
+                    { "tag": "field", "attrs": { "name": "x_move_id", "groups": ["th_accounting.user"] } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Order Lines" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_line_ids" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "pos_order_pivot",
+        "model": "x_pos_order",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_payment_method", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_state", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_vat_amount", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_total_amount", "type": "measure" } }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "pos_order_line_list",
+        "model": "x_pos_order_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_order_id" } },
+            { "tag": "field", "attrs": { "name": "x_product_id" } },
+            { "tag": "field", "attrs": { "name": "x_description" } },
+            { "tag": "field", "attrs": { "name": "x_qty" } },
+            { "tag": "field", "attrs": { "name": "x_unit_price" } },
+            { "tag": "field", "attrs": { "name": "x_vat_rate" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "pos_order_line_form",
+        "model": "x_pos_order_line",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_order_id" } },
+                    { "tag": "field", "attrs": { "name": "x_product_id" } },
+                    { "tag": "field", "attrs": { "name": "x_description" } },
+                    { "tag": "field", "attrs": { "name": "x_qty" } },
+                    { "tag": "field", "attrs": { "name": "x_unit_price" } },
+                    { "tag": "field", "attrs": { "name": "x_vat_rate" } },
+                    { "tag": "field", "attrs": { "name": "x_subtotal" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

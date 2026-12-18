@@ -1,0 +1,1305 @@
+{
+  "name": "th_mrp",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Manufacturing (MRP)",
+  "description": "Bills of Materials, work centers, manufacturing orders, work orders, component consumption with inventory integration, and scheduled overdue production alerts.",
+  "modules": ["base"],
+  "requires": {
+    "packs": ["th_accounting", "th_product", "th_inventory"]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_mrp_user",
+        "model": "res.groups",
+        "values": {
+          "name": "Manufacturing / User",
+          "code": "th_mrp.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [["code", "=", "base.group_user"]]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_mrp_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Manufacturing / Manager",
+          "code": "th_mrp.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [{ "$ref": "group_mrp_user" }]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_mrp_workcenter",
+        "description": "Work Center"
+      }
+    },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_code", "type": "char", "label": "Code", "required": true } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_name", "type": "char", "label": "Work Center Name", "required": true } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_capacity", "type": "float", "label": "Capacity", "default": 1 } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_cost_per_hour", "type": "float", "label": "Cost per Hour", "default": 0 } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_efficiency", "type": "float", "label": "Efficiency (%)", "default": 100 } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "field": { "model": "x_mrp_workcenter", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_mrp_workcenter", "field": "x_name" } },
+    { "activeField": { "model": "x_mrp_workcenter", "field": "x_active" } },
+    {
+      "expressions": {
+        "model": "x_mrp_workcenter",
+        "constraints": [
+          {
+            "name": "x_mrp_workcenter_capacity_positive",
+            "expression": "(x_capacity or 0) > 0",
+            "fields": ["x_capacity"],
+            "message": "Work center capacity must be greater than zero."
+          },
+          {
+            "name": "x_mrp_workcenter_cost_nonnegative",
+            "expression": "(x_cost_per_hour or 0) >= 0",
+            "fields": ["x_cost_per_hour"],
+            "message": "Work center cost per hour cannot be negative."
+          },
+          {
+            "name": "x_mrp_workcenter_efficiency_positive",
+            "expression": "(x_efficiency or 0) > 0",
+            "fields": ["x_efficiency"],
+            "message": "Work center efficiency must be greater than zero."
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_mrp_bom",
+        "description": "Bill of Materials"
+      }
+    },
+    { "field": { "model": "x_mrp_bom", "name": "x_code", "type": "char", "label": "BoM Code", "defaultExpr": "sequence_next('th_mrp.bom')" } },
+    { "field": { "model": "x_mrp_bom", "name": "x_name", "type": "char", "label": "BoM Name", "required": true } },
+    { "field": { "model": "x_mrp_bom", "name": "x_product_id", "type": "many2one", "comodel": "x_product", "label": "Finished Product", "required": true } },
+    { "field": { "model": "x_mrp_bom", "name": "x_qty", "type": "float", "label": "Quantity", "digits": [16, 4], "default": 1, "required": true } },
+    { "field": { "model": "x_mrp_bom", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "field": { "model": "x_mrp_bom", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_mrp_bom", "field": "x_name" } },
+    { "activeField": { "model": "x_mrp_bom", "field": "x_active" } },
+    {
+      "expressions": {
+        "model": "x_mrp_bom",
+        "constraints": [
+          {
+            "name": "x_mrp_bom_qty_positive",
+            "expression": "(x_qty or 0) > 0",
+            "fields": ["x_qty"],
+            "message": "Bill of Materials quantity must be greater than zero."
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_mrp_bom_line",
+        "description": "BoM Component"
+      }
+    },
+    { "field": { "model": "x_mrp_bom_line", "name": "x_bom_id", "type": "many2one", "comodel": "x_mrp_bom", "label": "Bill of Materials", "required": true, "ondelete": "cascade", "checkCompany": true } },
+    { "field": { "model": "x_mrp_bom_line", "name": "x_component_id", "type": "many2one", "comodel": "x_product", "label": "Component", "required": true } },
+    { "field": { "model": "x_mrp_bom_line", "name": "x_qty", "type": "float", "label": "Quantity", "digits": [16, 4], "required": true, "default": 1 } },
+    { "field": { "model": "x_mrp_bom_line", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    {
+      "expressions": {
+        "model": "x_mrp_bom_line",
+        "constraints": [
+          {
+            "name": "x_mrp_bom_line_qty_positive",
+            "expression": "(x_qty or 0) > 0",
+            "fields": ["x_qty"],
+            "message": "BoM component quantity must be greater than zero."
+          }
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_bom", "name": "x_line_ids", "type": "one2many", "comodel": "x_mrp_bom_line", "inverseName": "x_bom_id", "label": "Components" } },
+
+    {
+      "model": {
+        "name": "x_mrp_production",
+        "description": "Manufacturing Order"
+      }
+    },
+    { "field": { "model": "x_mrp_production", "name": "x_name", "type": "char", "label": "Reference", "defaultExpr": "sequence_next('th_mrp.production')" } },
+    { "field": { "model": "x_mrp_production", "name": "x_bom_id", "type": "many2one", "comodel": "x_mrp_bom", "label": "Bill of Materials", "required": true, "checkCompany": true } },
+    { "field": { "model": "x_mrp_production", "name": "x_product_id", "type": "many2one", "comodel": "x_product", "label": "Product", "required": true } },
+    { "field": { "model": "x_mrp_production", "name": "x_qty_planned", "type": "float", "label": "Planned Qty", "digits": [16, 4], "required": true, "default": 1, "aggregator": "sum" } },
+    { "field": { "model": "x_mrp_production", "name": "x_qty_produced", "type": "float", "label": "Produced Qty", "digits": [16, 4], "default": 0, "readonly": true, "aggregator": "sum" } },
+    { "field": { "model": "x_mrp_production", "name": "x_workcenter_id", "type": "many2one", "comodel": "x_mrp_workcenter", "label": "Work Center", "checkCompany": true } },
+    { "field": { "model": "x_mrp_production", "name": "x_date_planned", "type": "date", "label": "Planned Date", "defaultExpr": "today" } },
+    { "field": { "model": "x_mrp_production", "name": "x_date_finished", "type": "date", "label": "Finished Date", "readonly": true } },
+    { "field": { "model": "x_mrp_production", "name": "x_is_overdue", "type": "boolean", "label": "Overdue", "default": false } },
+    {
+      "field": {
+        "model": "x_mrp_production",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "required": true,
+        "default": "draft",
+        "selection": [
+          ["draft", "Draft"],
+          ["confirmed", "Confirmed"],
+          ["in_progress", "In Progress"],
+          ["done", "Done"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_production", "name": "x_consume_picking_id", "type": "many2one", "comodel": "x_stock_picking", "label": "Component Consumption Transfer", "readonly": true, "writeGroups": ["base.group_system"] } },
+    { "field": { "model": "x_mrp_production", "name": "x_produce_picking_id", "type": "many2one", "comodel": "x_stock_picking", "label": "Finished Goods Receipt", "readonly": true, "writeGroups": ["base.group_system"] } },
+    { "field": { "model": "x_mrp_production", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_mrp_production", "field": "x_name" } },
+    {
+      "expressions": {
+        "model": "x_mrp_production",
+        "onchange": {
+          "x_bom_id": "[['x_product_id', x_bom_id.x_product_id]]"
+        },
+        "constraints": [
+          {
+            "name": "x_mrp_production_qty_planned_positive",
+            "expression": "(x_qty_planned or 0) > 0",
+            "fields": ["x_qty_planned"],
+            "message": "Planned quantity must be greater than zero."
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_mrp_move_line",
+        "description": "Component Consumption"
+      }
+    },
+    { "field": { "model": "x_mrp_move_line", "name": "x_production_id", "type": "many2one", "comodel": "x_mrp_production", "label": "Manufacturing Order", "required": true, "ondelete": "cascade", "checkCompany": true } },
+    { "field": { "model": "x_mrp_move_line", "name": "x_component_id", "type": "many2one", "comodel": "x_product", "label": "Component", "required": true } },
+    { "field": { "model": "x_mrp_move_line", "name": "x_qty_required", "type": "float", "label": "Required Qty", "digits": [16, 4], "required": true, "default": 1, "aggregator": "sum" } },
+    { "field": { "model": "x_mrp_move_line", "name": "x_qty_consumed", "type": "float", "label": "Consumed Qty", "digits": [16, 4], "default": 0, "aggregator": "sum" } },
+    {
+      "field": {
+        "model": "x_mrp_move_line",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "required": true,
+        "default": "draft",
+        "selection": [
+          ["draft", "Draft"],
+          ["consumed", "Consumed"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_move_line", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    {
+      "expressions": {
+        "model": "x_mrp_move_line",
+        "constraints": [
+          {
+            "name": "x_mrp_move_line_qty_required_positive",
+            "expression": "(x_qty_required or 0) > 0",
+            "fields": ["x_qty_required"],
+            "message": "Required component quantity must be greater than zero."
+          },
+          {
+            "name": "x_mrp_move_line_qty_consumed_nonnegative",
+            "expression": "(x_qty_consumed or 0) >= 0",
+            "fields": ["x_qty_consumed"],
+            "message": "Consumed component quantity cannot be negative."
+          }
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_production", "name": "x_move_line_ids", "type": "one2many", "comodel": "x_mrp_move_line", "inverseName": "x_production_id", "label": "Components" } },
+
+    {
+      "model": {
+        "name": "x_mrp_workorder",
+        "description": "Work Order"
+      }
+    },
+    { "field": { "model": "x_mrp_workorder", "name": "x_name", "type": "char", "label": "Reference", "defaultExpr": "sequence_next('th_mrp.workorder')" } },
+    { "field": { "model": "x_mrp_workorder", "name": "x_production_id", "type": "many2one", "comodel": "x_mrp_production", "label": "Manufacturing Order", "required": true, "ondelete": "cascade", "checkCompany": true } },
+    { "field": { "model": "x_mrp_workorder", "name": "x_workcenter_id", "type": "many2one", "comodel": "x_mrp_workcenter", "label": "Work Center", "required": true, "checkCompany": true } },
+    { "field": { "model": "x_mrp_workorder", "name": "x_sequence", "type": "integer", "label": "Sequence", "default": 10 } },
+    { "field": { "model": "x_mrp_workorder", "name": "x_duration_expected", "type": "float", "label": "Expected Duration (hrs)", "default": 1, "aggregator": "sum" } },
+    { "field": { "model": "x_mrp_workorder", "name": "x_duration_actual", "type": "float", "label": "Actual Duration (hrs)", "default": 0, "aggregator": "sum" } },
+    {
+      "field": {
+        "model": "x_mrp_workorder",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "required": true,
+        "default": "pending",
+        "selection": [
+          ["pending", "Pending"],
+          ["in_progress", "In Progress"],
+          ["done", "Done"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_workorder", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_mrp_workorder", "field": "x_name" } },
+    {
+      "expressions": {
+        "model": "x_mrp_workorder",
+        "constraints": [
+          {
+            "name": "x_mrp_workorder_duration_expected_nonnegative",
+            "expression": "(x_duration_expected or 0) >= 0",
+            "fields": ["x_duration_expected"],
+            "message": "Expected duration cannot be negative."
+          },
+          {
+            "name": "x_mrp_workorder_duration_actual_nonnegative",
+            "expression": "(x_duration_actual or 0) >= 0",
+            "fields": ["x_duration_actual"],
+            "message": "Actual duration cannot be negative."
+          }
+        ]
+      }
+    },
+    { "field": { "model": "x_mrp_production", "name": "x_workorder_ids", "type": "one2many", "comodel": "x_mrp_workorder", "inverseName": "x_production_id", "label": "Work Orders" } },
+
+    {
+      "record": {
+        "id": "seq_mrp_bom",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Bill of Materials",
+          "code": "th_mrp.bom",
+          "prefix": "BOM/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_mrp_production",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Manufacturing Order",
+          "code": "th_mrp.production",
+          "prefix": "MO/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_mrp_workorder",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Work Order",
+          "code": "th_mrp.workorder",
+          "prefix": "WO/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "wc_assembly",
+        "model": "x_mrp_workcenter",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_code": "WC-ASSY",
+          "x_name": "Assembly Line",
+          "x_capacity": 1,
+          "x_cost_per_hour": 0,
+          "x_efficiency": 100,
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "loc_production",
+        "model": "x_stock_location",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "Virtual Locations / Production",
+          "x_code": "PROD",
+          "x_usage": "transit",
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+
+    { "record": { "id": "access_mrp_workcenter_user", "model": "ir.model.access", "values": { "name": "x_mrp_workcenter mrp user", "model_name": "x_mrp_workcenter", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_workcenter_manager", "model": "ir.model.access", "values": { "name": "x_mrp_workcenter mrp manager", "model_name": "x_mrp_workcenter", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_workcenter_system", "model": "ir.model.access", "values": { "name": "x_mrp_workcenter system", "model_name": "x_mrp_workcenter", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_mrp_bom_user", "model": "ir.model.access", "values": { "name": "x_mrp_bom mrp user", "model_name": "x_mrp_bom", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_bom_manager", "model": "ir.model.access", "values": { "name": "x_mrp_bom mrp manager", "model_name": "x_mrp_bom", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_bom_system", "model": "ir.model.access", "values": { "name": "x_mrp_bom system", "model_name": "x_mrp_bom", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_mrp_bom_line_user", "model": "ir.model.access", "values": { "name": "x_mrp_bom_line mrp user", "model_name": "x_mrp_bom_line", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_bom_line_manager", "model": "ir.model.access", "values": { "name": "x_mrp_bom_line mrp manager", "model_name": "x_mrp_bom_line", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_bom_line_system", "model": "ir.model.access", "values": { "name": "x_mrp_bom_line system", "model_name": "x_mrp_bom_line", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_mrp_production_user", "model": "ir.model.access", "values": { "name": "x_mrp_production mrp user", "model_name": "x_mrp_production", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_production_manager", "model": "ir.model.access", "values": { "name": "x_mrp_production mrp manager", "model_name": "x_mrp_production", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_production_system", "model": "ir.model.access", "values": { "name": "x_mrp_production system", "model_name": "x_mrp_production", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_mrp_move_line_user", "model": "ir.model.access", "values": { "name": "x_mrp_move_line mrp user", "model_name": "x_mrp_move_line", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_move_line_manager", "model": "ir.model.access", "values": { "name": "x_mrp_move_line mrp manager", "model_name": "x_mrp_move_line", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_move_line_system", "model": "ir.model.access", "values": { "name": "x_mrp_move_line system", "model_name": "x_mrp_move_line", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_mrp_workorder_user", "model": "ir.model.access", "values": { "name": "x_mrp_workorder mrp user", "model_name": "x_mrp_workorder", "group_id": { "$ref": "group_mrp_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_mrp_workorder_manager", "model": "ir.model.access", "values": { "name": "x_mrp_workorder mrp manager", "model_name": "x_mrp_workorder", "group_id": { "$ref": "group_mrp_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_mrp_workorder_system", "model": "ir.model.access", "values": { "name": "x_mrp_workorder system", "model_name": "x_mrp_workorder", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    {
+      "record": {
+        "id": "rule_mrp_workcenter_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_workcenter company",
+          "model_name": "x_mrp_workcenter",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_mrp_bom_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_bom company",
+          "model_name": "x_mrp_bom",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_mrp_bom_line_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_bom_line company",
+          "model_name": "x_mrp_bom_line",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_mrp_production_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_production company",
+          "model_name": "x_mrp_production",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_mrp_move_line_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_move_line company",
+          "model_name": "x_mrp_move_line",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_mrp_workorder_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_mrp_workorder company",
+          "model_name": "x_mrp_workorder",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_mrp_production",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_mrp_production",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "transition_only": ["x_state"],
+          "locks": [
+            {
+              "states": ["done"],
+              "writable": ["x_consume_picking_id", "x_produce_picking_id"],
+              "unlink": false,
+              "frozen_children": ["x_move_line_ids", "x_workorder_ids"]
+            },
+            {
+              "states": ["cancelled"],
+              "writable": [],
+              "unlink": false,
+              "frozen_children": ["x_move_line_ids", "x_workorder_ids"]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "transition_mo_confirm",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_mrp_production",
+          "key": "confirm",
+          "name": "Confirm Manufacturing Order",
+          "from": ["draft"],
+          "to": "confirmed",
+          "already": "error",
+          "groups": ["th_mrp.user", "th_mrp.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "(x_qty_planned or 0) > 0",
+              "message": "Planned quantity must be greater than zero."
+            },
+            {
+              "expr": "x_bom_id != null",
+              "message": "Bill of Materials is required before confirming."
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_mo_start",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_mrp_production",
+          "key": "start",
+          "name": "Start Production",
+          "from": ["confirmed"],
+          "to": "in_progress",
+          "already": "error",
+          "groups": ["th_mrp.user", "th_mrp.manager", "base.group_system"],
+          "checks": [],
+          "effects": [
+            {
+              "type": "child_set",
+              "field": "x_workorder_ids",
+              "values": { "x_state": "'in_progress'" }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_mo_produce",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_mrp_production",
+          "key": "produce",
+          "name": "Produce & Consume",
+          "from": ["in_progress"],
+          "to": "done",
+          "already": "error",
+          "groups": ["th_mrp.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "(x_qty_planned or 0) > 0",
+              "message": "Planned quantity must be greater than zero."
+            },
+            {
+              "expr": "x_move_line_ids.count() > 0",
+              "message": "Manufacturing order must have at least one component line before producing."
+            }
+          ],
+          "effects": [
+            {
+              "type": "set",
+              "values": {
+                "x_qty_produced": "x_qty_planned",
+                "x_date_finished": "today",
+                "x_is_overdue": "false"
+              }
+            },
+            {
+              "type": "child_set",
+              "field": "x_move_line_ids",
+              "values": {
+                "x_qty_consumed": "x_qty_required",
+                "x_state": "'consumed'"
+              }
+            },
+            {
+              "type": "child_set",
+              "field": "x_workorder_ids",
+              "values": {
+                "x_state": "'done'"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_mo_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_mrp_production",
+          "key": "cancel",
+          "name": "Cancel Manufacturing Order",
+          "from": ["draft", "confirmed"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_mrp.user", "th_mrp.manager", "base.group_system"],
+          "checks": [],
+          "effects": [
+            {
+              "type": "child_set",
+              "field": "x_move_line_ids",
+              "values": { "x_state": "'cancelled'" }
+            },
+            {
+              "type": "child_set",
+              "field": "x_workorder_ids",
+              "values": { "x_state": "'cancelled'" }
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_mo_confirm",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_mrp.mo_confirm",
+          "name": "Confirm Manufacturing Order",
+          "model_name": "x_mrp_production",
+          "type": "transition",
+          "transition": "confirm"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_mo_start",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_mrp.mo_start",
+          "name": "Start Production",
+          "model_name": "x_mrp_production",
+          "type": "transition",
+          "transition": "start"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_mo_produce",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_mrp.mo_produce",
+          "name": "Produce & Consume",
+          "model_name": "x_mrp_production",
+          "type": "transition",
+          "transition": "produce"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_mo_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_mrp.mo_cancel",
+          "name": "Cancel Manufacturing Order",
+          "model_name": "x_mrp_production",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_mo_confirm_explode",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_mrp.mo_confirm_explode",
+          "name": "Explode BoM and Create Work Order on MO Confirm",
+          "model_name": "x_mrp_production",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst round4 = (n) => Math.round(Number(n || 0) * 10000) / 10000;\nconst mos = env.model('x_mrp_production').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_bom_id', 'x_qty_planned', 'x_workcenter_id', 'x_state', 'x_company_id'] });\nfor (const mo of mos) {\n  if (mo.x_state !== 'confirmed') continue;\n  const companyId = idOf(mo.x_company_id);\n  const bomId = idOf(mo.x_bom_id);\n  if (!bomId) raise('Bill of Materials is required before confirming.');\n  const qtyPlanned = Number(mo.x_qty_planned || 0);\n  if (qtyPlanned <= 0) raise('Planned quantity must be greater than zero.');\n  const existingLines = env.model('x_mrp_move_line').search([['x_production_id', '=', mo.id]], { fields: ['id'], limit: 1 });\n  if (existingLines.length === 0) {\n    const [bom] = env.model('x_mrp_bom').search([['id', '=', bomId]], { fields: ['id', 'x_qty'], limit: 1 });\n    if (!bom || Number(bom.x_qty || 0) <= 0) raise('Bill of Materials must have a positive quantity.');\n    const bomLines = env.model('x_mrp_bom_line').search([['x_bom_id', '=', bomId]], { fields: ['x_component_id', 'x_qty'], order: 'id asc' });\n    if (bomLines.length === 0) raise('Bill of Materials must have at least one component line before confirming.');\n    const scale = qtyPlanned / Number(bom.x_qty);\n    for (const line of bomLines) {\n      const compId = idOf(line.x_component_id);\n      const reqQty = round4(Number(line.x_qty || 0) * scale);\n      if (!compId || reqQty <= 0) raise('BoM component line must specify a component and positive quantity.');\n      env.model('x_mrp_move_line').create({\n        x_production_id: mo.id,\n        x_component_id: compId,\n        x_qty_required: reqQty,\n        x_qty_consumed: 0,\n        x_state: 'draft',\n        x_company_id: companyId\n      });\n    }\n  }\n  const wcId = idOf(mo.x_workcenter_id);\n  if (wcId) {\n    const existingWo = env.model('x_mrp_workorder').search([['x_production_id', '=', mo.id]], { fields: ['id'], limit: 1 });\n    if (existingWo.length === 0) {\n      env.model('x_mrp_workorder').create({\n        x_production_id: mo.id,\n        x_workcenter_id: wcId,\n        x_sequence: 10,\n        x_duration_expected: 1,\n        x_duration_actual: 0,\n        x_state: 'pending',\n        x_company_id: companyId\n      });\n    }\n  }\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_mo_confirm_explode",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_mrp_production\", \"x_mrp_bom\", \"x_mrp_bom_line\", \"x_mrp_move_line\", \"x_mrp_workorder\"]",
+          "key": "th_mrp.mo_confirm_explode",
+          "name": "Explode BoM and create Work Order when MO is confirmed",
+          "model_name": "x_mrp_production",
+          "trigger": "on_write",
+          "filter_domain": { "$jsonText": [["x_state", "=", "confirmed"]] },
+          "action": "th_mrp.mo_confirm_explode"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_mo_produce_stock",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_mrp.mo_produce_stock",
+          "name": "Consume Components and Receive Finished Goods in Inventory",
+          "model_name": "x_mrp_production",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst round4 = (n) => Math.round(Number(n || 0) * 10000) / 10000;\nconst mos = env.model('x_mrp_production').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_product_id', 'x_qty_planned', 'x_state', 'x_consume_picking_id', 'x_produce_picking_id', 'x_company_id'] });\nfor (const mo of mos) {\n  if (mo.x_state !== 'done' || idOf(mo.x_produce_picking_id)) continue;\n  const companyId = idOf(mo.x_company_id);\n  const productId = idOf(mo.x_product_id);\n  const qtyPlanned = Number(mo.x_qty_planned || 0);\n  if (!productId || qtyPlanned <= 0) raise('Manufacturing order requires a finished product and positive planned quantity.');\n  const lines = env.model('x_mrp_move_line').search([['x_production_id', '=', mo.id]], { fields: ['id', 'x_component_id', 'x_qty_required', 'x_qty_consumed'], order: 'id asc' });\n  if (lines.length === 0) raise('Manufacturing order has no component consumption lines.');\n  const [settings] = env.model('x_stock_settings').search([['x_company_id', '=', companyId]], { fields: ['x_wh_stock_location_id'], limit: 1 });\n  let stockLocId = settings ? idOf(settings.x_wh_stock_location_id) : false;\n  if (!stockLocId) {\n    const [wh] = env.model('x_stock_location').search([['x_company_id', '=', companyId], ['x_usage', '=', 'internal']], { fields: ['id'], limit: 1 });\n    stockLocId = wh ? wh.id : false;\n  }\n  if (!stockLocId) raise('Default internal stock location (WH/Stock) not found for company.');\n  let [prodLoc] = env.model('x_stock_location').search([['x_company_id', '=', companyId], ['x_code', '=', 'PROD']], { fields: ['id'], limit: 1 });\n  if (!prodLoc) {\n    [prodLoc] = env.model('x_stock_location').search([['x_company_id', '=', companyId], ['x_usage', '=', 'transit']], { fields: ['id'], limit: 1 });\n  }\n  const prodLocId = prodLoc ? prodLoc.id : env.model('x_stock_location').create({ x_name: 'Virtual Locations / Production', x_code: 'PROD', x_usage: 'transit', x_company_id: companyId, x_active: true })[0];\n  const consumePickId = env.model('x_stock_picking').create({\n    x_picking_type: 'outgoing',\n    x_location_id: stockLocId,\n    x_location_dest_id: prodLocId,\n    x_origin: mo.x_name || ('MO #' + mo.id),\n    x_company_id: companyId\n  })[0];\n  for (const line of lines) {\n    const compId = idOf(line.x_component_id);\n    const qty = Number(line.x_qty_required || 0);\n    if (!compId || qty <= 0) raise('Every component line must specify a component and positive required quantity.');\n    env.model('x_stock_move').create({\n      x_picking_id: consumePickId,\n      x_name: 'Consume for ' + (mo.x_name || ('MO #' + mo.id)),\n      x_product_id: compId,\n      x_qty: qty,\n      x_location_id: stockLocId,\n      x_location_dest_id: prodLocId,\n      x_company_id: companyId\n    });\n  }\n  call_action('th_inventory.picking_validate', { ids: [consumePickId] });\n  const consumedMoves = env.model('x_stock_move').search([['x_picking_id', '=', consumePickId]], { fields: ['x_value'] });\n  let totalCost = 0;\n  for (const m of consumedMoves) totalCost += Number(m.x_value || 0);\n  const unitCost = qtyPlanned > 0 ? round4(totalCost / qtyPlanned) : 0;\n  const producePickId = env.model('x_stock_picking').create({\n    x_picking_type: 'incoming',\n    x_location_id: prodLocId,\n    x_location_dest_id: stockLocId,\n    x_origin: mo.x_name || ('MO #' + mo.id),\n    x_company_id: companyId\n  })[0];\n  env.model('x_stock_move').create({\n    x_picking_id: producePickId,\n    x_name: 'Produce ' + (mo.x_name || ('MO #' + mo.id)),\n    x_product_id: productId,\n    x_qty: qtyPlanned,\n    x_price_unit: unitCost,\n    x_location_id: prodLocId,\n    x_location_dest_id: stockLocId,\n    x_company_id: companyId\n  });\n  call_action('th_inventory.picking_validate', { ids: [producePickId] });\n  env.model('x_mrp_production').write([mo.id], {\n    x_consume_picking_id: consumePickId,\n    x_produce_picking_id: producePickId\n  });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_mo_produce_stock",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_mrp_production\", \"x_mrp_move_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_lot_quant\", \"x_stock_serial_quant\", \"x_stock_location\", \"x_stock_settings\"]",
+          "key": "th_mrp.mo_produce_stock",
+          "name": "Consume components and receive finished goods in Inventory when MO is done",
+          "model_name": "x_mrp_production",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "done"],
+              ["x_produce_picking_id", "=", false]
+            ]
+          },
+          "action": "th_mrp.mo_produce_stock"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_flag_overdue_mo",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_mrp.flag_overdue_mo",
+          "name": "Flag Overdue Manufacturing Orders",
+          "model_name": "x_mrp_production",
+          "type": "script",
+          "code": "const today = new Date().toISOString().slice(0, 10);\nconst overdue = env.model('x_mrp_production').search([['x_state', 'in', ['confirmed', 'in_progress']], ['x_date_planned', '<', today], ['x_is_overdue', '=', false]], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_mrp_production').write(overdue.map((r) => r.id), { x_is_overdue: true });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "cron_flag_overdue_mo",
+        "model": "ir.cron",
+        "values": {
+          "name": "MRP: Flag Overdue Manufacturing Orders",
+          "key": "th_mrp.cron_flag_overdue_mo",
+          "interval_number": 1,
+          "interval_type": "days",
+          "action": "th_mrp.flag_overdue_mo",
+          "user_id": {
+            "$search": {
+              "model": "res.users",
+              "domain": [["login", "=", "admin"]]
+            }
+          },
+          "active": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "button_mo_confirm",
+        "model": "ir.button",
+        "values": {
+          "name": "Confirm",
+          "model_name": "x_mrp_production",
+          "action": "th_mrp.mo_confirm",
+          "guard": "x_state == 'draft'",
+          "lock_records": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_mo_start",
+        "model": "ir.button",
+        "values": {
+          "name": "Start Production",
+          "model_name": "x_mrp_production",
+          "action": "th_mrp.mo_start",
+          "guard": "x_state == 'confirmed'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_mo_produce",
+        "model": "ir.button",
+        "values": {
+          "name": "Produce & Consume",
+          "model_name": "x_mrp_production",
+          "action": "th_mrp.mo_produce",
+          "guard": "x_state == 'in_progress'",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_mrp_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_mo_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_mrp_production",
+          "action": "th_mrp.mo_cancel",
+          "guard": "x_state in ['draft', 'confirmed']"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "mrp_root",
+        "name": "Manufacturing",
+        "sequence": 35,
+        "groups": ["th_mrp.user", "th_mrp.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_productions",
+        "name": "Manufacturing Orders",
+        "parent": "mrp_root",
+        "model": "x_mrp_production",
+        "sequence": 10,
+        "groups": ["th_mrp.user", "th_mrp.manager"],
+        "viewTypes": ["list", "kanban", "form", "pivot"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_workorders",
+        "name": "Work Orders",
+        "parent": "mrp_root",
+        "model": "x_mrp_workorder",
+        "sequence": 20,
+        "groups": ["th_mrp.user", "th_mrp.manager"],
+        "viewTypes": ["kanban", "list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_move_lines",
+        "name": "Component Consumption",
+        "parent": "mrp_root",
+        "model": "x_mrp_move_line",
+        "sequence": 25,
+        "groups": ["th_mrp.user", "th_mrp.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_boms",
+        "name": "Bills of Materials",
+        "parent": "mrp_root",
+        "model": "x_mrp_bom",
+        "sequence": 30,
+        "groups": ["th_mrp.user", "th_mrp.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_bom_lines",
+        "name": "BoM Components",
+        "parent": "mrp_root",
+        "model": "x_mrp_bom_line",
+        "sequence": 35,
+        "groups": ["th_mrp.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "mrp_workcenters",
+        "name": "Work Centers",
+        "parent": "mrp_root",
+        "model": "x_mrp_workcenter",
+        "sequence": 40,
+        "groups": ["th_mrp.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_workcenter_list",
+        "model": "x_mrp_workcenter",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_capacity" } },
+            { "tag": "field", "attrs": { "name": "x_cost_per_hour" } },
+            { "tag": "field", "attrs": { "name": "x_efficiency" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_workcenter_form",
+        "model": "x_mrp_workcenter",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_capacity" } },
+                    { "tag": "field", "attrs": { "name": "x_cost_per_hour" } },
+                    { "tag": "field", "attrs": { "name": "x_efficiency" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_bom_list",
+        "model": "x_mrp_bom",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_product_id" } },
+            { "tag": "field", "attrs": { "name": "x_qty" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_bom_form",
+        "model": "x_mrp_bom",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_product_id" } },
+                    { "tag": "field", "attrs": { "name": "x_qty" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Components" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_line_ids" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_bom_line_list",
+        "model": "x_mrp_bom_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_bom_id" } },
+            { "tag": "field", "attrs": { "name": "x_component_id" } },
+            { "tag": "field", "attrs": { "name": "x_qty" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_bom_line_form",
+        "model": "x_mrp_bom_line",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_bom_id" } },
+                    { "tag": "field", "attrs": { "name": "x_component_id" } },
+                    { "tag": "field", "attrs": { "name": "x_qty" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_production_list",
+        "model": "x_mrp_production",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_bom_id" } },
+            { "tag": "field", "attrs": { "name": "x_product_id" } },
+            { "tag": "field", "attrs": { "name": "x_qty_planned" } },
+            { "tag": "field", "attrs": { "name": "x_qty_produced" } },
+            { "tag": "field", "attrs": { "name": "x_workcenter_id" } },
+            { "tag": "field", "attrs": { "name": "x_date_planned" } },
+            { "tag": "field", "attrs": { "name": "x_date_finished" } },
+            { "tag": "field", "attrs": { "name": "x_is_overdue" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_production_form",
+        "model": "x_mrp_production",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_bom_id" } },
+                    { "tag": "field", "attrs": { "name": "x_product_id" } },
+                    { "tag": "field", "attrs": { "name": "x_qty_planned" } },
+                    { "tag": "field", "attrs": { "name": "x_qty_produced" } },
+                    { "tag": "field", "attrs": { "name": "x_workcenter_id" } },
+                    { "tag": "field", "attrs": { "name": "x_date_planned" } },
+                    { "tag": "field", "attrs": { "name": "x_date_finished" } },
+                    { "tag": "field", "attrs": { "name": "x_is_overdue" } },
+                    { "tag": "field", "attrs": { "name": "x_consume_picking_id", "groups": ["th_inventory.user"] } },
+                    { "tag": "field", "attrs": { "name": "x_produce_picking_id", "groups": ["th_inventory.user"] } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Components" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_move_line_ids" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Work Orders" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_workorder_ids" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_production_kanban",
+        "model": "x_mrp_production",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_state" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_product_id" } },
+            { "tag": "field", "attrs": { "name": "x_qty_planned" } },
+            { "tag": "field", "attrs": { "name": "x_qty_produced" } },
+            { "tag": "field", "attrs": { "name": "x_date_planned" } },
+            { "tag": "field", "attrs": { "name": "x_is_overdue" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_production_pivot",
+        "model": "x_mrp_production",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_product_id", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_state", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_qty_planned", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_qty_produced", "type": "measure" } }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_move_line_list",
+        "model": "x_mrp_move_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_production_id" } },
+            { "tag": "field", "attrs": { "name": "x_component_id" } },
+            { "tag": "field", "attrs": { "name": "x_qty_required" } },
+            { "tag": "field", "attrs": { "name": "x_qty_consumed" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_move_line_form",
+        "model": "x_mrp_move_line",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_production_id" } },
+                    { "tag": "field", "attrs": { "name": "x_component_id" } },
+                    { "tag": "field", "attrs": { "name": "x_qty_required" } },
+                    { "tag": "field", "attrs": { "name": "x_qty_consumed" } },
+                    { "tag": "field", "attrs": { "name": "x_state" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "mrp_workorder_list",
+        "model": "x_mrp_workorder",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_production_id" } },
+            { "tag": "field", "attrs": { "name": "x_workcenter_id" } },
+            { "tag": "field", "attrs": { "name": "x_sequence" } },
+            { "tag": "field", "attrs": { "name": "x_duration_expected" } },
+            { "tag": "field", "attrs": { "name": "x_duration_actual" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_workorder_form",
+        "model": "x_mrp_workorder",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_production_id" } },
+                    { "tag": "field", "attrs": { "name": "x_workcenter_id" } },
+                    { "tag": "field", "attrs": { "name": "x_sequence" } },
+                    { "tag": "field", "attrs": { "name": "x_duration_expected" } },
+                    { "tag": "field", "attrs": { "name": "x_duration_actual" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "mrp_workorder_kanban",
+        "model": "x_mrp_workorder",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_state" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_production_id" } },
+            { "tag": "field", "attrs": { "name": "x_workcenter_id" } },
+            { "tag": "field", "attrs": { "name": "x_duration_expected" } },
+            { "tag": "field", "attrs": { "name": "x_duration_actual" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    }
+  ]
+}

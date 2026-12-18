@@ -37,6 +37,24 @@ const categoryFilters = computed<{ key: 'all' | ChangelogEntry['category']; labe
 
 const entries: ChangelogEntry[] = [
   {
+    id: 'v0.9.0',
+    category: 'packs',
+    version: 'v0.9.0',
+    title: 'v0.9: Offline-Capable POS (ABB Tax Invoice) & Manufacturing (BoM / MRP)',
+    description: 'เพิ่ม 2 Official Thai Starter Packs แบบ Data-only 100% (รวม 11 แพ็ก) พร้อมหน้าจอขายหน้าร้านแบบออฟไลน์ (/app/pos) และระบบผลิตครบวงจรเชื่อมต่อคลังสินค้าและบัญชีอัตโนมัติ',
+    date: '2026-12-18',
+    badge: {
+      label: 'Latest · v0.9.0',
+      color: 'primary',
+      variant: 'subtle',
+    },
+    highlights: [
+      'ขายหน้าร้านออฟไลน์ (th_pos 1.0.0 & /app/pos): เปิด-ปิดกะการขาย (POS/), คิดเงินสด/PromptPay/บัตรพร้อมคำนวณ VAT 7% และเงินทอน, ออกใบกำกับภาษีอย่างย่อ (ABB/ · VAT INCLUDED), เก็บคิวบิลออฟไลน์บนเบราว์เซอร์และซิงก์เข้า ERP อัตโนมัติเมื่อออนไลน์ พร้อมลงบัญชีแยกประเภทอัตโนมัติ (Dr 1110 / Cr 4100 / Cr 2150)',
+      'ระบบผลิตและวางแผนการผลิต (th_mrp 1.0.0): จัดการศูนย์งาน (x_mrp_workcenter), สูตรการผลิตและแตก BoM อัตโนมัติ (x_mrp_bom, x_mrp_bom_line), ใบสั่งผลิตและใบงาน (MO/, WO/), เบิกวัตถุดิบและรับสินค้าสำเร็จรูปเข้าคลัง (th_inventory) พร้อมต้นทุน AVCO และการตรวจใบสั่งผลิตเกินกำหนดอัตโนมัติผ่าน Scheduled Action (ir.cron)',
+    ],
+    to: '/app/pos',
+  },
+  {
     id: 'v0.8.0',
     category: 'packs',
     version: 'v0.8.0',
@@ -44,8 +62,8 @@ const entries: ChangelogEntry[] = [
     description: 'เพิ่ม 3 Official Thai Starter Packs แบบ Data-only 100% ครอบคลุมงานบุคคล เงินเดือนไทย และบริหารโครงการพร้อมบันทึกเวลาและวางบิลอัตโนมัติ',
     date: '2026-12-18',
     badge: {
-      label: 'Latest · v0.8.0',
-      color: 'primary',
+      label: 'v0.8.0',
+      color: 'neutral',
       variant: 'subtle',
     },
     highlights: [
@@ -247,7 +265,7 @@ const filteredEntries = computed(() => {
       <div class="mx-auto w-full max-w-2xl flex flex-col gap-4 border-b border-default pb-8">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge label="UPDATES" color="primary" variant="subtle" size="sm" class="font-mono" />
-          <UBadge label="v0.8.0" color="neutral" variant="outline" size="sm" class="font-mono" />
+          <UBadge label="v0.9.0" color="neutral" variant="outline" size="sm" class="font-mono" />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

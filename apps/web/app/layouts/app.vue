@@ -209,13 +209,18 @@ function mapMenuNode(node: MenuNode): NavigationMenuItem {
 
 const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
   const mapped = auth.menus.value.map(mapMenuNode);
-  if (mapped.length === 0) return [];
+  const posItem: NavigationMenuItem = {
+    label: locale.value === 'th' ? 'จุดขายหน้าร้าน (POS)' : 'Point of Sale',
+    icon: 'i-lucide-shopping-cart',
+    to: '/app/pos',
+  };
   return [
     {
       label: t('appShell.workspace'),
       type: 'label',
     },
     ...mapped,
+    posItem,
   ];
 });
 

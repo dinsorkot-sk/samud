@@ -86,14 +86,22 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     const hydrationWarnings = trackHydrationWarnings(page);
 
     await injectAuthSession(page, tenant.accessToken, { companyId: tenant.companyId });
+    const reportsLoaded = page.waitForResponse(
+      (res) => res.url().includes('/api/model/ir.actions.report/search_read') && res.status() === 200,
+    );
     await page.goto('/studio/reports');
-    await waitForHydration(page);
+    await Promise.all([reportsLoaded, waitForHydration(page)]);
 
     await expect(page.getByRole('heading', { name: 'Report & Print Designer' })).toBeVisible({ timeout: 15_000 });
 
-    // Open Create Editor
-    await page.getByTestId('new-report-btn').click();
-    await expect(page.getByRole('heading', { name: 'New Report Template' })).toBeVisible({ timeout: 10_000 });
+    // Open Create Editor (retry click if Vue <Suspense> finishes attaching listeners a tick after loadInitial)
+    await expect(async () => {
+      const heading = page.getByRole('heading', { name: 'New Report Template' });
+      if (!(await heading.isVisible())) {
+        await page.getByTestId('new-report-btn').click();
+      }
+      await expect(heading).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
 
     // Fill Report Name
     const reportName = 'E2E Partner Summary Report';
