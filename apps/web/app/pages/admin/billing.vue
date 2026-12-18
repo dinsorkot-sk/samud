@@ -51,7 +51,7 @@ async function onActivateLicense(): Promise<void> {
   activating.value = true;
   activateError.value = null;
   try {
-    await api.post('/platform/license/activate', { key });
+    await api.post('/platform/license/activate', { key }, { skipAuthRedirect: true });
     licenseKeyInput.value = '';
     toast.add({
       title: 'License activated',

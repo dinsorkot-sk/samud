@@ -104,6 +104,7 @@ const tabs: TabsItem[] = [
   { label: 'Buttons & Server Actions', value: 'buttons', icon: 'i-lucide-mouse-pointer-click', slot: 'buttons' },
   { label: 'Menus & Window Actions', value: 'menus', icon: 'i-lucide-panel-left', slot: 'menus' },
 ];
+const activeTab = ref('views');
 
 const api = useApi();
 const toast = useToast();
@@ -611,7 +612,7 @@ async function onCreateMenu() {
           </template>
         </UAlert>
 
-        <UTabs :items="tabs" class="w-full">
+        <UTabs v-model="activeTab" :items="tabs" class="w-full">
           <!-- TAB 1: VIEW DESIGNER -->
           <template #views>
             <div class="pt-4 space-y-6">

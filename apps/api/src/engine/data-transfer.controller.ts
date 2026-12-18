@@ -14,12 +14,12 @@ const modelName = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/).max(120);
 const fieldPath = z.string().min(1).max(300);
 const cell = z.union([z.string().max(DATA_TRANSFER_LIMITS.maxCellChars), z.number(), z.boolean(), z.null()]);
 // the web client sends the active company with every call (context.companyIds)
-const companyIds = z.array(z.number().int().positive().max(2_147_483_647)).max(50).optional();
-const importContext = z.strictObject({
-  companyIds,
+const companyIds = z.array(z.number().int().positive().max(2_147_483_647)).max(100).optional();
+const transferContext = z.strictObject({
   lang: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
   tz: z.string().regex(/^[A-Za-z0-9_+/-]{1,64}$/).optional(),
   activeTest: z.boolean().optional(),
+  companyIds,
 }).optional();
 
 const exportRequest = z.strictObject({
@@ -29,12 +29,12 @@ const exportRequest = z.strictObject({
   order: z.string().max(200).optional(),
   limit: z.number().int().min(1).max(DATA_TRANSFER_LIMITS.maxExportRecords).optional(),
   format: z.enum(['json', 'csv']).default('json'),
-  context: z.strictObject({ companyIds }).optional(),
+  context: transferContext,
 }).refine((b) => !(b.ids && b.domain), { message: 'Use either ids or domain' });
 
 const importOptions = {
   dryRun: z.boolean().default(false),
-  context: importContext,
+  context: transferContext,
 };
 const importRequest = z.union([
   z.strictObject({ ...importOptions, csv: z.string().max(DATA_TRANSFER_LIMITS.maxImportChars) }),
@@ -46,7 +46,11 @@ const importRequest = z.union([
   }),
 ]);
 
-const templateCreate = z.strictObject({ name: z.string().trim().min(1).max(120), fields: z.array(fieldPath).min(1).max(DATA_TRANSFER_LIMITS.maxColumns) });
+const templateCreate = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  fields: z.array(fieldPath).min(1).max(DATA_TRANSFER_LIMITS.maxColumns),
+  context: transferContext,
+});
 const filterContext = z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), z.unknown())
   .refine((c) => Object.keys(c).length <= 50 && JSON.stringify(c).length <= 20_000, { message: 'Context is too large' });
 const filterCreate = z.strictObject({
@@ -90,7 +94,13 @@ export class DataTransferController {
   async export(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const name = modelName.parse(model);
     const req = exportRequest.parse(body);
-    const env = await this.env(c, req.context?.companyIds);
+    let env = await this.engine.withRequestContext(
+      await this.env(c, req.context?.companyIds),
+      { lang: req.context?.lang, tz: req.context?.tz },
+    );
+    if (req.context?.activeTest !== undefined) {
+      env = env.withContext({ activeTest: req.context.activeTest });
+    }
     const result = await new DataExportService(env).exportData(name, req.fields, {
       ...(req.ids ? { ids: req.ids } : {}),
       ...(req.domain ? { domain: req.domain as Domain } : {}),
@@ -106,7 +116,10 @@ export class DataTransferController {
     const name = modelName.parse(model);
     const req = importRequest.parse(body);
     // explicit lang / tz are validated (active language, known zone) and override the user's preferences
-    const env = await this.engine.withRequestContext(await this.env(c, req.context?.companyIds), { lang: req.context?.lang, tz: req.context?.tz });
+    const env = await this.engine.withRequestContext(
+      await this.env(c, req.context?.companyIds),
+      { lang: req.context?.lang, tz: req.context?.tz },
+    );
     const matrix = 'xlsx' in req ? await parseXlsx(req.xlsx) : 'csv' in req ? parseCsv(req.csv) : req;
     const { header, rows } = matrix;
     const activeTest = req.context?.activeTest;
@@ -128,7 +141,7 @@ export class DataTransferController {
   async createTemplate(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const name = modelName.parse(model);
     const req = templateCreate.parse(body);
-    return { id: await new ExportTemplateService(await this.env(c)).save(name, req.name, req.fields) };
+    return { id: await new ExportTemplateService(await this.env(c, req.context?.companyIds)).save(name, req.name, req.fields) };
   }
 
   @Post('export_templates/:id/delete')

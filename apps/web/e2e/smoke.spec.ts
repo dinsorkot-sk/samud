@@ -36,14 +36,14 @@ test.describe('Authenticated Studio & Dynamic Workspace', () => {
     // signup installs the base modules of a new tenant (slow while other workers use the same API)
     test.setTimeout(150_000);
     if (LOGIN_EMAIL && LOGIN_PASSWORD) {
-      await page.goto('/login');
+      await page.goto('/login', { waitUntil: 'networkidle' });
       await page.getByLabel(/Workspace/i).fill(TENANT);
       await page.getByLabel(/^Login$/i).fill(LOGIN_EMAIL);
       await page.getByRole('textbox', { name: /Password/i }).fill(LOGIN_PASSWORD);
       await page.getByRole('button', { name: /Sign in|Log in|Continue/i }).click();
     } else {
       const slug = `e2e-${Date.now().toString(36)}`;
-      await page.goto('/signup?plan=pro');
+      await page.goto('/signup?plan=pro', { waitUntil: 'networkidle' });
       await page.getByLabel(/Workspace Slug/i).fill(slug);
       await page.getByLabel(/Admin Name/i).fill('E2E Admin');
       await page.getByLabel(/Work Email/i).fill(`admin+${slug}@example.com`);

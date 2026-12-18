@@ -143,6 +143,30 @@ describe('import / export API', () => {
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(false);
   });
+
+  it('accepts optional context (including companyIds) on export and import', async () => {
+    const su = (await app.get(EngineService).tenant('dtx')).env({ uid: 1 });
+    const [companyId] = (await su.model('res.company').search([], { limit: 1 })).ids;
+    const context = { companyIds: [companyId], tz: 'UTC', activeTest: true };
+
+    const exported = await post(
+      'model/res.partner/export',
+      { domain: [['name', '=', 'One']], fields: ['name'], format: 'csv', context },
+      member,
+    );
+    expect(exported.status).toBe(200);
+    expect(exported.body.csv).toBe('name\r\nOne\r\n');
+
+    const dry = await post(
+      'model/res.partner/import',
+      { csv: 'name\r\nContext Partner\r\n', dryRun: true, context },
+      member,
+    );
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({ ok: true, dryRun: true, created: 1 });
+
+    expect((await post('model/res.partner/export', { fields: ['name'], context: { badKey: true } }, member)).status).toBe(400);
+  });
 });
 
 describe('XLSX import API', () => {

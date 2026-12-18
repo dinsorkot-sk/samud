@@ -54,9 +54,27 @@ const rows = ref<LineRow[]>([]);
 let keySeq = 0;
 
 // A child model that archives has a flag column. It shows as read-only and is never sent with the parent's save: a line is
-// archived from its own form.
+// archived from its own form. Computed, readonly, and engine-managed fields are likewise never written in O2M commands.
+const NEVER_WRITTEN = new Set(['id', 'display_name', 'write_date', 'create_date']);
 const archiveField = computed(() => archiveFieldOf(fieldsMeta.value));
-const cellDisabled = (col: string): boolean => props.readonly || col === archiveField.value;
+
+function isFieldWritable(field: string): boolean {
+  if (NEVER_WRITTEN.has(field) || field === archiveField.value) return false;
+  const meta = fieldsMeta.value[field];
+  if (!meta) return false;
+  return !meta.readonly && !meta.relatedOrComputed;
+}
+
+function writableLineValues(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(raw)) {
+    if (!isFieldWritable(field)) continue;
+    out[field] = value;
+  }
+  return withoutArchiveFlag(out, archiveField.value);
+}
+
+const cellDisabled = (col: string): boolean => props.readonly || !isFieldWritable(col);
 
 function extractViewFields(node: ViewNode | undefined, out: string[] = []): string[] {
   if (!node) return out;
@@ -81,13 +99,13 @@ function buildCommands(): One2ManyCommand[] {
       continue;
     }
     if (row.id === null) {
-      cmds.push({ op: 'create', values: withoutArchiveFlag({ ...row.values }, archiveField.value) });
+      cmds.push({ op: 'create', values: writableLineValues(row.values) });
     } else if (row.dirty.size > 0) {
       const patch: Record<string, unknown> = {};
       for (const field of row.dirty) {
         patch[field] = row.values[field];
       }
-      const values = withoutArchiveFlag(patch, archiveField.value);
+      const values = writableLineValues(patch);
       if (Object.keys(values).length > 0) {
         cmds.push({ op: 'update', id: row.id, values });
       }
@@ -112,7 +130,16 @@ async function loadMetadataAndRows(): Promise<void> {
       api.post<{ fields: Record<string, FieldMeta> }>(`/model/${props.comodel}/fields_get`, {}),
     ]);
     const extracted = extractViewFields(viewRes.arch);
-    const mergedFields: Record<string, FieldMeta> = { ...fieldsRes.fields, ...viewRes.fields };
+    const mergedFields: Record<string, FieldMeta> = { ...fieldsRes.fields };
+    for (const [name, viewMeta] of Object.entries(viewRes.fields ?? {})) {
+      const baseMeta = mergedFields[name];
+      mergedFields[name] = {
+        ...baseMeta,
+        ...viewMeta,
+        readonly: Boolean(baseMeta?.readonly || viewMeta.readonly),
+        relatedOrComputed: Boolean(baseMeta?.relatedOrComputed || viewMeta.relatedOrComputed),
+      };
+    }
     fieldsMeta.value = mergedFields;
     columnNames.value = extracted.filter((name) => Boolean(mergedFields[name]));
 
@@ -187,7 +214,7 @@ async function addLine(): Promise<void> {
       _key: `new-${++keySeq}`,
       id: null,
       values,
-      dirty: new Set(columnNames.value),
+      dirty: new Set(columnNames.value.filter(isFieldWritable)),
       _deleted: false,
     });
     emitCommands();
