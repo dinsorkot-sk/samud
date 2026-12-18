@@ -1,0 +1,794 @@
+{
+  "name": "th_helpdesk",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Helpdesk",
+  "description": "Helpdesk tickets, stages, SLA policies, ticket lifecycle workflows, scheduled SLA breach detection, and Kanban/Pivot reporting.",
+  "modules": ["base"],
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_helpdesk_user",
+        "model": "res.groups",
+        "values": {
+          "name": "Helpdesk / User",
+          "code": "th_helpdesk.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_user"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_helpdesk_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Helpdesk / Manager",
+          "code": "th_helpdesk.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_helpdesk_user" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_helpdesk_stage",
+        "description": "Helpdesk Stage"
+      }
+    },
+    { "field": { "model": "x_helpdesk_stage", "name": "x_name", "type": "char", "label": "Stage Name", "required": true } },
+    { "field": { "model": "x_helpdesk_stage", "name": "x_sequence", "type": "integer", "label": "Sequence", "default": 10 } },
+    { "field": { "model": "x_helpdesk_stage", "name": "x_fold", "type": "boolean", "label": "Folded in Kanban", "default": false } },
+    { "field": { "model": "x_helpdesk_stage", "name": "x_is_closed", "type": "boolean", "label": "Is Closed Stage", "default": false } },
+    { "recName": { "model": "x_helpdesk_stage", "field": "x_name" } },
+
+    {
+      "model": {
+        "name": "x_helpdesk_sla",
+        "description": "Helpdesk SLA Policy"
+      }
+    },
+    { "field": { "model": "x_helpdesk_sla", "name": "x_name", "type": "char", "label": "SLA Name", "required": true } },
+    {
+      "field": {
+        "model": "x_helpdesk_sla",
+        "name": "x_priority",
+        "type": "selection",
+        "label": "Priority",
+        "required": true,
+        "default": "normal",
+        "selection": [
+          ["low", "Low"],
+          ["normal", "Normal"],
+          ["high", "High"],
+          ["urgent", "Urgent"]
+        ]
+      }
+    },
+    { "field": { "model": "x_helpdesk_sla", "name": "x_response_hours", "type": "float", "label": "Response Time (hrs)", "default": 4 } },
+    { "field": { "model": "x_helpdesk_sla", "name": "x_resolve_hours", "type": "float", "label": "Resolution Time (hrs)", "default": 24 } },
+    { "field": { "model": "x_helpdesk_sla", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "field": { "model": "x_helpdesk_sla", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_helpdesk_sla", "field": "x_name" } },
+    {
+      "expressions": {
+        "model": "x_helpdesk_sla",
+        "constraints": [
+          {
+            "name": "x_helpdesk_sla_response_nonnegative",
+            "expression": "(x_response_hours or 0) >= 0",
+            "fields": ["x_response_hours"],
+            "message": "Response hours cannot be negative."
+          },
+          {
+            "name": "x_helpdesk_sla_resolve_nonnegative",
+            "expression": "(x_resolve_hours or 0) >= 0",
+            "fields": ["x_resolve_hours"],
+            "message": "Resolve hours cannot be negative."
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_helpdesk_ticket",
+        "description": "Helpdesk Ticket"
+      }
+    },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_name", "type": "char", "label": "Ticket Number", "defaultExpr": "sequence_next('th_helpdesk.ticket')" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_subject", "type": "char", "label": "Subject", "required": true } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_partner_id", "type": "many2one", "comodel": "res.partner", "label": "Customer" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_assignee_id", "type": "many2one", "comodel": "res.users", "label": "Assigned To", "defaultExpr": "user.id" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_stage_id", "type": "many2one", "comodel": "x_helpdesk_stage", "label": "Stage" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_sla_id", "type": "many2one", "comodel": "x_helpdesk_sla", "label": "SLA Policy", "checkCompany": true } },
+    {
+      "field": {
+        "model": "x_helpdesk_ticket",
+        "name": "x_priority",
+        "type": "selection",
+        "label": "Priority",
+        "required": true,
+        "default": "normal",
+        "selection": [
+          ["low", "Low"],
+          ["normal", "Normal"],
+          ["high", "High"],
+          ["urgent", "Urgent"]
+        ]
+      }
+    },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_deadline", "type": "date", "label": "SLA Deadline" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_sla_breached", "type": "boolean", "label": "SLA Breached", "default": false } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_description", "type": "text", "label": "Description" } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_resolution", "type": "text", "label": "Resolution Notes" } },
+    {
+      "field": {
+        "model": "x_helpdesk_ticket",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "required": true,
+        "default": "open",
+        "selection": [
+          ["open", "Open"],
+          ["in_progress", "In Progress"],
+          ["solved", "Solved"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "field": { "model": "x_helpdesk_ticket", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_helpdesk_ticket", "field": "x_name" } },
+
+    {
+      "record": {
+        "id": "seq_helpdesk_ticket",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Helpdesk Ticket",
+          "code": "th_helpdesk.ticket",
+          "prefix": "TKT/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "stage_new",
+        "model": "x_helpdesk_stage",
+        "noupdate": true,
+        "values": { "x_name": "New", "x_sequence": 10, "x_fold": false, "x_is_closed": false }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_in_progress",
+        "model": "x_helpdesk_stage",
+        "noupdate": true,
+        "values": { "x_name": "In Progress", "x_sequence": 20, "x_fold": false, "x_is_closed": false }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_waiting_customer",
+        "model": "x_helpdesk_stage",
+        "noupdate": true,
+        "values": { "x_name": "Waiting Customer", "x_sequence": 30, "x_fold": false, "x_is_closed": false }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_solved",
+        "model": "x_helpdesk_stage",
+        "noupdate": true,
+        "values": { "x_name": "Solved", "x_sequence": 40, "x_fold": true, "x_is_closed": true }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_cancelled",
+        "model": "x_helpdesk_stage",
+        "noupdate": true,
+        "values": { "x_name": "Cancelled", "x_sequence": 50, "x_fold": true, "x_is_closed": true }
+      }
+    },
+
+    {
+      "record": {
+        "id": "sla_urgent",
+        "model": "x_helpdesk_sla",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "Urgent 4h",
+          "x_priority": "urgent",
+          "x_response_hours": 1,
+          "x_resolve_hours": 4,
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "sla_high",
+        "model": "x_helpdesk_sla",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "High 8h",
+          "x_priority": "high",
+          "x_response_hours": 2,
+          "x_resolve_hours": 8,
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "sla_normal",
+        "model": "x_helpdesk_sla",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "Normal 24h",
+          "x_priority": "normal",
+          "x_response_hours": 4,
+          "x_resolve_hours": 24,
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    { "record": { "id": "access_helpdesk_stage_user", "model": "ir.model.access", "values": { "name": "x_helpdesk_stage helpdesk user", "model_name": "x_helpdesk_stage", "group_id": { "$ref": "group_helpdesk_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_helpdesk_stage_manager", "model": "ir.model.access", "values": { "name": "x_helpdesk_stage helpdesk manager", "model_name": "x_helpdesk_stage", "group_id": { "$ref": "group_helpdesk_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_helpdesk_stage_system", "model": "ir.model.access", "values": { "name": "x_helpdesk_stage system", "model_name": "x_helpdesk_stage", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_helpdesk_sla_user", "model": "ir.model.access", "values": { "name": "x_helpdesk_sla helpdesk user", "model_name": "x_helpdesk_sla", "group_id": { "$ref": "group_helpdesk_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_helpdesk_sla_manager", "model": "ir.model.access", "values": { "name": "x_helpdesk_sla helpdesk manager", "model_name": "x_helpdesk_sla", "group_id": { "$ref": "group_helpdesk_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_helpdesk_sla_system", "model": "ir.model.access", "values": { "name": "x_helpdesk_sla system", "model_name": "x_helpdesk_sla", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_helpdesk_ticket_user", "model": "ir.model.access", "values": { "name": "x_helpdesk_ticket helpdesk user", "model_name": "x_helpdesk_ticket", "group_id": { "$ref": "group_helpdesk_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_helpdesk_ticket_manager", "model": "ir.model.access", "values": { "name": "x_helpdesk_ticket helpdesk manager", "model_name": "x_helpdesk_ticket", "group_id": { "$ref": "group_helpdesk_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_helpdesk_ticket_system", "model": "ir.model.access", "values": { "name": "x_helpdesk_ticket system", "model_name": "x_helpdesk_ticket", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    {
+      "record": {
+        "id": "rule_helpdesk_sla_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_helpdesk_sla company",
+          "model_name": "x_helpdesk_sla",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_helpdesk_ticket_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_helpdesk_ticket company",
+          "model_name": "x_helpdesk_ticket",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_helpdesk_ticket",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_helpdesk_ticket",
+          "state_field": "x_state",
+          "initial_state": "open",
+          "transition_only": ["x_state"],
+          "locks": [
+            {
+              "states": ["solved"],
+              "writable": [],
+              "unlink": false
+            },
+            {
+              "states": ["cancelled"],
+              "writable": [],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "transition_ticket_start",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_helpdesk_ticket",
+          "key": "start",
+          "name": "Start Ticket",
+          "from": ["open"],
+          "to": "in_progress",
+          "already": "error",
+          "groups": ["th_helpdesk.user", "th_helpdesk.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_ticket_solve",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_helpdesk_ticket",
+          "key": "solve",
+          "name": "Solve Ticket",
+          "from": ["in_progress"],
+          "to": "solved",
+          "already": "error",
+          "groups": ["th_helpdesk.user", "th_helpdesk.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_resolution != null and x_resolution != ''",
+              "message": "Resolution notes are required before solving a ticket."
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_ticket_reopen",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_helpdesk_ticket",
+          "key": "reopen",
+          "name": "Reopen Ticket",
+          "from": ["solved"],
+          "to": "in_progress",
+          "already": "error",
+          "groups": ["th_helpdesk.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_ticket_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_helpdesk_ticket",
+          "key": "cancel",
+          "name": "Cancel Ticket",
+          "from": ["open", "in_progress"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_helpdesk.user", "th_helpdesk.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_ticket_start",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_helpdesk.ticket_start",
+          "name": "Start Ticket",
+          "model_name": "x_helpdesk_ticket",
+          "type": "transition",
+          "transition": "start"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_ticket_solve",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_helpdesk.ticket_solve",
+          "name": "Solve Ticket",
+          "model_name": "x_helpdesk_ticket",
+          "type": "transition",
+          "transition": "solve"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_ticket_reopen",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_helpdesk.ticket_reopen",
+          "name": "Reopen Ticket",
+          "model_name": "x_helpdesk_ticket",
+          "type": "transition",
+          "transition": "reopen"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_ticket_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_helpdesk.ticket_cancel",
+          "name": "Cancel Ticket",
+          "model_name": "x_helpdesk_ticket",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_check_sla_breach",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_helpdesk.check_sla_breach",
+          "name": "Check Helpdesk SLA Breaches",
+          "model_name": "x_helpdesk_ticket",
+          "type": "script",
+          "code": "const today = new Date().toISOString().slice(0, 10);\nconst overdue = env.model('x_helpdesk_ticket').search([\n  ['x_state', 'in', ['open', 'in_progress']],\n  ['x_deadline', '<', today],\n  ['x_sla_breached', '=', false]\n], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_helpdesk_ticket').write(overdue.map((r) => r.id), { x_sla_breached: true });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "cron_check_sla_breach",
+        "model": "ir.cron",
+        "values": {
+          "name": "Helpdesk: Check SLA Breaches",
+          "key": "th_helpdesk.cron_check_sla_breach",
+          "interval_number": 1,
+          "interval_type": "hours",
+          "action": "th_helpdesk.check_sla_breach",
+          "user_id": {
+            "$search": {
+              "model": "res.users",
+              "domain": [["login", "=", "admin"]]
+            }
+          },
+          "active": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "button_ticket_start",
+        "model": "ir.button",
+        "values": {
+          "name": "Start",
+          "model_name": "x_helpdesk_ticket",
+          "action": "th_helpdesk.ticket_start",
+          "guard": "x_state == 'open'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_ticket_solve",
+        "model": "ir.button",
+        "values": {
+          "name": "Solve",
+          "model_name": "x_helpdesk_ticket",
+          "action": "th_helpdesk.ticket_solve",
+          "guard": "x_state == 'in_progress'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_ticket_reopen",
+        "model": "ir.button",
+        "values": {
+          "name": "Reopen",
+          "model_name": "x_helpdesk_ticket",
+          "action": "th_helpdesk.ticket_reopen",
+          "guard": "x_state == 'solved'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_helpdesk_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_ticket_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_helpdesk_ticket",
+          "action": "th_helpdesk.ticket_cancel",
+          "guard": "x_state in ['open', 'in_progress']"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "helpdesk_root",
+        "name": "Helpdesk",
+        "sequence": 55,
+        "groups": ["th_helpdesk.user", "th_helpdesk.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "helpdesk_tickets",
+        "name": "Tickets",
+        "parent": "helpdesk_root",
+        "model": "x_helpdesk_ticket",
+        "viewTypes": ["kanban", "list", "form", "pivot"],
+        "sequence": 10,
+        "groups": ["th_helpdesk.user", "th_helpdesk.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "helpdesk_slas",
+        "name": "SLA Policies",
+        "parent": "helpdesk_root",
+        "model": "x_helpdesk_sla",
+        "viewTypes": ["list", "form"],
+        "sequence": 20,
+        "groups": ["th_helpdesk.user", "th_helpdesk.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "helpdesk_stages",
+        "name": "Stages",
+        "parent": "helpdesk_root",
+        "model": "x_helpdesk_stage",
+        "viewTypes": ["list", "form"],
+        "sequence": 30,
+        "groups": ["th_helpdesk.manager"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "helpdesk_stage_list",
+        "model": "x_helpdesk_stage",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_sequence" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_fold" } },
+            { "tag": "field", "attrs": { "name": "x_is_closed" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "helpdesk_stage_form",
+        "model": "x_helpdesk_stage",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_sequence" } },
+                    { "tag": "field", "attrs": { "name": "x_fold" } },
+                    { "tag": "field", "attrs": { "name": "x_is_closed" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "helpdesk_sla_list",
+        "model": "x_helpdesk_sla",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_priority" } },
+            { "tag": "field", "attrs": { "name": "x_response_hours" } },
+            { "tag": "field", "attrs": { "name": "x_resolve_hours" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "helpdesk_sla_form",
+        "model": "x_helpdesk_sla",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_priority" } },
+                    { "tag": "field", "attrs": { "name": "x_response_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_resolve_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "helpdesk_ticket_list",
+        "model": "x_helpdesk_ticket",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_subject" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+            { "tag": "field", "attrs": { "name": "x_stage_id" } },
+            { "tag": "field", "attrs": { "name": "x_priority" } },
+            { "tag": "field", "attrs": { "name": "x_deadline" } },
+            { "tag": "field", "attrs": { "name": "x_sla_breached" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "helpdesk_ticket_form",
+        "model": "x_helpdesk_ticket",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_helpdesk.ticket_start", "type": "action", "string": "Start", "class": "primary" } },
+                { "tag": "button", "attrs": { "name": "th_helpdesk.ticket_solve", "type": "action", "string": "Solve", "class": "primary" } },
+                { "tag": "button", "attrs": { "name": "th_helpdesk.ticket_reopen", "type": "action", "string": "Reopen" } },
+                { "tag": "button", "attrs": { "name": "th_helpdesk.ticket_cancel", "type": "action", "string": "Cancel" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_subject" } },
+                    { "tag": "field", "attrs": { "name": "x_partner_id" } },
+                    { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_stage_id" } },
+                    { "tag": "field", "attrs": { "name": "x_sla_id" } },
+                    { "tag": "field", "attrs": { "name": "x_priority" } },
+                    { "tag": "field", "attrs": { "name": "x_deadline" } },
+                    { "tag": "field", "attrs": { "name": "x_sla_breached" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Details" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_description" } },
+                    { "tag": "field", "attrs": { "name": "x_resolution" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "helpdesk_ticket_kanban",
+        "model": "x_helpdesk_ticket",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_stage_id" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_subject" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+            { "tag": "field", "attrs": { "name": "x_priority" } },
+            { "tag": "field", "attrs": { "name": "x_deadline" } },
+            { "tag": "field", "attrs": { "name": "x_sla_breached" } },
+            { "tag": "field", "attrs": { "name": "x_stage_id" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "helpdesk_ticket_pivot",
+        "model": "x_helpdesk_ticket",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_priority", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_sla_breached", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_state", "type": "col" } }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1100 @@
+{
+  "name": "th_ecommerce",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Website Builder & eCommerce",
+  "description": "Data-only Website CMS pages, Shopping Cart / Checkout with Thai VAT 7%, PromptPay / Omise payment references, and automatic balanced GL posting.",
+  "modules": ["base"],
+  "requires": {
+    "packs": ["th_accounting", "th_product", "th_sales"]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_ecommerce_user",
+        "model": "res.groups",
+        "values": {
+          "name": "eCommerce / User",
+          "code": "th_ecommerce.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [["code", "=", "base.group_user"]]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_ecommerce_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "eCommerce / Manager",
+          "code": "th_ecommerce.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [{ "$ref": "group_ecommerce_user" }]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_website_page",
+        "description": "Website Page"
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_slug",
+        "type": "char",
+        "label": "URL Slug",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_title",
+        "type": "char",
+        "label": "Page Title",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_body_html",
+        "type": "text",
+        "label": "Content HTML"
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_published",
+        "type": "boolean",
+        "label": "Published",
+        "default": false
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_seo_title",
+        "type": "char",
+        "label": "SEO Title"
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_seo_description",
+        "type": "text",
+        "label": "SEO Description"
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_website_page",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_website_page",
+        "field": "x_title"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_website_page",
+        "field": "x_active"
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_shop_cart",
+        "description": "Shop Cart & Order"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_name",
+        "type": "char",
+        "label": "Order Reference",
+        "defaultExpr": "sequence_next('th_ecommerce.cart')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "comodel": "res.partner",
+        "label": "Customer"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_customer_name",
+        "type": "char",
+        "label": "Customer Name"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_customer_email",
+        "type": "char",
+        "label": "Customer Email"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_customer_phone",
+        "type": "char",
+        "label": "Customer Phone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_payment_method",
+        "type": "selection",
+        "label": "Payment Method",
+        "default": "promptpay",
+        "selection": [
+          ["promptpay", "PromptPay QR"],
+          ["omise_card", "Omise Card"],
+          ["bank_transfer", "Bank Transfer"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_payment_ref",
+        "type": "char",
+        "label": "Payment Reference"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_subtotal",
+        "type": "float",
+        "label": "Subtotal",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_vat_amount",
+        "type": "float",
+        "label": "VAT 7%",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_total_amount",
+        "type": "float",
+        "label": "Total Amount",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_move_id",
+        "type": "many2one",
+        "comodel": "x_move",
+        "label": "Journal Entry",
+        "ondelete": "set null",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "default": "draft",
+        "required": true,
+        "selection": [
+          ["draft", "Draft"],
+          ["pending_payment", "Pending Payment"],
+          ["paid", "Paid"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_shop_cart",
+        "field": "x_name"
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_shop_cart_line",
+        "description": "Shop Cart Line"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_cart_id",
+        "type": "many2one",
+        "comodel": "x_shop_cart",
+        "label": "Cart",
+        "required": true,
+        "ondelete": "cascade",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_product_id",
+        "type": "many2one",
+        "comodel": "x_product",
+        "label": "Product",
+        "ondelete": "set null",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_description",
+        "type": "char",
+        "label": "Description"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_qty",
+        "type": "float",
+        "label": "Quantity",
+        "default": 1,
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_unit_price",
+        "type": "float",
+        "label": "Unit Price",
+        "default": 0,
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_subtotal",
+        "type": "float",
+        "label": "Subtotal",
+        "aggregator": "sum",
+        "store": true,
+        "computeExpr": "round((x_qty or 0) * (x_unit_price or 0), 2)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart_line",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_shop_cart_line",
+        "field": "x_description"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_shop_cart_line",
+        "constraints": [
+          {
+            "name": "positive_qty",
+            "expression": "(x_qty or 0) > 0",
+            "fields": ["x_qty"],
+            "message": "Quantity must be greater than zero"
+          },
+          {
+            "name": "non_negative_unit_price",
+            "expression": "(x_unit_price or 0) >= 0",
+            "fields": ["x_unit_price"],
+            "message": "Unit price must be zero or positive"
+          }
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_shop_cart",
+        "name": "x_line_ids",
+        "type": "one2many",
+        "comodel": "x_shop_cart_line",
+        "inverseName": "x_cart_id",
+        "label": "Cart Lines"
+      }
+    },
+
+    {
+      "record": {
+        "id": "seq_shop_cart",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Shop Cart Order",
+          "code": "th_ecommerce.cart",
+          "prefix": "SHOP/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "website_page_home",
+        "model": "x_website_page",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_slug": "home",
+          "x_title": "Welcome to Our Online Store",
+          "x_body_html": "<h1>Welcome to Our Online Store</h1><p>Explore our latest products and pay seamlessly with PromptPay QR or credit card.</p>",
+          "x_published": true,
+          "x_seo_title": "Online Store — Home",
+          "x_seo_description": "Official online storefront powered by Nexa ERP.",
+          "x_active": true,
+          "x_company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_website_page_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_website_page ecommerce user",
+          "model_name": "x_website_page",
+          "group_id": { "$ref": "group_ecommerce_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_website_page_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_website_page ecommerce manager",
+          "model_name": "x_website_page",
+          "group_id": { "$ref": "group_ecommerce_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_website_page_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_website_page system",
+          "model_name": "x_website_page",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_shop_cart_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart ecommerce user",
+          "model_name": "x_shop_cart",
+          "group_id": { "$ref": "group_ecommerce_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_shop_cart_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart ecommerce manager",
+          "model_name": "x_shop_cart",
+          "group_id": { "$ref": "group_ecommerce_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_shop_cart_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart system",
+          "model_name": "x_shop_cart",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_shop_cart_line_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart_line ecommerce user",
+          "model_name": "x_shop_cart_line",
+          "group_id": { "$ref": "group_ecommerce_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_shop_cart_line_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart_line ecommerce manager",
+          "model_name": "x_shop_cart_line",
+          "group_id": { "$ref": "group_ecommerce_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_shop_cart_line_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_shop_cart_line system",
+          "model_name": "x_shop_cart_line",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "rule_website_page_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_website_page company",
+          "model_name": "x_website_page",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_shop_cart_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_shop_cart company",
+          "model_name": "x_shop_cart",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_shop_cart_line_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_shop_cart_line company",
+          "model_name": "x_shop_cart_line",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_shop_cart",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_shop_cart",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            {
+              "states": ["paid"],
+              "writable": ["x_subtotal", "x_vat_amount", "x_total_amount", "x_move_id", "x_payment_ref"],
+              "unlink": false
+            },
+            {
+              "states": ["cancelled"],
+              "writable": [],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_shop_cart_checkout",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_shop_cart",
+          "key": "checkout",
+          "name": "Checkout",
+          "from": ["draft"],
+          "to": "pending_payment",
+          "already": "error",
+          "groups": ["th_ecommerce.user", "th_ecommerce.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_line_ids.count() > 0",
+              "message": "Cart must have at least one line item before checkout."
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_shop_cart_confirm_payment",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_shop_cart",
+          "key": "confirm_payment",
+          "name": "Confirm Payment",
+          "from": ["pending_payment"],
+          "to": "paid",
+          "already": "error",
+          "groups": ["th_ecommerce.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_line_ids.count() > 0",
+              "message": "Cart must have at least one line item before confirming payment."
+            },
+            {
+              "expr": "!x_move_id",
+              "message": "Cart payment is already posted to accounting."
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_shop_cart_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_shop_cart",
+          "key": "cancel",
+          "name": "Cancel Cart",
+          "from": ["draft", "pending_payment"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_ecommerce.user", "th_ecommerce.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_shop_cart_checkout",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_ecommerce.cart_checkout",
+          "name": "Checkout",
+          "model_name": "x_shop_cart",
+          "type": "transition",
+          "transition": "checkout"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_shop_cart_confirm_payment",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_ecommerce.cart_confirm_payment",
+          "name": "Confirm Payment",
+          "model_name": "x_shop_cart",
+          "type": "transition",
+          "transition": "confirm_payment"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_shop_cart_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_ecommerce.cart_cancel",
+          "name": "Cancel Cart",
+          "model_name": "x_shop_cart",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_shop_cart_checkout",
+        "model": "ir.button",
+        "values": {
+          "name": "Checkout",
+          "model_name": "x_shop_cart",
+          "action": "th_ecommerce.cart_checkout",
+          "guard": "x_state == 'draft'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_ecommerce_user" },
+                { "$ref": "group_ecommerce_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_shop_cart_confirm_payment",
+        "model": "ir.button",
+        "values": {
+          "name": "Confirm Payment",
+          "model_name": "x_shop_cart",
+          "action": "th_ecommerce.cart_confirm_payment",
+          "guard": "x_state == 'pending_payment'",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_ecommerce_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_shop_cart_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_shop_cart",
+          "action": "th_ecommerce.cart_cancel",
+          "guard": "x_state in ['draft', 'pending_payment']",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_ecommerce_user" },
+                { "$ref": "group_ecommerce_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_shop_cart_compute_totals",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_ecommerce.cart_compute_totals",
+          "name": "Compute Cart Subtotal, VAT 7%, and Total on Checkout",
+          "model_name": "x_shop_cart",
+          "type": "script",
+          "code": "const cents = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst rows = env.model('x_shop_cart').search([['id', 'in', records.ids]], { fields: ['id', 'x_state', 'x_subtotal', 'x_vat_amount', 'x_total_amount'] });\nfor (const cart of rows) {\n  if (cart.x_state !== 'pending_payment') continue;\n  const lines = env.model('x_shop_cart_line').search([['x_cart_id', '=', cart.id]], { fields: ['id', 'x_qty', 'x_unit_price', 'x_subtotal'] });\n  if (!lines.length) raise('Cart must have at least one line item before checkout.');\n  let subtotal = 0;\n  for (const l of lines) {\n    const lineSub = l.x_subtotal !== undefined && l.x_subtotal !== null ? Number(l.x_subtotal) : cents(Number(l.x_qty || 0) * Number(l.x_unit_price || 0));\n    subtotal = cents(subtotal + lineSub);\n  }\n  const vat = cents(subtotal * 0.07);\n  const total = cents(subtotal + vat);\n  if (cents(cart.x_subtotal) !== subtotal || cents(cart.x_vat_amount) !== vat || cents(cart.x_total_amount) !== total) {\n    env.model('x_shop_cart').write([cart.id], { x_subtotal: subtotal, x_vat_amount: vat, x_total_amount: total });\n  }\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_shop_cart_checkout",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_shop_cart\", \"x_shop_cart_line\"]",
+          "key": "th_ecommerce.cart_checkout_totals",
+          "name": "Compute totals when shop cart enters pending_payment",
+          "model_name": "x_shop_cart",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "pending_payment"]
+            ]
+          },
+          "action": "th_ecommerce.cart_compute_totals"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_shop_cart_post_gl",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_ecommerce.cart_post_gl",
+          "name": "Create and Post Balanced GL Entry on eCommerce Payment Confirmation",
+          "model_name": "x_shop_cart",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst cents = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = env.model('x_shop_cart').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_partner_id', 'x_payment_method', 'x_payment_ref', 'x_move_id', 'x_state', 'x_company_id'] });\nfor (const cart of rows) {\n  if (cart.x_state !== 'paid' || idOf(cart.x_move_id)) continue;\n  const lines = env.model('x_shop_cart_line').search([['x_cart_id', '=', cart.id]], { fields: ['id', 'x_qty', 'x_unit_price', 'x_subtotal'] });\n  if (!lines.length) raise('Cart must have at least one line item before confirming payment.');\n  let subtotal = 0;\n  for (const l of lines) {\n    const lineSub = l.x_subtotal !== undefined && l.x_subtotal !== null ? Number(l.x_subtotal) : cents(Number(l.x_qty || 0) * Number(l.x_unit_price || 0));\n    subtotal = cents(subtotal + lineSub);\n  }\n  const vat = cents(subtotal * 0.07);\n  const total = cents(subtotal + vat);\n  const companyId = idOf(cart.x_company_id);\n  const ref = 'SHOP #' + cart.id + ' ' + (cart.x_name || '');\n  const [existing] = env.model('x_move').search([['x_ref', '=', ref], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n  if (existing) {\n    env.model('x_shop_cart').write([cart.id], { x_subtotal: subtotal, x_vat_amount: vat, x_total_amount: total, x_move_id: existing.id });\n    continue;\n  }\n  const [comp] = env.model('res.company').search([['id', '=', companyId]], { fields: ['name', 'currency_id'], limit: 1 });\n  const compName = comp && comp.name ? comp.name : ('company #' + companyId);\n  const currencyId = comp && comp.currency_id ? idOf(comp.currency_id) : false;\n  const [acCash] = env.model('x_account').search([['x_code', '=', '1110'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acRev] = env.model('x_account').search([['x_code', '=', '4100'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acVat] = env.model('x_account').search([['x_code', '=', '2150'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [jr] = env.model('x_journal').search([['x_code', '=', 'SAL'], ['x_company_id', '=', companyId]], { limit: 1 });\n  if (!acCash || !acRev || !acVat || !jr || !currencyId) raise('Cannot post eCommerce payment: accounts 1110/4100/2150, SAL journal or company currency is missing for ' + compName + '.');\n  const partnerId = idOf(cart.x_partner_id);\n  const moveId = env.model('x_move').create({ x_move_type: 'entry', x_journal_id: jr.id, x_partner_id: partnerId || false, x_date: today, x_ref: ref, x_vat_rate: 7, x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId })[0];\n  const label = (cart.x_name || ('SHOP #' + cart.id)) + ' (' + (cart.x_payment_method || 'promptpay') + ')';\n  const addLine = (acc, role, debit, credit, name) => {\n    if (debit <= 0 && credit <= 0) return;\n    const vals = { x_move_id: moveId, x_account_id: acc.id, x_role: role, x_name: name, x_debit: debit, x_credit: credit, x_amount_currency: cents(debit - credit), x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId };\n    if (partnerId) vals.x_partner_id = partnerId;\n    env.model('x_move_line').create(vals);\n  };\n  addLine(acCash, 'bank', total, 0, 'eCommerce Receipt ' + label);\n  addLine(acRev, 'base', 0, subtotal, 'eCommerce Sales Revenue ' + label);\n  addLine(acVat, 'vat', 0, vat, 'eCommerce Output VAT 7% ' + label);\n  env.model('x_move').write([moveId], { x_auto_post: true });\n  env.model('x_shop_cart').write([cart.id], { x_subtotal: subtotal, x_vat_amount: vat, x_total_amount: total, x_move_id: moveId });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_shop_cart_post_gl",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_shop_cart\", \"x_shop_cart_line\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_ecommerce.cart_post_gl",
+          "name": "Post balanced GL entry when shop cart payment is confirmed",
+          "model_name": "x_shop_cart",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "paid"],
+              ["x_move_id", "=", false]
+            ]
+          },
+          "action": "th_ecommerce.cart_post_gl"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "ecommerce_root",
+        "name": "Website & Shop",
+        "sequence": 49,
+        "groups": ["th_ecommerce.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "ecommerce_carts",
+        "name": "Shop Orders",
+        "parent": "ecommerce_root",
+        "model": "x_shop_cart",
+        "sequence": 10,
+        "groups": ["th_ecommerce.user"],
+        "viewTypes": ["list", "form", "pivot"]
+      }
+    },
+    {
+      "menu": {
+        "id": "ecommerce_pages",
+        "name": "Website Pages",
+        "parent": "ecommerce_root",
+        "model": "x_website_page",
+        "sequence": 20,
+        "groups": ["th_ecommerce.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "website_page_list",
+        "model": "x_website_page",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_slug" } },
+            { "tag": "field", "attrs": { "name": "x_title" } },
+            { "tag": "field", "attrs": { "name": "x_published" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "website_page_form",
+        "model": "x_website_page",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_title" } },
+                    { "tag": "field", "attrs": { "name": "x_slug" } },
+                    { "tag": "field", "attrs": { "name": "x_published" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } },
+                    { "tag": "field", "attrs": { "name": "x_seo_title" } },
+                    { "tag": "field", "attrs": { "name": "x_seo_description" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Page Content" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_body_html" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "shop_cart_list",
+        "model": "x_shop_cart",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_customer_name" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_payment_method" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal" } },
+            { "tag": "field", "attrs": { "name": "x_vat_amount" } },
+            { "tag": "field", "attrs": { "name": "x_total_amount" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "shop_cart_form",
+        "model": "x_shop_cart",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_partner_id" } },
+                    { "tag": "field", "attrs": { "name": "x_customer_name" } },
+                    { "tag": "field", "attrs": { "name": "x_customer_email" } },
+                    { "tag": "field", "attrs": { "name": "x_customer_phone" } },
+                    { "tag": "field", "attrs": { "name": "x_payment_method" } },
+                    { "tag": "field", "attrs": { "name": "x_payment_ref" } },
+                    { "tag": "field", "attrs": { "name": "x_subtotal" } },
+                    { "tag": "field", "attrs": { "name": "x_vat_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_total_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_move_id", "groups": ["th_accounting.user"] } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Cart Lines" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_line_ids" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "shop_cart_pivot",
+        "model": "x_shop_cart",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_payment_method", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_state", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_vat_amount", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_total_amount", "type": "measure" } }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "shop_cart_line_list",
+        "model": "x_shop_cart_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_cart_id" } },
+            { "tag": "field", "attrs": { "name": "x_product_id" } },
+            { "tag": "field", "attrs": { "name": "x_description" } },
+            { "tag": "field", "attrs": { "name": "x_qty" } },
+            { "tag": "field", "attrs": { "name": "x_unit_price" } },
+            { "tag": "field", "attrs": { "name": "x_subtotal" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "shop_cart_line_form",
+        "model": "x_shop_cart_line",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_cart_id" } },
+                    { "tag": "field", "attrs": { "name": "x_product_id" } },
+                    { "tag": "field", "attrs": { "name": "x_description" } },
+                    { "tag": "field", "attrs": { "name": "x_qty" } },
+                    { "tag": "field", "attrs": { "name": "x_unit_price" } },
+                    { "tag": "field", "attrs": { "name": "x_subtotal" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -214,6 +214,11 @@ const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
     icon: 'i-lucide-shopping-cart',
     to: '/app/pos',
   };
+  const shopItem: NavigationMenuItem = {
+    label: locale.value === 'th' ? 'ร้านค้าออนไลน์' : 'Storefront',
+    icon: 'i-lucide-store',
+    to: '/shop',
+  };
   return [
     {
       label: t('appShell.workspace'),
@@ -221,6 +226,7 @@ const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
     },
     ...mapped,
     posItem,
+    shopItem,
   ];
 });
 

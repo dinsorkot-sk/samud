@@ -1,0 +1,609 @@
+{
+  "name": "th_marketing",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Marketing",
+  "description": "Email marketing mailing lists, contacts with unsubscribe tracking, campaign lifecycle workflows, and campaign performance reporting.",
+  "modules": ["base"],
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_marketing_user",
+        "model": "res.groups",
+        "values": {
+          "name": "Marketing / User",
+          "code": "th_marketing.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_user"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_marketing_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Marketing / Manager",
+          "code": "th_marketing.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_marketing_user" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_marketing_list",
+        "description": "Mailing List"
+      }
+    },
+    { "field": { "model": "x_marketing_list", "name": "x_name", "type": "char", "label": "List Name", "required": true } },
+    { "field": { "model": "x_marketing_list", "name": "x_description", "type": "text", "label": "Description" } },
+    { "field": { "model": "x_marketing_list", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "field": { "model": "x_marketing_list", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_marketing_list", "field": "x_name" } },
+
+    {
+      "model": {
+        "name": "x_marketing_contact",
+        "description": "Marketing Contact"
+      }
+    },
+    { "field": { "model": "x_marketing_contact", "name": "x_list_id", "type": "many2one", "comodel": "x_marketing_list", "label": "Mailing List", "required": true, "ondelete": "cascade", "checkCompany": true } },
+    { "field": { "model": "x_marketing_contact", "name": "x_name", "type": "char", "label": "Contact Name", "required": true } },
+    { "field": { "model": "x_marketing_contact", "name": "x_email", "type": "char", "label": "Email", "required": true } },
+    { "field": { "model": "x_marketing_contact", "name": "x_partner_id", "type": "many2one", "comodel": "res.partner", "label": "Partner" } },
+    { "field": { "model": "x_marketing_contact", "name": "x_unsubscribed", "type": "boolean", "label": "Unsubscribed", "default": false } },
+    { "field": { "model": "x_marketing_contact", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_marketing_contact", "field": "x_name" } },
+
+    {
+      "model": {
+        "name": "x_marketing_campaign",
+        "description": "Email Campaign"
+      }
+    },
+    { "field": { "model": "x_marketing_campaign", "name": "x_name", "type": "char", "label": "Campaign Code", "defaultExpr": "sequence_next('th_marketing.campaign')" } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_subject", "type": "char", "label": "Subject", "required": true } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_list_id", "type": "many2one", "comodel": "x_marketing_list", "label": "Mailing List", "required": true, "checkCompany": true } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_body_html", "type": "text", "label": "Email Body (HTML)" } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_scheduled_at", "type": "date", "label": "Scheduled Date" } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_sent_at", "type": "date", "label": "Sent Date", "readonly": true } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_total_recipients", "type": "integer", "label": "Total Recipients", "default": 0, "aggregator": "sum", "readonly": true } },
+    { "field": { "model": "x_marketing_campaign", "name": "x_sent_count", "type": "integer", "label": "Sent Count", "default": 0, "aggregator": "sum", "readonly": true } },
+    {
+      "field": {
+        "model": "x_marketing_campaign",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "required": true,
+        "default": "draft",
+        "selection": [
+          ["draft", "Draft"],
+          ["scheduled", "Scheduled"],
+          ["sent", "Sent"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    { "field": { "model": "x_marketing_campaign", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "defaultExpr": "company.id", "required": true } },
+    { "recName": { "model": "x_marketing_campaign", "field": "x_name" } },
+
+    {
+      "record": {
+        "id": "seq_marketing_campaign",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Marketing Campaign",
+          "code": "th_marketing.campaign",
+          "prefix": "CMP/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    { "record": { "id": "access_marketing_list_user", "model": "ir.model.access", "values": { "name": "x_marketing_list marketing user", "model_name": "x_marketing_list", "group_id": { "$ref": "group_marketing_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_marketing_list_manager", "model": "ir.model.access", "values": { "name": "x_marketing_list marketing manager", "model_name": "x_marketing_list", "group_id": { "$ref": "group_marketing_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_marketing_list_system", "model": "ir.model.access", "values": { "name": "x_marketing_list system", "model_name": "x_marketing_list", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_marketing_contact_user", "model": "ir.model.access", "values": { "name": "x_marketing_contact marketing user", "model_name": "x_marketing_contact", "group_id": { "$ref": "group_marketing_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_marketing_contact_manager", "model": "ir.model.access", "values": { "name": "x_marketing_contact marketing manager", "model_name": "x_marketing_contact", "group_id": { "$ref": "group_marketing_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_marketing_contact_system", "model": "ir.model.access", "values": { "name": "x_marketing_contact system", "model_name": "x_marketing_contact", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_marketing_campaign_user", "model": "ir.model.access", "values": { "name": "x_marketing_campaign marketing user", "model_name": "x_marketing_campaign", "group_id": { "$ref": "group_marketing_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_marketing_campaign_manager", "model": "ir.model.access", "values": { "name": "x_marketing_campaign marketing manager", "model_name": "x_marketing_campaign", "group_id": { "$ref": "group_marketing_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_marketing_campaign_system", "model": "ir.model.access", "values": { "name": "x_marketing_campaign system", "model_name": "x_marketing_campaign", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    {
+      "record": {
+        "id": "rule_marketing_list_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_marketing_list company",
+          "model_name": "x_marketing_list",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_marketing_contact_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_marketing_contact company",
+          "model_name": "x_marketing_contact",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_marketing_campaign_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_marketing_campaign company",
+          "model_name": "x_marketing_campaign",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_marketing_campaign",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_marketing_campaign",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "transition_only": ["x_state"],
+          "locks": [
+            {
+              "states": ["sent"],
+              "writable": ["x_total_recipients", "x_sent_count", "x_sent_at"],
+              "unlink": false
+            },
+            {
+              "states": ["cancelled"],
+              "writable": [],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "transition_campaign_schedule",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_marketing_campaign",
+          "key": "schedule",
+          "name": "Schedule Campaign",
+          "from": ["draft"],
+          "to": "scheduled",
+          "already": "error",
+          "groups": ["th_marketing.user", "th_marketing.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_campaign_send",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_marketing_campaign",
+          "key": "send",
+          "name": "Send Campaign",
+          "from": ["draft", "scheduled"],
+          "to": "sent",
+          "already": "error",
+          "groups": ["th_marketing.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_list_id != null",
+              "message": "A mailing list is required before sending a campaign."
+            }
+          ],
+          "effects": [
+            {
+              "type": "set",
+              "values": {
+                "x_sent_at": "today"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_campaign_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_marketing_campaign",
+          "key": "cancel",
+          "name": "Cancel Campaign",
+          "from": ["draft", "scheduled"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_marketing.user", "th_marketing.manager", "base.group_system"],
+          "checks": [],
+          "effects": []
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_campaign_schedule",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_marketing.campaign_schedule",
+          "name": "Schedule Campaign",
+          "model_name": "x_marketing_campaign",
+          "type": "transition",
+          "transition": "schedule"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_campaign_send",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_marketing.campaign_send",
+          "name": "Send Campaign",
+          "model_name": "x_marketing_campaign",
+          "type": "transition",
+          "transition": "send"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_campaign_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_marketing.campaign_cancel",
+          "name": "Cancel Campaign",
+          "model_name": "x_marketing_campaign",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_campaign_send_count",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_marketing.campaign_send_count",
+          "name": "Count Active Recipients on Campaign Send",
+          "model_name": "x_marketing_campaign",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst today = new Date().toISOString().slice(0, 10);\nconst campaigns = env.model('x_marketing_campaign').search([['id', 'in', records.ids]], { fields: ['id', 'x_list_id', 'x_company_id', 'x_state', 'x_sent_count', 'x_sent_at'] });\nfor (const camp of campaigns) {\n  if (camp.x_state !== 'sent') continue;\n  const listId = idOf(camp.x_list_id);\n  const companyId = idOf(camp.x_company_id);\n  if (!listId || !companyId) continue;\n  const recipients = env.model('x_marketing_contact').search([\n    ['x_list_id', '=', listId],\n    ['x_company_id', '=', companyId],\n    ['x_unsubscribed', '=', false]\n  ], { fields: ['id'] });\n  const count = recipients.length;\n  env.model('x_marketing_campaign').write([camp.id], {\n    x_total_recipients: count,\n    x_sent_count: count,\n    x_sent_at: camp.x_sent_at || today\n  });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_campaign_send_count",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_marketing_campaign\", \"x_marketing_contact\"]",
+          "key": "th_marketing.campaign_send_count",
+          "name": "Count active non-unsubscribed recipients when campaign is sent",
+          "model_name": "x_marketing_campaign",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "sent"],
+              ["x_sent_count", "=", 0]
+            ]
+          },
+          "action": "th_marketing.campaign_send_count"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "button_campaign_schedule",
+        "model": "ir.button",
+        "values": {
+          "name": "Schedule",
+          "model_name": "x_marketing_campaign",
+          "action": "th_marketing.campaign_schedule",
+          "guard": "x_state == 'draft'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_campaign_send",
+        "model": "ir.button",
+        "values": {
+          "name": "Send Campaign",
+          "model_name": "x_marketing_campaign",
+          "action": "th_marketing.campaign_send",
+          "guard": "x_state in ['draft', 'scheduled']",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_marketing_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_campaign_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_marketing_campaign",
+          "action": "th_marketing.campaign_cancel",
+          "guard": "x_state in ['draft', 'scheduled']"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "marketing_root",
+        "name": "Marketing",
+        "sequence": 56,
+        "groups": ["th_marketing.user", "th_marketing.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "marketing_campaigns",
+        "name": "Campaigns",
+        "parent": "marketing_root",
+        "model": "x_marketing_campaign",
+        "viewTypes": ["list", "form", "pivot"],
+        "sequence": 10,
+        "groups": ["th_marketing.user", "th_marketing.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "marketing_lists",
+        "name": "Mailing Lists",
+        "parent": "marketing_root",
+        "model": "x_marketing_list",
+        "viewTypes": ["list", "form"],
+        "sequence": 20,
+        "groups": ["th_marketing.user", "th_marketing.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "marketing_contacts",
+        "name": "Contacts",
+        "parent": "marketing_root",
+        "model": "x_marketing_contact",
+        "viewTypes": ["list", "form"],
+        "sequence": 30,
+        "groups": ["th_marketing.user", "th_marketing.manager"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "marketing_list_list",
+        "model": "x_marketing_list",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "marketing_list_form",
+        "model": "x_marketing_list",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Description" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_description" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "marketing_contact_list",
+        "model": "x_marketing_contact",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_email" } },
+            { "tag": "field", "attrs": { "name": "x_list_id" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_unsubscribed" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "marketing_contact_form",
+        "model": "x_marketing_contact",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_list_id" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_email" } },
+                    { "tag": "field", "attrs": { "name": "x_partner_id" } },
+                    { "tag": "field", "attrs": { "name": "x_unsubscribed" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "marketing_campaign_list",
+        "model": "x_marketing_campaign",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_subject" } },
+            { "tag": "field", "attrs": { "name": "x_list_id" } },
+            { "tag": "field", "attrs": { "name": "x_scheduled_at" } },
+            { "tag": "field", "attrs": { "name": "x_sent_at" } },
+            { "tag": "field", "attrs": { "name": "x_total_recipients" } },
+            { "tag": "field", "attrs": { "name": "x_sent_count" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "marketing_campaign_form",
+        "model": "x_marketing_campaign",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_marketing.campaign_schedule", "type": "action", "string": "Schedule" } },
+                { "tag": "button", "attrs": { "name": "th_marketing.campaign_send", "type": "action", "string": "Send Campaign", "class": "primary" } },
+                { "tag": "button", "attrs": { "name": "th_marketing.campaign_cancel", "type": "action", "string": "Cancel" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_subject" } },
+                    { "tag": "field", "attrs": { "name": "x_list_id" } },
+                    { "tag": "field", "attrs": { "name": "x_scheduled_at" } },
+                    { "tag": "field", "attrs": { "name": "x_sent_at" } },
+                    { "tag": "field", "attrs": { "name": "x_total_recipients" } },
+                    { "tag": "field", "attrs": { "name": "x_sent_count" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Email Content" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_body_html" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "marketing_campaign_pivot",
+        "model": "x_marketing_campaign",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_list_id", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_state", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_total_recipients", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_sent_count", "type": "measure" } }
+          ]
+        }
+      }
+    }
+  ]
+}

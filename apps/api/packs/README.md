@@ -5,16 +5,17 @@ surfaces: Studio models and fields, model expressions, and ordinary records (acc
 policies, sequences, server actions, buttons, master data), plus menus and views. Decision:
 [ADR 0005](../../../docs/adr/0005-starter-packs.md).
 
-**Official Thai packs** (11 total) are shipped in this directory and must be applied in dependency order:
-1. `th_accounting` (`apps/api/packs/th-accounting.json`), `th_product` (`apps/api/packs/th-product.json`), and `th_hr` (`apps/api/packs/th-hr.json`, v1.0.0)
+**Official Thai packs** (14 total) are shipped in this directory and must be applied in dependency order:
+1. `th_accounting` (`apps/api/packs/th-accounting.json`), `th_product` (`apps/api/packs/th-product.json`), `th_hr` (`apps/api/packs/th-hr.json`, v1.0.0), `th_helpdesk` (`apps/api/packs/th-helpdesk.json`, v1.0.0), and `th_marketing` (`apps/api/packs/th-marketing.json`, v1.0.0)
 2. `th_inventory` (`apps/api/packs/th-inventory.json`, requires `th_product`, `th_accounting`), `th_payroll` (`apps/api/packs/th-payroll.json`, v1.0.0, requires `th_accounting`, `th_hr`), and `th_project` (`apps/api/packs/th-project.json`, v1.0.0, requires `th_accounting`)
 3. `th_sales` (`apps/api/packs/th-sales.json`, requires `th_product`, `th_accounting`, `th_inventory`), `th_purchasing` (`apps/api/packs/th-purchasing.json`, requires `th_product`, `th_accounting`, `th_inventory`), `th_pos` (`apps/api/packs/th-pos.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_inventory`), and `th_mrp` (`apps/api/packs/th-mrp.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_inventory`)
-4. `th_crm` (`apps/api/packs/th-crm.json`, requires `th_sales`)
+4. `th_crm` (`apps/api/packs/th-crm.json`, requires `th_sales`) and `th_ecommerce` (`apps/api/packs/th-ecommerce.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_sales`)
 
 Summary order:
-- Commerce, POS, Manufacturing & Accounting: `th_accounting` > `th_product` > `th_inventory` > `th_sales` / `th_purchasing` / `th_pos` / `th_mrp` > `th_crm` (from `th_sales`)
+- Commerce, POS, eCommerce, Manufacturing & Accounting: `th_accounting` > `th_product` > `th_inventory` > `th_sales` / `th_purchasing` / `th_pos` / `th_mrp` > `th_crm` / `th_ecommerce` (from `th_sales`)
 - HR & Payroll: `th_accounting` + `th_hr` > `th_payroll`
 - Projects & Timesheets: `th_accounting` > `th_project`
+- Helpdesk & Email Marketing: `th_helpdesk`, `th_marketing` (standalone)
 Put your own pack files in this directory as `<name with - for _>.json` (for example `my-sales.json` for the pack `my_sales`); `GET /api/packs` lists them.
 
 ## Apply

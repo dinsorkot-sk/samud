@@ -37,6 +37,26 @@ const categoryFilters = computed<{ key: 'all' | ChangelogEntry['category']; labe
 
 const entries: ChangelogEntry[] = [
   {
+    id: 'v1.0.0',
+    category: 'platform',
+    version: 'v1.0.0',
+    title: 'v1.0 GA: Website Builder & eCommerce (PromptPay/Omise), Helpdesk, Email Marketing & Production Audit',
+    description: 'เปิดตัว Nexa ERP v1.0.0 GA ครบ 14 Official Thai Starter Packs แบบ Data-only 100% พร้อมร้านค้าออนไลน์ (/shop), ระบบ Helpdesk SLA, แคมเปญอีเมล และรายงานตรวจสอบความปลอดภัย/ประสิทธิภาพพร้อมคู่มือ Production สองภาษา',
+    date: '2026-12-19',
+    badge: {
+      label: 'Latest · v1.0.0 GA',
+      color: 'primary',
+      variant: 'subtle',
+    },
+    highlights: [
+      'Website Builder & eCommerce (th_ecommerce 1.0.0 & /shop): จัดการหน้าเว็บไซต์สาธารณะ (x_web_page), ตะกร้าสินค้าและใบสั่งซื้อออนไลน์ (x_ecom_order / ECOM/) เชื่อมต่อ PromptPay EMVCo QR และ Omise Payment Connector (/api/connectors/payments/*) พร้อมหน้าจอหน้าร้าน (/shop) และสร้างใบสั่งขายอัตโนมัติใน th_sales',
+      'Helpdesk & SLA (th_helpdesk 1.0.0): จัดการทีมซัพพอร์ต (x_helpdesk_team), นโยบาย SLA (x_helpdesk_sla), ทิกเก็ตลูกค้า (x_helpdesk_ticket / TKT/) บนบอร์ด Kanban พร้อม Scheduled Action (ir.cron) ตรวจสอบทิกเก็ตเกินกำหนด SLA อัตโนมัติ',
+      'Email Marketing (th_marketing 1.0.0): จัดการรายชื่อผู้รับ (x_mailing_list), รายชื่อติดต่อพร้อมสถานะ opt-out (x_mailing_contact), แคมเปญและรายการส่งอีเมล (x_mailing_campaign, x_mailing / MAIL/) พร้อมรายงานสรุปและปุ่มส่งแคมเปญแบบกำหนดสิทธิ์',
+      'GA Security & Performance Audit + Bilingual Docs: รายงานตรวจสอบความปลอดภัยและประสิทธิภาพแบบ Multi-tenant พร้อมชุดทดสอบโหลดและคู่มือการติดตั้ง Production ภาษาไทย/อังกฤษ',
+    ],
+    to: '/shop',
+  },
+  {
     id: 'v0.9.0',
     category: 'packs',
     version: 'v0.9.0',
@@ -44,8 +64,8 @@ const entries: ChangelogEntry[] = [
     description: 'เพิ่ม 2 Official Thai Starter Packs แบบ Data-only 100% (รวม 11 แพ็ก) พร้อมหน้าจอขายหน้าร้านแบบออฟไลน์ (/app/pos) และระบบผลิตครบวงจรเชื่อมต่อคลังสินค้าและบัญชีอัตโนมัติ',
     date: '2026-12-18',
     badge: {
-      label: 'Latest · v0.9.0',
-      color: 'primary',
+      label: 'v0.9.0',
+      color: 'neutral',
       variant: 'subtle',
     },
     highlights: [
@@ -265,7 +285,7 @@ const filteredEntries = computed(() => {
       <div class="mx-auto w-full max-w-2xl flex flex-col gap-4 border-b border-default pb-8">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge label="UPDATES" color="primary" variant="subtle" size="sm" class="font-mono" />
-          <UBadge label="v0.9.0" color="neutral" variant="outline" size="sm" class="font-mono" />
+          <UBadge label="v1.0.0" color="neutral" variant="outline" size="sm" class="font-mono" />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
