@@ -1,0 +1,1164 @@
+{
+  "name": "th_payroll",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Payroll",
+  "description": "Thai Payroll starter pack with data-driven SSO configuration, Revenue Department PIT tax brackets (ภ.ง.ด.1 / ภ.ง.ด.1ก), payroll runs, payslips, bank payment export view, PDF payslip report, and automatic GL posting.",
+  "modules": ["base"],
+  "requires": {
+    "packs": ["th_accounting", "th_hr"]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_payroll_user",
+        "model": "res.groups",
+        "values": {
+          "name": "Payroll / User",
+          "code": "th_payroll.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "th_hr.user"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_payroll_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Payroll / Manager",
+          "code": "th_payroll.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_user" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "th_hr.manager"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    { "record": { "id": "acc_salary_expense", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "5210", "x_name": "Salary & Wage Expense", "x_type": "expense", "x_company_id": { "$param": "company" } } } },
+    { "record": { "id": "acc_sso_employer_expense", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "5220", "x_name": "Employer SSO Contribution", "x_type": "expense", "x_company_id": { "$param": "company" } } } },
+    { "record": { "id": "acc_payroll_payable", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "2170", "x_name": "Accrued Payroll Payable", "x_type": "liability", "x_company_id": { "$param": "company" } } } },
+    { "record": { "id": "acc_sso_payable", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "2171", "x_name": "Social Security Payable", "x_type": "liability", "x_company_id": { "$param": "company" } } } },
+    { "record": { "id": "acc_pnd1_payable", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "2172", "x_name": "PND1 Withholding Tax Payable", "x_type": "liability", "x_company_id": { "$param": "company" } } } },
+    { "record": { "id": "acc_pvd_payable", "model": "x_account", "perCompany": true, "noupdate": true, "adoptBy": ["x_code", "x_company_id"], "values": { "x_code": "2173", "x_name": "Provident Fund Payable", "x_type": "liability", "x_company_id": { "$param": "company" } } } },
+
+    { "model": { "name": "x_payroll_sso_config", "description": "Thai Social Security (SSO) Configuration" } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_name", "type": "char", "label": "Configuration Name", "required": true } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_effective_year", "type": "integer", "label": "Effective Year", "required": true, "default": 2026 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_rate_employee", "type": "float", "label": "Employee Rate (decimal)", "required": true, "default": 0.05 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_rate_employer", "type": "float", "label": "Employer Rate (decimal)", "required": true, "default": 0.05 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_min_wage", "type": "float", "label": "Minimum Wage Floor (THB)", "required": true, "default": 1650 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_max_wage", "type": "float", "label": "Maximum Wage Ceiling (THB)", "required": true, "default": 15000 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_max_contribution", "type": "float", "label": "Max Monthly Contribution (THB)", "required": true, "default": 750 } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_payroll_sso_config", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_payroll_sso_config", "field": "x_name" } },
+    { "activeField": { "model": "x_payroll_sso_config", "field": "x_active" } },
+
+    { "model": { "name": "x_payroll_tax_bracket", "description": "Thai PIT Tax Brackets (ภ.ง.ด.1)" } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_sequence", "type": "integer", "label": "Sequence", "required": true, "default": 10 } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_name", "type": "char", "label": "Bracket Name", "required": true } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_min_income", "type": "float", "label": "Min Annual Taxable Income (THB)", "required": true, "default": 0 } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_max_income", "type": "float", "label": "Max Annual Taxable Income (THB, 0 = uncapped)", "default": 0 } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_rate", "type": "float", "label": "Tax Rate (decimal)", "required": true, "default": 0 } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_base_tax", "type": "float", "label": "Cumulative Base Tax (THB)", "required": true, "default": 0 } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_payroll_tax_bracket", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_payroll_tax_bracket", "field": "x_name" } },
+    { "activeField": { "model": "x_payroll_tax_bracket", "field": "x_active" } },
+
+    { "model": { "name": "x_payroll_run", "description": "Payroll Runs" } },
+    { "field": { "model": "x_payroll_run", "name": "x_name", "type": "char", "label": "Run Reference", "defaultExpr": "sequence_next('th_payroll.run')" } },
+    { "field": { "model": "x_payroll_run", "name": "x_year", "type": "integer", "label": "Year", "required": true, "default": 2026 } },
+    { "field": { "model": "x_payroll_run", "name": "x_month", "type": "integer", "label": "Month (1-12)", "required": true, "default": 1 } },
+    { "field": { "model": "x_payroll_run", "name": "x_date_from", "type": "date", "label": "Period From", "required": true } },
+    { "field": { "model": "x_payroll_run", "name": "x_date_to", "type": "date", "label": "Period To", "required": true } },
+    { "field": { "model": "x_payroll_run", "name": "x_pay_date", "type": "date", "label": "Payment Date", "required": true } },
+    {
+      "field": {
+        "model": "x_payroll_run",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          ["draft", "Draft"],
+          ["computed", "Computed"],
+          ["posted", "Posted"],
+          ["paid", "Paid"]
+        ],
+        "default": "draft",
+        "required": true
+      }
+    },
+    { "field": { "model": "x_payroll_run", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "recName": { "model": "x_payroll_run", "field": "x_name" } },
+    {
+      "expressions": {
+        "model": "x_payroll_run",
+        "constraints": [
+          {
+            "name": "valid_run_month",
+            "expression": "(x_month or 0) >= 1 and (x_month or 0) <= 12",
+            "fields": ["x_month"],
+            "message": "Payroll month must be between 1 and 12"
+          },
+          {
+            "name": "valid_run_dates",
+            "expression": "!x_date_from or !x_date_to or x_date_to >= x_date_from",
+            "fields": ["x_date_from", "x_date_to"],
+            "message": "Period end date must be on or after start date"
+          }
+        ]
+      }
+    },
+
+    { "model": { "name": "x_payslip", "description": "Employee Payslips" } },
+    { "field": { "model": "x_payslip", "name": "x_name", "type": "char", "label": "Payslip Reference", "defaultExpr": "sequence_next('th_payroll.slip')" } },
+    { "field": { "model": "x_payslip", "name": "x_run_id", "type": "many2one", "comodel": "x_payroll_run", "label": "Payroll Run", "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_payslip", "name": "x_employee_id", "type": "many2one", "comodel": "x_hr_employee", "label": "Employee", "required": true, "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_payslip", "name": "x_contract_id", "type": "many2one", "comodel": "x_hr_contract", "label": "Contract", "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_payslip", "name": "x_year", "type": "integer", "label": "Year", "required": true, "default": 2026 } },
+    { "field": { "model": "x_payslip", "name": "x_month", "type": "integer", "label": "Month", "required": true, "default": 1 } },
+    { "field": { "model": "x_payslip", "name": "x_date", "type": "date", "label": "Pay Date", "required": true, "defaultExpr": "today" } },
+    { "field": { "model": "x_payslip", "name": "x_wage", "type": "float", "label": "Base Salary (THB)", "default": 0 } },
+    { "field": { "model": "x_payslip", "name": "x_allowance", "type": "float", "label": "Allowance (THB)", "default": 0 } },
+    { "field": { "model": "x_payslip", "name": "x_overtime", "type": "float", "label": "Overtime (THB)", "default": 0 } },
+    { "field": { "model": "x_payslip", "name": "x_bonus", "type": "float", "label": "Bonus (THB)", "default": 0 } },
+    { "field": { "model": "x_payslip", "name": "x_gross_pay", "type": "float", "label": "Gross Pay (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_sso_employee", "type": "float", "label": "SSO Employee (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_sso_employer", "type": "float", "label": "SSO Employer (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_pvd_employee", "type": "float", "label": "PVD Employee (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_taxable_annual", "type": "float", "label": "Annualized Taxable Income (THB)", "default": 0 } },
+    { "field": { "model": "x_payslip", "name": "x_wht_pnd1", "type": "float", "label": "WHT PND1 (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_other_deduction", "type": "float", "label": "Other Deduction (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_net_pay", "type": "float", "label": "Net Pay (THB)", "default": 0, "aggregator": "sum" } },
+    { "field": { "model": "x_payslip", "name": "x_bank_name", "type": "char", "label": "Bank Name" } },
+    { "field": { "model": "x_payslip", "name": "x_bank_account", "type": "char", "label": "Bank Account" } },
+    { "field": { "model": "x_payslip", "name": "x_move_id", "type": "many2one", "comodel": "x_move", "label": "Journal Entry", "readonly": true, "writeGroups": ["base.group_system"], "ondelete": "restrict" } },
+    {
+      "field": {
+        "model": "x_payslip",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          ["draft", "Draft"],
+          ["computed", "Computed"],
+          ["posted", "Posted"],
+          ["paid", "Paid"],
+          ["cancelled", "Cancelled"]
+        ],
+        "default": "draft",
+        "required": true
+      }
+    },
+    { "field": { "model": "x_payslip", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "recName": { "model": "x_payslip", "field": "x_name" } },
+    { "field": { "model": "x_payroll_run", "name": "x_slip_ids", "type": "one2many", "comodel": "x_payslip", "inverseName": "x_run_id", "label": "Payslips" } },
+    {
+      "expressions": {
+        "model": "x_payslip",
+        "constraints": [
+          {
+            "name": "valid_payslip_month",
+            "expression": "(x_month or 0) >= 1 and (x_month or 0) <= 12",
+            "fields": ["x_month"],
+            "message": "Payslip month must be between 1 and 12"
+          },
+          {
+            "name": "non_negative_payslip_inputs",
+            "expression": "(x_wage or 0) >= 0 and (x_allowance or 0) >= 0 and (x_overtime or 0) >= 0 and (x_bonus or 0) >= 0 and (x_other_deduction or 0) >= 0",
+            "fields": ["x_wage", "x_allowance", "x_overtime", "x_bonus", "x_other_deduction"],
+            "message": "Payslip earning and deduction inputs must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "record": {
+        "id": "seq_payroll_run",
+        "model": "ir.sequence",
+        "values": {
+          "name": "Payroll Run",
+          "code": "th_payroll.run",
+          "prefix": "PAY/",
+          "padding": 4
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_payroll_slip",
+        "model": "ir.sequence",
+        "values": {
+          "name": "Employee Payslip",
+          "code": "th_payroll.slip",
+          "prefix": "SLIP/",
+          "padding": 4
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "sso_config_th_2026",
+        "model": "x_payroll_sso_config",
+        "perCompany": true,
+        "noupdate": true,
+        "adoptBy": ["x_name", "x_company_id"],
+        "values": {
+          "x_name": "SSO 2026",
+          "x_effective_year": 2026,
+          "x_rate_employee": 0.05,
+          "x_rate_employer": 0.05,
+          "x_min_wage": 1650,
+          "x_max_wage": 15000,
+          "x_max_contribution": 750,
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+
+    { "record": { "id": "pit_bracket_1", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 10, "x_name": "0 - 150,000 (Exempt 0%)", "x_min_income": 0, "x_max_income": 150000, "x_rate": 0, "x_base_tax": 0, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_2", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 20, "x_name": "150,001 - 300,000 (5%)", "x_min_income": 150000, "x_max_income": 300000, "x_rate": 0.05, "x_base_tax": 0, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_3", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 30, "x_name": "300,001 - 500,000 (10%)", "x_min_income": 300000, "x_max_income": 500000, "x_rate": 0.1, "x_base_tax": 7500, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_4", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 40, "x_name": "500,001 - 750,000 (15%)", "x_min_income": 500000, "x_max_income": 750000, "x_rate": 0.15, "x_base_tax": 27500, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_5", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 50, "x_name": "750,001 - 1,000,000 (20%)", "x_min_income": 750000, "x_max_income": 1000000, "x_rate": 0.2, "x_base_tax": 65000, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_6", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 60, "x_name": "1,000,001 - 2,000,000 (25%)", "x_min_income": 1000000, "x_max_income": 2000000, "x_rate": 0.25, "x_base_tax": 115000, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_7", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 70, "x_name": "2,000,001 - 5,000,000 (30%)", "x_min_income": 2000000, "x_max_income": 5000000, "x_rate": 0.3, "x_base_tax": 365000, "x_company_id": { "$param": "company" }, "x_active": true } } },
+    { "record": { "id": "pit_bracket_8", "model": "x_payroll_tax_bracket", "perCompany": true, "noupdate": true, "adoptBy": ["x_sequence", "x_company_id"], "values": { "x_sequence": 80, "x_name": "Over 5,000,000 (35%)", "x_min_income": 5000000, "x_max_income": 0, "x_rate": 0.35, "x_base_tax": 1265000, "x_company_id": { "$param": "company" }, "x_active": true } } },
+
+    { "record": { "id": "access_payroll_sso_config_user", "model": "ir.model.access", "values": { "name": "x_payroll_sso_config payroll user", "model_name": "x_payroll_sso_config", "group_id": { "$ref": "group_payroll_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_payroll_sso_config_manager", "model": "ir.model.access", "values": { "name": "x_payroll_sso_config payroll manager", "model_name": "x_payroll_sso_config", "group_id": { "$ref": "group_payroll_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_payroll_sso_config_system", "model": "ir.model.access", "values": { "name": "x_payroll_sso_config system", "model_name": "x_payroll_sso_config", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_payroll_tax_bracket_user", "model": "ir.model.access", "values": { "name": "x_payroll_tax_bracket payroll user", "model_name": "x_payroll_tax_bracket", "group_id": { "$ref": "group_payroll_user" }, "perm_read": true, "perm_write": false, "perm_create": false, "perm_unlink": false } } },
+    { "record": { "id": "access_payroll_tax_bracket_manager", "model": "ir.model.access", "values": { "name": "x_payroll_tax_bracket payroll manager", "model_name": "x_payroll_tax_bracket", "group_id": { "$ref": "group_payroll_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_payroll_tax_bracket_system", "model": "ir.model.access", "values": { "name": "x_payroll_tax_bracket system", "model_name": "x_payroll_tax_bracket", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_payroll_run_user", "model": "ir.model.access", "values": { "name": "x_payroll_run payroll user", "model_name": "x_payroll_run", "group_id": { "$ref": "group_payroll_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_payroll_run_manager", "model": "ir.model.access", "values": { "name": "x_payroll_run payroll manager", "model_name": "x_payroll_run", "group_id": { "$ref": "group_payroll_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_payroll_run_system", "model": "ir.model.access", "values": { "name": "x_payroll_run system", "model_name": "x_payroll_run", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "access_payslip_user", "model": "ir.model.access", "values": { "name": "x_payslip payroll user", "model_name": "x_payslip", "group_id": { "$ref": "group_payroll_user" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": false } } },
+    { "record": { "id": "access_payslip_manager", "model": "ir.model.access", "values": { "name": "x_payslip payroll manager", "model_name": "x_payslip", "group_id": { "$ref": "group_payroll_manager" }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+    { "record": { "id": "access_payslip_system", "model": "ir.model.access", "values": { "name": "x_payslip system", "model_name": "x_payslip", "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }, "perm_read": true, "perm_write": true, "perm_create": true, "perm_unlink": true } } },
+
+    { "record": { "id": "rule_payroll_sso_config_company", "model": "ir.rule", "values": { "name": "x_payroll_sso_config company", "model_name": "x_payroll_sso_config", "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] } } } },
+    { "record": { "id": "rule_payroll_tax_bracket_company", "model": "ir.rule", "values": { "name": "x_payroll_tax_bracket company", "model_name": "x_payroll_tax_bracket", "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] } } } },
+    { "record": { "id": "rule_payroll_run_company", "model": "ir.rule", "values": { "name": "x_payroll_run company", "model_name": "x_payroll_run", "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] } } } },
+    { "record": { "id": "rule_payslip_company", "model": "ir.rule", "values": { "name": "x_payslip company", "model_name": "x_payslip", "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] } } } },
+
+    {
+      "record": {
+        "id": "lifecycle_payroll_run",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_payroll_run",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            { "states": ["posted", "paid"], "writable": [], "unlink": false }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payroll_run_compute",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payroll_run",
+          "key": "compute",
+          "name": "Compute Payroll Run",
+          "from": ["draft", "computed"],
+          "to": "computed",
+          "already": "skip",
+          "groups": ["th_payroll.user", "base.group_system"]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payroll_run_post",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payroll_run",
+          "key": "post",
+          "name": "Post Payroll Run",
+          "from": ["computed"],
+          "to": "posted",
+          "already": "error",
+          "groups": ["th_payroll.manager", "base.group_system"]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payroll_run_pay",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payroll_run",
+          "key": "pay",
+          "name": "Mark Payroll Run Paid",
+          "from": ["posted"],
+          "to": "paid",
+          "already": "error",
+          "groups": ["th_payroll.manager", "base.group_system"]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_payslip",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_payslip",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            { "states": ["posted"], "writable": ["x_move_id"], "unlink": false },
+            { "states": ["paid", "cancelled"], "writable": [], "unlink": false }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payslip_compute",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payslip",
+          "key": "compute",
+          "name": "Compute Payslip",
+          "from": ["draft", "computed"],
+          "to": "computed",
+          "already": "skip",
+          "groups": ["th_payroll.user", "base.group_system"],
+          "checks": [
+            { "expr": "(x_gross_pay or 0) > 0", "message": "Gross pay must be greater than zero to compute a payslip" }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payslip_post",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payslip",
+          "key": "post",
+          "name": "Post Payslip",
+          "from": ["computed"],
+          "to": "posted",
+          "already": "error",
+          "groups": ["th_payroll.manager", "base.group_system"],
+          "checks": [
+            { "expr": "(x_gross_pay or 0) > 0", "message": "Gross pay must be greater than zero before posting" },
+            { "expr": "!x_move_id", "message": "Payslip is already posted to a journal entry" }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payslip_pay",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payslip",
+          "key": "pay",
+          "name": "Mark Payslip Paid",
+          "from": ["posted"],
+          "to": "paid",
+          "already": "error",
+          "groups": ["th_payroll.manager", "base.group_system"]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_payslip_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_payslip",
+          "key": "cancel",
+          "name": "Cancel Payslip",
+          "from": ["draft", "computed"],
+          "to": "cancelled",
+          "already": "error",
+          "groups": ["th_payroll.manager", "base.group_system"]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_payroll_run_compute",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.run_compute",
+          "name": "Compute Payroll Run",
+          "model_name": "x_payroll_run",
+          "type": "transition",
+          "transition": "compute"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payroll_run_post",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.run_post",
+          "name": "Post Payroll Run",
+          "model_name": "x_payroll_run",
+          "type": "transition",
+          "transition": "post"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payroll_run_pay",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.run_pay",
+          "name": "Mark Payroll Run Paid",
+          "model_name": "x_payroll_run",
+          "type": "transition",
+          "transition": "pay"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_payslip_compute_calc",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_compute_calc",
+          "name": "Calculate Payslip SSO, PVD, PND1 WHT, and Net Pay",
+          "model_name": "x_payslip",
+          "type": "script",
+          "code": "(function () {\n  var idOf = function (v) { return Array.isArray(v) ? v[0] : (v && typeof v === 'object' ? v.id : v); };\n  var cents = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };\n  var slips = env.model('x_payslip').search([['id', 'in', records.ids]], {\n    fields: ['id', 'x_state', 'x_company_id', 'x_employee_id', 'x_contract_id', 'x_year', 'x_wage', 'x_allowance', 'x_overtime', 'x_bonus', 'x_other_deduction']\n  });\n  for (var i = 0; i < slips.length; i++) {\n    var slip = slips[i];\n    if (slip.x_state !== 'draft' && slip.x_state !== 'computed') {\n      raise('Cannot compute payslip in state ' + slip.x_state + '. / ไม่สามารถคำนวณสลิปเงินเดือนในสถานะ ' + slip.x_state);\n    }\n    var companyId = idOf(slip.x_company_id);\n    var empId = idOf(slip.x_employee_id);\n    if (!empId) raise('Payslip requires an employee. / สลิปเงินเดือนต้องระบุพนักงาน');\n    var emps = env.model('x_hr_employee').search([['id', '=', empId]], {\n      fields: ['id', 'x_name', 'x_tax_allowance', 'x_bank_name', 'x_bank_account'],\n      limit: 1,\n      activeTest: false\n    });\n    var emp = emps[0];\n    if (!emp) raise('Employee not found. / ไม่พบข้อมูลพนักงาน');\n\n    var contractId = idOf(slip.x_contract_id);\n    var contract = null;\n    if (contractId) {\n      var cRows = env.model('x_hr_contract').search([['id', '=', contractId]], {\n        fields: ['id', 'x_wage', 'x_allowance', 'x_sso_enrolled', 'x_pvd_rate'],\n        limit: 1,\n        activeTest: false\n      });\n      contract = cRows[0] || null;\n    } else {\n      var runContracts = env.model('x_hr_contract').search([\n        ['x_employee_id', '=', empId],\n        ['x_company_id', '=', companyId],\n        ['x_state', '=', 'running']\n      ], {\n        fields: ['id', 'x_wage', 'x_allowance', 'x_sso_enrolled', 'x_pvd_rate'],\n        order: 'id desc',\n        limit: 1\n      });\n      if (runContracts.length) {\n        contract = runContracts[0];\n        contractId = contract.id;\n      }\n    }\n\n    var slipYear = Number(slip.x_year || 2026);\n    var ssoRows = env.model('x_payroll_sso_config').search([\n      ['x_company_id', '=', companyId],\n      ['x_active', '=', true],\n      ['x_effective_year', '<=', slipYear]\n    ], {\n      fields: ['x_rate_employee', 'x_rate_employer', 'x_min_wage', 'x_max_wage', 'x_max_contribution'],\n      order: 'x_effective_year desc, id desc',\n      limit: 1\n    });\n    if (!ssoRows.length) {\n      ssoRows = env.model('x_payroll_sso_config').search([\n        ['x_company_id', '=', companyId],\n        ['x_active', '=', true]\n      ], {\n        fields: ['x_rate_employee', 'x_rate_employer', 'x_min_wage', 'x_max_wage', 'x_max_contribution'],\n        order: 'x_effective_year desc, id desc',\n        limit: 1\n      });\n    }\n    var ssoCfg = ssoRows[0];\n    if (!ssoCfg) raise('No active SSO configuration found for company. / ไม่พบการตั้งค่าประกันสังคมสำหรับบริษัทนี้');\n\n    var brackets = env.model('x_payroll_tax_bracket').search([\n      ['x_company_id', '=', companyId],\n      ['x_active', '=', true]\n    ], {\n      fields: ['x_sequence', 'x_min_income', 'x_max_income', 'x_rate', 'x_base_tax'],\n      order: 'x_sequence asc, x_min_income asc'\n    });\n    if (!brackets.length) raise('No active PIT tax brackets found for company. / ไม่พบขั้นบันไดภาษีเงินได้บุคคลธรรมดาสำหรับบริษัทนี้');\n\n    var wage = cents(Number(slip.x_wage || 0) > 0 ? slip.x_wage : (contract ? contract.x_wage : 0));\n    var allowance = cents(Number(slip.x_allowance || 0) > 0 ? slip.x_allowance : (contract ? contract.x_allowance : 0));\n    var overtime = cents(slip.x_overtime || 0);\n    var bonus = cents(slip.x_bonus || 0);\n    var otherDed = cents(slip.x_other_deduction || 0);\n    var gross = cents(wage + allowance + overtime + bonus);\n    if (gross <= 0) raise('Gross pay must be greater than zero. / รายได้รวมต้องมากกว่า 0');\n\n    var ssoEnrolled = contract ? Boolean(contract.x_sso_enrolled) : true;\n    var ssoEmp = 0;\n    var ssoEr = 0;\n    if (ssoEnrolled) {\n      var minWage = Number(ssoCfg.x_min_wage || 0);\n      var maxWage = Number(ssoCfg.x_max_wage || 0);\n      var maxContrib = Number(ssoCfg.x_max_contribution || 0);\n      var ssoBase = gross;\n      if (minWage > 0 && ssoBase < minWage) ssoBase = minWage;\n      if (maxWage > 0 && ssoBase > maxWage) ssoBase = maxWage;\n      ssoEmp = cents(ssoBase * Number(ssoCfg.x_rate_employee || 0));\n      ssoEr = cents(ssoBase * Number(ssoCfg.x_rate_employer || 0));\n      if (maxContrib > 0) {\n        if (ssoEmp > maxContrib) ssoEmp = cents(maxContrib);\n        if (ssoEr > maxContrib) ssoEr = cents(maxContrib);\n      }\n    }\n\n    var pvdRate = contract ? Number(contract.x_pvd_rate || 0) : 0;\n    var pvdEmp = cents(wage * (pvdRate / 100));\n\n    var annualGross = gross * 12;\n    var expenseDed = Math.min(annualGross * 0.5, 100000);\n    var personalAllowance = emp.x_tax_allowance != null ? Number(emp.x_tax_allowance) : 60000;\n    var taxableAnnual = Math.max(0, cents(annualGross - expenseDed - personalAllowance - (ssoEmp * 12) - (pvdEmp * 12)));\n\n    var annualTax = 0;\n    if (taxableAnnual > 0) {\n      var matched = null;\n      for (var b = 0; b < brackets.length; b++) {\n        var br = brackets[b];\n        var minInc = Number(br.x_min_income || 0);\n        var maxInc = Number(br.x_max_income || 0);\n        if (taxableAnnual > minInc && (maxInc <= 0 || taxableAnnual <= maxInc)) {\n          matched = br;\n          break;\n        }\n      }\n      if (matched) {\n        annualTax = Number(matched.x_base_tax || 0) + (taxableAnnual - Number(matched.x_min_income || 0)) * Number(matched.x_rate || 0);\n      }\n    }\n    var whtPnd1 = cents(annualTax / 12);\n    var netPay = cents(gross - ssoEmp - pvdEmp - whtPnd1 - otherDed);\n\n    var vals = {\n      x_wage: wage,\n      x_allowance: allowance,\n      x_gross_pay: gross,\n      x_sso_employee: ssoEmp,\n      x_sso_employer: ssoEr,\n      x_pvd_employee: pvdEmp,\n      x_taxable_annual: taxableAnnual,\n      x_wht_pnd1: whtPnd1,\n      x_net_pay: netPay,\n      x_bank_name: emp.x_bank_name || false,\n      x_bank_account: emp.x_bank_account || false\n    };\n    if (contractId && !idOf(slip.x_contract_id)) vals.x_contract_id = contractId;\n    env.model('x_payslip').write([slip.id], vals);\n  }\n  return null;\n})();"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_compute_transition",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_compute_transition",
+          "name": "Transition Payslip to Computed",
+          "model_name": "x_payslip",
+          "type": "transition",
+          "transition": "compute"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_compute",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_compute",
+          "name": "Compute Payslip",
+          "model_name": "x_payslip",
+          "type": "multi",
+          "child_keys": "th_payroll.payslip_compute_calc,th_payroll.payslip_compute_transition"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_post",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_post",
+          "name": "Post Payslip",
+          "model_name": "x_payslip",
+          "type": "transition",
+          "transition": "post"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_pay",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_pay",
+          "name": "Mark Payslip Paid",
+          "model_name": "x_payslip",
+          "type": "transition",
+          "transition": "pay"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_payroll.payslip_cancel",
+          "name": "Cancel Payslip",
+          "model_name": "x_payslip",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_payslip_post_gl_entry",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_payroll.payslip_post_gl_entry",
+          "name": "Create and Post Payroll Journal Entry in GL",
+          "model_name": "x_payslip",
+          "type": "script",
+          "code": "(function () {\n  var idOf = function (v) { return Array.isArray(v) ? v[0] : (v && typeof v === 'object' ? v.id : v); };\n  var cents = function (n) { return Math.round((Number(n) || 0) * 100) / 100; };\n  var today = new Date().toISOString().slice(0, 10);\n  var slips = env.model('x_payslip').search([['id', 'in', records.ids]], {\n    fields: ['id', 'x_name', 'x_state', 'x_company_id', 'x_employee_id', 'x_date', 'x_gross_pay', 'x_sso_employee', 'x_sso_employer', 'x_pvd_employee', 'x_wht_pnd1', 'x_other_deduction', 'x_net_pay', 'x_move_id']\n  });\n  for (var i = 0; i < slips.length; i++) {\n    var slip = slips[i];\n    if (slip.x_state !== 'posted' || idOf(slip.x_move_id)) continue;\n    var companyId = idOf(slip.x_company_id);\n    var ref = 'SLIP #' + slip.id + ' ' + (slip.x_name || '');\n    var existing = env.model('x_move').search([['x_ref', '=', ref], ['x_company_id', '=', companyId], ['x_move_type', '=', 'entry']], { fields: ['id'], limit: 1 });\n    if (existing.length) {\n      env.model('x_payslip').write([slip.id], { x_move_id: existing[0].id });\n      continue;\n    }\n    var comps = env.model('res.company').search([['id', '=', companyId]], { fields: ['name', 'currency_id'], limit: 1 });\n    var comp = comps[0];\n    var compName = comp && comp.name ? comp.name : ('company #' + companyId);\n    var currencyId = comp && comp.currency_id ? idOf(comp.currency_id) : false;\n    var findAcc = function (code) {\n      var rows = env.model('x_account').search([['x_code', '=', code], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n      return rows[0] ? rows[0].id : false;\n    };\n    var acSalary = findAcc('5210');\n    var acSsoExp = findAcc('5220');\n    var acPayrollPay = findAcc('2170');\n    var acSsoPay = findAcc('2171');\n    var acPnd1Pay = findAcc('2172');\n    var acPvdPay = findAcc('2173');\n    var journals = env.model('x_journal').search([['x_code', '=', 'MISC'], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n    if (!journals.length) {\n      journals = env.model('x_journal').search([['x_type', '=', 'general'], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n    }\n    var journalId = journals[0] ? journals[0].id : false;\n    if (!acSalary || !acSsoExp || !acPayrollPay || !acSsoPay || !acPnd1Pay || !acPvdPay || !journalId || !currencyId) {\n      raise('Cannot post payroll GL entry: payroll accounts (5210/5220/2170/2171/2172/2173), MISC journal, or company currency is missing for ' + compName + '.');\n    }\n    var gross = cents(slip.x_gross_pay);\n    var ssoEmp = cents(slip.x_sso_employee);\n    var ssoEr = cents(slip.x_sso_employer);\n    var ssoTotal = cents(ssoEmp + ssoEr);\n    var pvdEmp = cents(slip.x_pvd_employee);\n    var whtPnd1 = cents(slip.x_wht_pnd1);\n    var otherDed = cents(slip.x_other_deduction);\n    var netPay = cents(slip.x_net_pay);\n    if (gross <= 0) raise('Gross pay must be greater than zero to post GL entry.');\n    var empId = idOf(slip.x_employee_id);\n    var empName = '';\n    if (empId) {\n      var eRows = env.model('x_hr_employee').search([['id', '=', empId]], { fields: ['x_name'], limit: 1, activeTest: false });\n      if (eRows[0] && eRows[0].x_name) empName = ' - ' + eRows[0].x_name;\n    }\n    var moveIds = env.model('x_move').create({\n      x_move_type: 'entry',\n      x_journal_id: journalId,\n      x_date: slip.x_date || today,\n      x_ref: ref,\n      x_currency_id: currencyId,\n      x_company_currency_id: currencyId,\n      x_company_id: companyId\n    });\n    var moveId = moveIds[0];\n    var addLine = function (accId, role, debit, credit, label) {\n      if (debit <= 0 && credit <= 0) return;\n      env.model('x_move_line').create({\n        x_move_id: moveId,\n        x_account_id: accId,\n        x_role: role,\n        x_name: label,\n        x_debit: debit,\n        x_credit: credit,\n        x_amount_currency: cents(debit - credit),\n        x_currency_id: currencyId,\n        x_company_currency_id: currencyId,\n        x_company_id: companyId\n      });\n    };\n    addLine(acSalary, 'base', gross, 0, 'Salary & wages ' + slip.x_name + empName);\n    addLine(acSsoExp, 'base', ssoEr, 0, 'Employer SSO ' + slip.x_name + empName);\n    addLine(acPayrollPay, 'payable', 0, netPay, 'Accrued net pay ' + slip.x_name + empName);\n    addLine(acPayrollPay, 'payable', 0, otherDed, 'Other payroll deductions ' + slip.x_name + empName);\n    addLine(acSsoPay, 'payable', 0, ssoTotal, 'SSO payable ' + slip.x_name + empName);\n    addLine(acPnd1Pay, 'wht', 0, whtPnd1, 'PND1 WHT payable ' + slip.x_name + empName);\n    addLine(acPvdPay, 'payable', 0, pvdEmp, 'Provident fund payable ' + slip.x_name + empName);\n    env.model('x_move').write([moveId], { x_auto_post: true });\n    env.model('x_payslip').write([slip.id], { x_move_id: moveId });\n  }\n  return null;\n})();"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_payslip_post_gl",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_payslip\", \"x_hr_employee\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_payroll.payslip_post_gl",
+          "name": "Create and post balanced GL journal entry when a payslip is posted",
+          "model_name": "x_payslip",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "posted"],
+              ["x_move_id", "=", false]
+            ]
+          },
+          "action": "th_payroll.payslip_post_gl_entry"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "button_payroll_run_compute",
+        "model": "ir.button",
+        "values": {
+          "name": "Compute Run",
+          "model_name": "x_payroll_run",
+          "action": "th_payroll.run_compute",
+          "guard": "x_state == 'draft' or x_state == 'computed'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_user" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_payroll_run_post",
+        "model": "ir.button",
+        "values": {
+          "name": "Post Run",
+          "model_name": "x_payroll_run",
+          "action": "th_payroll.run_post",
+          "guard": "x_state == 'computed'",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_payroll_run_pay",
+        "model": "ir.button",
+        "values": {
+          "name": "Mark Paid",
+          "model_name": "x_payroll_run",
+          "action": "th_payroll.run_pay",
+          "guard": "x_state == 'posted'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "button_payslip_compute",
+        "model": "ir.button",
+        "values": {
+          "name": "Compute Payslip",
+          "model_name": "x_payslip",
+          "action": "th_payroll.payslip_compute",
+          "guard": "x_state == 'draft' or x_state == 'computed'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_user" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_payslip_post",
+        "model": "ir.button",
+        "values": {
+          "name": "Post Payslip",
+          "model_name": "x_payslip",
+          "action": "th_payroll.payslip_post",
+          "guard": "x_state == 'computed' and !x_move_id",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_payslip_pay",
+        "model": "ir.button",
+        "values": {
+          "name": "Mark Paid",
+          "model_name": "x_payslip",
+          "action": "th_payroll.payslip_pay",
+          "guard": "x_state == 'posted'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_payslip_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_payslip",
+          "action": "th_payroll.payslip_cancel",
+          "guard": "x_state == 'draft' or x_state == 'computed'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_payroll_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "report_payslip",
+        "model": "ir.actions.report",
+        "values": {
+          "name": "สลิปเงินเดือน / Employee Payslip",
+          "model_name": "x_payslip",
+          "body_html": "<h1>สลิปเงินเดือน / Employee Payslip</h1><p><strong>{{ x_company_id.name }}</strong><br>เลขที่เอกสาร / Ref: {{ x_name }} | งวด / Period: {{ x_month }}/{{ x_year }} | วันที่จ่าย / Pay Date: {{ x_date | date }}</p><h3>ข้อมูลพนักงาน / Employee Details</h3><p>ชื่อ-สกุล / Employee: {{ x_employee_id.x_name }} ({{ x_employee_id.x_code }})<br>เลขประจำตัวผู้เสียภาษี / Tax ID: {{ x_employee_id.x_tax_id }} | เลขประกันสังคม / SSO No.: {{ x_employee_id.x_sso_no }}<br>บัญชีธนาคาร / Bank Account: {{ x_bank_name }} {{ x_bank_account }}</p><table><thead><tr><th>รายได้ / Earnings</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>เงินเดือนพื้นฐาน / Base Salary</td><td>{{ x_wage }}</td></tr><tr><td>ค่าตำแหน่ง/เบี้ยเลี้ยง / Allowance</td><td>{{ x_allowance }}</td></tr><tr><td>ค่าล่วงเวลา / Overtime</td><td>{{ x_overtime }}</td></tr><tr><td>โบนัส / Bonus</td><td>{{ x_bonus }}</td></tr><tr><td><strong>รวมรายได้ / Gross Pay</strong></td><td><strong>{{ x_gross_pay }}</strong></td></tr></tbody></table><table><thead><tr><th>รายการหัก / Deductions</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>ประกันสังคม (ส่วนลูกจ้าง) / Social Security (Employee)</td><td>{{ x_sso_employee }}</td></tr><tr><td>กองทุนสำรองเลี้ยงชีพ / Provident Fund (PVD)</td><td>{{ x_pvd_employee }}</td></tr><tr><td>ภาษีหัก ณ ที่จ่าย (ภ.ง.ด.1) / Withholding Tax (PND1)</td><td>{{ x_wht_pnd1 }}</td></tr><tr><td>รายการหักอื่น / Other Deductions</td><td>{{ x_other_deduction }}</td></tr><tr><td><strong>เงินได้สุทธิ / Net Pay (THB)</strong></td><td><strong>{{ x_net_pay }}</strong></td></tr></tbody></table><p>หมายเหตุ: เงินสมทบประกันสังคมส่วนนายจ้าง / Employer SSO Contribution: {{ x_sso_employer }} THB | สถานะ / Status: {{ x_state }}</p>"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "payroll_root",
+        "name": "Payroll",
+        "sequence": 42,
+        "groups": ["th_payroll.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "payroll_runs",
+        "name": "Payroll Runs",
+        "parent": "payroll_root",
+        "model": "x_payroll_run",
+        "sequence": 10,
+        "groups": ["th_payroll.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "payslips",
+        "name": "Payslips",
+        "parent": "payroll_root",
+        "model": "x_payslip",
+        "sequence": 20,
+        "groups": ["th_payroll.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "payroll_reporting",
+        "name": "Reporting",
+        "parent": "payroll_root",
+        "sequence": 30,
+        "groups": ["th_payroll.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "report_pnd1",
+        "name": "PND1 Monthly (ภ.ง.ด.1)",
+        "parent": "payroll_reporting",
+        "model": "x_payslip",
+        "sequence": 10,
+        "groups": ["th_payroll.user"],
+        "domain": [["x_state", "in", ["posted", "paid"]]],
+        "viewTypes": ["pivot", "list"]
+      }
+    },
+    {
+      "menu": {
+        "id": "report_pnd1kor",
+        "name": "PND1Kor Annual (ภ.ง.ด.1ก)",
+        "parent": "payroll_reporting",
+        "model": "x_payslip",
+        "sequence": 20,
+        "groups": ["th_payroll.user"],
+        "domain": [["x_state", "in", ["posted", "paid"]]],
+        "viewTypes": ["pivot", "list"]
+      }
+    },
+    {
+      "menu": {
+        "id": "report_bank_payment_file",
+        "name": "Bank Payment File",
+        "parent": "payroll_reporting",
+        "model": "x_payslip",
+        "sequence": 30,
+        "groups": ["th_payroll.user"],
+        "domain": [["x_state", "in", ["posted", "paid"]]],
+        "viewTypes": ["list"]
+      }
+    },
+    {
+      "menu": {
+        "id": "payroll_config",
+        "name": "Configuration",
+        "parent": "payroll_root",
+        "sequence": 40,
+        "groups": ["th_payroll.manager"]
+      }
+    },
+    {
+      "menu": {
+        "id": "sso_configs",
+        "name": "SSO Configuration",
+        "parent": "payroll_config",
+        "model": "x_payroll_sso_config",
+        "sequence": 10,
+        "groups": ["th_payroll.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "tax_brackets",
+        "name": "PIT Tax Brackets (ภ.ง.ด.1)",
+        "parent": "payroll_config",
+        "model": "x_payroll_tax_bracket",
+        "sequence": 20,
+        "groups": ["th_payroll.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "sso_config_list",
+        "model": "x_payroll_sso_config",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_effective_year" } },
+            { "tag": "field", "attrs": { "name": "x_rate_employee" } },
+            { "tag": "field", "attrs": { "name": "x_rate_employer" } },
+            { "tag": "field", "attrs": { "name": "x_min_wage" } },
+            { "tag": "field", "attrs": { "name": "x_max_wage" } },
+            { "tag": "field", "attrs": { "name": "x_max_contribution" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "sso_config_form",
+        "model": "x_payroll_sso_config",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_effective_year" } },
+                    { "tag": "field", "attrs": { "name": "x_rate_employee" } },
+                    { "tag": "field", "attrs": { "name": "x_rate_employer" } },
+                    { "tag": "field", "attrs": { "name": "x_min_wage" } },
+                    { "tag": "field", "attrs": { "name": "x_max_wage" } },
+                    { "tag": "field", "attrs": { "name": "x_max_contribution" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "tax_bracket_list",
+        "model": "x_payroll_tax_bracket",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_sequence" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_min_income" } },
+            { "tag": "field", "attrs": { "name": "x_max_income" } },
+            { "tag": "field", "attrs": { "name": "x_rate" } },
+            { "tag": "field", "attrs": { "name": "x_base_tax" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "tax_bracket_form",
+        "model": "x_payroll_tax_bracket",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_sequence" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_min_income" } },
+                    { "tag": "field", "attrs": { "name": "x_max_income" } },
+                    { "tag": "field", "attrs": { "name": "x_rate" } },
+                    { "tag": "field", "attrs": { "name": "x_base_tax" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "payroll_run_list",
+        "model": "x_payroll_run",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_year" } },
+            { "tag": "field", "attrs": { "name": "x_month" } },
+            { "tag": "field", "attrs": { "name": "x_date_from" } },
+            { "tag": "field", "attrs": { "name": "x_date_to" } },
+            { "tag": "field", "attrs": { "name": "x_pay_date" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "payroll_run_form",
+        "model": "x_payroll_run",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_payroll.run_compute", "string": "Compute Run", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_payroll.run_post", "string": "Post Run", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_payroll.run_pay", "string": "Mark Paid", "type": "object" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_year" } },
+                    { "tag": "field", "attrs": { "name": "x_month" } },
+                    { "tag": "field", "attrs": { "name": "x_date_from" } },
+                    { "tag": "field", "attrs": { "name": "x_date_to" } },
+                    { "tag": "field", "attrs": { "name": "x_pay_date" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "notebook",
+                  "children": [
+                    {
+                      "tag": "page",
+                      "attrs": { "string": "Payslips" },
+                      "children": [
+                        { "tag": "field", "attrs": { "name": "x_slip_ids" } }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "payslip_list",
+        "model": "x_payslip",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_run_id" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_year" } },
+            { "tag": "field", "attrs": { "name": "x_month" } },
+            { "tag": "field", "attrs": { "name": "x_gross_pay" } },
+            { "tag": "field", "attrs": { "name": "x_sso_employee" } },
+            { "tag": "field", "attrs": { "name": "x_pvd_employee" } },
+            { "tag": "field", "attrs": { "name": "x_wht_pnd1" } },
+            { "tag": "field", "attrs": { "name": "x_net_pay" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "payslip_bank_list",
+        "model": "x_payslip",
+        "type": "list",
+        "priority": 30,
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_bank_name" } },
+            { "tag": "field", "attrs": { "name": "x_bank_account" } },
+            { "tag": "field", "attrs": { "name": "x_net_pay" } },
+            { "tag": "field", "attrs": { "name": "x_date" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "payslip_form",
+        "model": "x_payslip",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_payroll.payslip_compute", "string": "Compute Payslip", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_payroll.payslip_post", "string": "Post Payslip", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_payroll.payslip_pay", "string": "Mark Paid", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_payroll.payslip_cancel", "string": "Cancel", "type": "object" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_run_id" } },
+                    { "tag": "field", "attrs": { "name": "x_employee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_contract_id" } },
+                    { "tag": "field", "attrs": { "name": "x_year" } },
+                    { "tag": "field", "attrs": { "name": "x_month" } },
+                    { "tag": "field", "attrs": { "name": "x_date" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_wage" } },
+                    { "tag": "field", "attrs": { "name": "x_allowance" } },
+                    { "tag": "field", "attrs": { "name": "x_overtime" } },
+                    { "tag": "field", "attrs": { "name": "x_bonus" } },
+                    { "tag": "field", "attrs": { "name": "x_gross_pay" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_sso_employee" } },
+                    { "tag": "field", "attrs": { "name": "x_sso_employer" } },
+                    { "tag": "field", "attrs": { "name": "x_pvd_employee" } },
+                    { "tag": "field", "attrs": { "name": "x_taxable_annual" } },
+                    { "tag": "field", "attrs": { "name": "x_wht_pnd1" } },
+                    { "tag": "field", "attrs": { "name": "x_other_deduction" } },
+                    { "tag": "field", "attrs": { "name": "x_net_pay" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_bank_name" } },
+                    { "tag": "field", "attrs": { "name": "x_bank_account" } },
+                    { "tag": "field", "attrs": { "name": "x_move_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "payslip_pnd1_pivot",
+        "model": "x_payslip",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_year", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_month", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_gross_pay", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_wht_pnd1", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_sso_employee", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_net_pay", "type": "measure" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "payslip_pnd1kor_pivot",
+        "model": "x_payslip",
+        "type": "pivot",
+        "priority": 30,
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_year", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_gross_pay", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_wht_pnd1", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_sso_employee", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_pvd_employee", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_net_pay", "type": "measure" } }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1499 @@
+{
+  "name": "th_hr",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand HR",
+  "description": "Thai Human Resources starter pack with departments, employees, employment contracts, leave types, leave requests, and attendance tracking.",
+  "modules": ["base"],
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_hr_user",
+        "model": "res.groups",
+        "values": {
+          "name": "HR / User",
+          "code": "th_hr.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_user"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_hr_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "HR / Manager",
+          "code": "th_hr.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_hr_user" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    { "model": { "name": "x_hr_department", "description": "Departments" } },
+    { "field": { "model": "x_hr_department", "name": "x_code", "type": "char", "label": "Code", "required": true } },
+    { "field": { "model": "x_hr_department", "name": "x_name", "type": "char", "label": "Department Name", "required": true } },
+    { "field": { "model": "x_hr_department", "name": "x_parent_id", "type": "many2one", "comodel": "x_hr_department", "label": "Parent Department", "checkCompany": true } },
+    { "field": { "model": "x_hr_department", "name": "x_manager_id", "type": "many2one", "comodel": "res.users", "label": "Manager" } },
+    { "field": { "model": "x_hr_department", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_hr_department", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_hr_department", "field": "x_name" } },
+    { "activeField": { "model": "x_hr_department", "field": "x_active" } },
+
+    { "model": { "name": "x_hr_employee", "description": "Employees" } },
+    { "field": { "model": "x_hr_employee", "name": "x_code", "type": "char", "label": "Employee Code", "defaultExpr": "sequence_next('th_hr.employee')" } },
+    { "field": { "model": "x_hr_employee", "name": "x_name", "type": "char", "label": "Employee Name", "required": true } },
+    { "field": { "model": "x_hr_employee", "name": "x_tax_id", "type": "char", "label": "Thai Tax ID / National ID" } },
+    { "field": { "model": "x_hr_employee", "name": "x_sso_no", "type": "char", "label": "Social Security No." } },
+    { "field": { "model": "x_hr_employee", "name": "x_email", "type": "char", "label": "Email" } },
+    { "field": { "model": "x_hr_employee", "name": "x_phone", "type": "char", "label": "Phone" } },
+    { "field": { "model": "x_hr_employee", "name": "x_department_id", "type": "many2one", "comodel": "x_hr_department", "label": "Department", "checkCompany": true } },
+    { "field": { "model": "x_hr_employee", "name": "x_job_title", "type": "char", "label": "Job Title" } },
+    { "field": { "model": "x_hr_employee", "name": "x_user_id", "type": "many2one", "comodel": "res.users", "label": "Related User" } },
+    { "field": { "model": "x_hr_employee", "name": "x_hire_date", "type": "date", "label": "Hire Date" } },
+    { "field": { "model": "x_hr_employee", "name": "x_bank_name", "type": "char", "label": "Bank Name" } },
+    { "field": { "model": "x_hr_employee", "name": "x_bank_account", "type": "char", "label": "Bank Account" } },
+    { "field": { "model": "x_hr_employee", "name": "x_tax_allowance", "type": "float", "label": "Personal Tax Allowance (THB)", "default": 60000 } },
+    {
+      "field": {
+        "model": "x_hr_employee",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          ["draft", "Draft"],
+          ["active", "Active"],
+          ["resigned", "Resigned"]
+        ],
+        "default": "draft",
+        "required": true
+      }
+    },
+    { "field": { "model": "x_hr_employee", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_hr_employee", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_hr_employee", "field": "x_name" } },
+    { "activeField": { "model": "x_hr_employee", "field": "x_active" } },
+    {
+      "expressions": {
+        "model": "x_hr_employee",
+        "constraints": [
+          {
+            "name": "non_negative_tax_allowance",
+            "expression": "(x_tax_allowance or 0) >= 0",
+            "fields": ["x_tax_allowance"],
+            "message": "Personal tax allowance must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    { "model": { "name": "x_hr_contract", "description": "Employment Contracts" } },
+    { "field": { "model": "x_hr_contract", "name": "x_name", "type": "char", "label": "Contract Reference", "defaultExpr": "sequence_next('th_hr.contract')" } },
+    { "field": { "model": "x_hr_contract", "name": "x_employee_id", "type": "many2one", "comodel": "x_hr_employee", "label": "Employee", "required": true, "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_hr_contract", "name": "x_date_start", "type": "date", "label": "Start Date", "required": true } },
+    { "field": { "model": "x_hr_contract", "name": "x_date_end", "type": "date", "label": "End Date" } },
+    { "field": { "model": "x_hr_contract", "name": "x_wage", "type": "float", "label": "Monthly Base Salary", "required": true, "default": 0 } },
+    { "field": { "model": "x_hr_contract", "name": "x_allowance", "type": "float", "label": "Monthly Fixed Allowance", "default": 0 } },
+    { "field": { "model": "x_hr_contract", "name": "x_sso_enrolled", "type": "boolean", "label": "SSO Enrolled", "default": true } },
+    { "field": { "model": "x_hr_contract", "name": "x_pvd_rate", "type": "float", "label": "Provident Fund Rate (%)", "default": 0 } },
+    {
+      "field": {
+        "model": "x_hr_contract",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          ["draft", "Draft"],
+          ["running", "Running"],
+          ["expired", "Expired"],
+          ["cancelled", "Cancelled"]
+        ],
+        "default": "draft",
+        "required": true
+      }
+    },
+    { "field": { "model": "x_hr_contract", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_hr_contract", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_hr_contract", "field": "x_name" } },
+    { "activeField": { "model": "x_hr_contract", "field": "x_active" } },
+    {
+      "expressions": {
+        "model": "x_hr_contract",
+        "constraints": [
+          {
+            "name": "non_negative_wage",
+            "expression": "(x_wage or 0) >= 0",
+            "fields": ["x_wage"],
+            "message": "Monthly base salary must be zero or positive"
+          },
+          {
+            "name": "non_negative_allowance",
+            "expression": "(x_allowance or 0) >= 0",
+            "fields": ["x_allowance"],
+            "message": "Monthly fixed allowance must be zero or positive"
+          },
+          {
+            "name": "valid_pvd_rate",
+            "expression": "(x_pvd_rate or 0) >= 0 and (x_pvd_rate or 0) <= 15",
+            "fields": ["x_pvd_rate"],
+            "message": "Provident fund rate must be between 0 and 15 percent"
+          },
+          {
+            "name": "valid_contract_dates",
+            "expression": "!x_date_end or !x_date_start or x_date_end >= x_date_start",
+            "fields": ["x_date_start", "x_date_end"],
+            "message": "Contract end date must be on or after start date"
+          }
+        ]
+      }
+    },
+
+    { "model": { "name": "x_hr_leave_type", "description": "Leave Types" } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_code", "type": "char", "label": "Code", "required": true } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_name", "type": "char", "label": "Leave Type", "required": true } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_paid", "type": "boolean", "label": "Paid Leave", "default": true } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_max_days", "type": "float", "label": "Max Days / Year", "default": 0 } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "field": { "model": "x_hr_leave_type", "name": "x_active", "type": "boolean", "label": "Active", "default": true } },
+    { "recName": { "model": "x_hr_leave_type", "field": "x_name" } },
+    { "activeField": { "model": "x_hr_leave_type", "field": "x_active" } },
+
+    { "model": { "name": "x_hr_leave", "description": "Leave Requests" } },
+    { "field": { "model": "x_hr_leave", "name": "x_name", "type": "char", "label": "Reference", "defaultExpr": "sequence_next('th_hr.leave')" } },
+    { "field": { "model": "x_hr_leave", "name": "x_employee_id", "type": "many2one", "comodel": "x_hr_employee", "label": "Employee", "required": true, "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_hr_leave", "name": "x_leave_type_id", "type": "many2one", "comodel": "x_hr_leave_type", "label": "Leave Type", "required": true, "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_hr_leave", "name": "x_date_from", "type": "date", "label": "Start Date", "required": true } },
+    { "field": { "model": "x_hr_leave", "name": "x_date_to", "type": "date", "label": "End Date", "required": true } },
+    { "field": { "model": "x_hr_leave", "name": "x_days", "type": "float", "label": "Duration (Days)", "required": true, "default": 1 } },
+    { "field": { "model": "x_hr_leave", "name": "x_reason", "type": "text", "label": "Reason" } },
+    {
+      "field": {
+        "model": "x_hr_leave",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          ["draft", "Draft"],
+          ["submitted", "Submitted"],
+          ["approved", "Approved"],
+          ["refused", "Refused"],
+          ["cancelled", "Cancelled"]
+        ],
+        "default": "draft",
+        "required": true
+      }
+    },
+    { "field": { "model": "x_hr_leave", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    { "recName": { "model": "x_hr_leave", "field": "x_name" } },
+    {
+      "expressions": {
+        "model": "x_hr_leave",
+        "constraints": [
+          {
+            "name": "positive_leave_days",
+            "expression": "(x_days or 0) > 0",
+            "fields": ["x_days"],
+            "message": "Leave days must be greater than zero"
+          },
+          {
+            "name": "valid_leave_dates",
+            "expression": "!x_date_from or !x_date_to or x_date_to >= x_date_from",
+            "fields": ["x_date_from", "x_date_to"],
+            "message": "Leave end date must be on or after start date"
+          }
+        ]
+      }
+    },
+
+    { "model": { "name": "x_hr_attendance", "description": "Attendance" } },
+    { "field": { "model": "x_hr_attendance", "name": "x_employee_id", "type": "many2one", "comodel": "x_hr_employee", "label": "Employee", "required": true, "ondelete": "restrict", "checkCompany": true } },
+    { "field": { "model": "x_hr_attendance", "name": "x_work_date", "type": "date", "label": "Work Date", "required": true, "defaultExpr": "today" } },
+    { "field": { "model": "x_hr_attendance", "name": "x_check_in", "type": "char", "label": "Check In" } },
+    { "field": { "model": "x_hr_attendance", "name": "x_check_out", "type": "char", "label": "Check Out" } },
+    { "field": { "model": "x_hr_attendance", "name": "x_worked_hours", "type": "float", "label": "Worked Hours", "default": 0 } },
+    { "field": { "model": "x_hr_attendance", "name": "x_overtime_hours", "type": "float", "label": "Overtime Hours", "default": 0 } },
+    { "field": { "model": "x_hr_attendance", "name": "x_note", "type": "text", "label": "Notes" } },
+    { "field": { "model": "x_hr_attendance", "name": "x_company_id", "type": "many2one", "comodel": "res.company", "label": "Company", "required": true, "defaultExpr": "company.id" } },
+    {
+      "expressions": {
+        "model": "x_hr_attendance",
+        "constraints": [
+          {
+            "name": "non_negative_attendance_hours",
+            "expression": "(x_worked_hours or 0) >= 0 and (x_overtime_hours or 0) >= 0",
+            "fields": ["x_worked_hours", "x_overtime_hours"],
+            "message": "Worked hours and overtime hours must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "record": {
+        "id": "seq_hr_employee",
+        "model": "ir.sequence",
+        "values": {
+          "name": "Employee Code",
+          "code": "th_hr.employee",
+          "prefix": "EMP/",
+          "padding": 4
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_hr_contract",
+        "model": "ir.sequence",
+        "values": {
+          "name": "Employment Contract",
+          "code": "th_hr.contract",
+          "prefix": "CTR/",
+          "padding": 4
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_hr_leave",
+        "model": "ir.sequence",
+        "values": {
+          "name": "Leave Request",
+          "code": "th_hr.leave",
+          "prefix": "LV/",
+          "padding": 4
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "leave_type_annual",
+        "model": "x_hr_leave_type",
+        "perCompany": true,
+        "noupdate": true,
+        "adoptBy": ["x_code", "x_company_id"],
+        "values": {
+          "x_code": "ANNUAL",
+          "x_name": "Annual Leave / ลาพักร้อน",
+          "x_paid": true,
+          "x_max_days": 6,
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "leave_type_sick",
+        "model": "x_hr_leave_type",
+        "perCompany": true,
+        "noupdate": true,
+        "adoptBy": ["x_code", "x_company_id"],
+        "values": {
+          "x_code": "SICK",
+          "x_name": "Sick Leave / ลาป่วย",
+          "x_paid": true,
+          "x_max_days": 30,
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "leave_type_business",
+        "model": "x_hr_leave_type",
+        "perCompany": true,
+        "noupdate": true,
+        "adoptBy": ["x_code", "x_company_id"],
+        "values": {
+          "x_code": "BUSINESS",
+          "x_name": "Business Leave / ลากิจ",
+          "x_paid": true,
+          "x_max_days": 3,
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "leave_type_unpaid",
+        "model": "x_hr_leave_type",
+        "perCompany": true,
+        "noupdate": true,
+        "adoptBy": ["x_code", "x_company_id"],
+        "values": {
+          "x_code": "UNPAID",
+          "x_name": "Unpaid Leave / ลาไม่รับค่าจ้าง",
+          "x_paid": false,
+          "x_max_days": 0,
+          "x_company_id": { "$param": "company" },
+          "x_active": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_department_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_department hr user",
+          "model_name": "x_hr_department",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_department_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_department hr manager",
+          "model_name": "x_hr_department",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_department_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_department system",
+          "model_name": "x_hr_department",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_employee_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_employee hr user",
+          "model_name": "x_hr_employee",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_employee_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_employee hr manager",
+          "model_name": "x_hr_employee",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_employee_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_employee system",
+          "model_name": "x_hr_employee",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_contract_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_contract hr user",
+          "model_name": "x_hr_contract",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_contract_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_contract hr manager",
+          "model_name": "x_hr_contract",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_contract_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_contract system",
+          "model_name": "x_hr_contract",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_leave_type_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave_type hr user",
+          "model_name": "x_hr_leave_type",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_leave_type_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave_type hr manager",
+          "model_name": "x_hr_leave_type",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_leave_type_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave_type system",
+          "model_name": "x_hr_leave_type",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_leave_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave hr user",
+          "model_name": "x_hr_leave",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_leave_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave hr manager",
+          "model_name": "x_hr_leave",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_leave_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_leave system",
+          "model_name": "x_hr_leave",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_hr_attendance_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_attendance hr user",
+          "model_name": "x_hr_attendance",
+          "group_id": { "$ref": "group_hr_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_attendance_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_attendance hr manager",
+          "model_name": "x_hr_attendance",
+          "group_id": { "$ref": "group_hr_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_hr_attendance_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_hr_attendance system",
+          "model_name": "x_hr_attendance",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "rule_hr_department_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_department company",
+          "model_name": "x_hr_department",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_hr_employee_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_employee company",
+          "model_name": "x_hr_employee",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_hr_contract_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_contract company",
+          "model_name": "x_hr_contract",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_hr_leave_type_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_leave_type company",
+          "model_name": "x_hr_leave_type",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_hr_leave_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_leave company",
+          "model_name": "x_hr_leave",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_hr_attendance_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_hr_attendance company",
+          "model_name": "x_hr_attendance",
+          "domain_force": { "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]] }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_hr_contract",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_hr_contract",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            {
+              "states": ["expired", "cancelled"],
+              "writable": ["x_active"],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_contract_activate",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_contract",
+          "key": "activate",
+          "name": "Activate Contract",
+          "from": ["draft"],
+          "to": "running",
+          "groups": ["th_hr.user", "base.group_system"],
+          "checks": [
+            { "expr": "(x_wage or 0) > 0", "message": "Monthly base salary must be greater than zero to activate a contract" }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_contract_expire",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_contract",
+          "key": "expire",
+          "name": "Expire Contract",
+          "from": ["running"],
+          "to": "expired",
+          "groups": ["th_hr.user", "base.group_system"]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_contract_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_contract",
+          "key": "cancel",
+          "name": "Cancel Contract",
+          "from": ["draft", "running"],
+          "to": "cancelled",
+          "groups": ["th_hr.user", "base.group_system"]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_contract_activate",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.contract_activate",
+          "name": "Activate Contract",
+          "model_name": "x_hr_contract",
+          "type": "transition",
+          "transition": "activate"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_contract_expire",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.contract_expire",
+          "name": "Expire Contract",
+          "model_name": "x_hr_contract",
+          "type": "transition",
+          "transition": "expire"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_contract_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.contract_cancel",
+          "name": "Cancel Contract",
+          "model_name": "x_hr_contract",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_contract_activate",
+        "model": "ir.button",
+        "values": {
+          "name": "Activate",
+          "model_name": "x_hr_contract",
+          "action": "th_hr.contract_activate",
+          "guard": "x_state == 'draft'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_contract_expire",
+        "model": "ir.button",
+        "values": {
+          "name": "Expire",
+          "model_name": "x_hr_contract",
+          "action": "th_hr.contract_expire",
+          "guard": "x_state == 'running'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_contract_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_hr_contract",
+          "action": "th_hr.contract_cancel",
+          "guard": "x_state in ['draft', 'running']"
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_hr_leave",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_hr_leave",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            {
+              "states": ["approved", "refused", "cancelled"],
+              "writable": [],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_leave_submit",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_leave",
+          "key": "submit",
+          "name": "Submit Leave Request",
+          "from": ["draft"],
+          "to": "submitted",
+          "groups": ["th_hr.user", "base.group_system"],
+          "checks": [
+            { "expr": "(x_days or 0) > 0", "message": "Leave days must be greater than zero" }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_leave_approve",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_leave",
+          "key": "approve",
+          "name": "Approve Leave Request",
+          "from": ["submitted"],
+          "to": "approved",
+          "groups": ["th_hr.manager", "base.group_system"],
+          "checks": [
+            { "expr": "(x_days or 0) > 0", "message": "Leave days must be greater than zero" }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_leave_refuse",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_leave",
+          "key": "refuse",
+          "name": "Refuse Leave Request",
+          "from": ["submitted"],
+          "to": "refused",
+          "groups": ["th_hr.manager", "base.group_system"]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_leave_cancel",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_hr_leave",
+          "key": "cancel",
+          "name": "Cancel Leave Request",
+          "from": ["draft", "submitted"],
+          "to": "cancelled",
+          "groups": ["th_hr.user", "base.group_system"]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_leave_submit",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.leave_submit",
+          "name": "Submit Leave Request",
+          "model_name": "x_hr_leave",
+          "type": "transition",
+          "transition": "submit"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_leave_approve",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.leave_approve",
+          "name": "Approve Leave Request",
+          "model_name": "x_hr_leave",
+          "type": "transition",
+          "transition": "approve"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_leave_refuse",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.leave_refuse",
+          "name": "Refuse Leave Request",
+          "model_name": "x_hr_leave",
+          "type": "transition",
+          "transition": "refuse"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_leave_cancel",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_hr.leave_cancel",
+          "name": "Cancel Leave Request",
+          "model_name": "x_hr_leave",
+          "type": "transition",
+          "transition": "cancel"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_leave_submit",
+        "model": "ir.button",
+        "values": {
+          "name": "Submit",
+          "model_name": "x_hr_leave",
+          "action": "th_hr.leave_submit",
+          "guard": "x_state == 'draft'"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_leave_approve",
+        "model": "ir.button",
+        "values": {
+          "name": "Approve",
+          "model_name": "x_hr_leave",
+          "action": "th_hr.leave_approve",
+          "guard": "x_state == 'submitted'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_hr_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_leave_refuse",
+        "model": "ir.button",
+        "values": {
+          "name": "Refuse",
+          "model_name": "x_hr_leave",
+          "action": "th_hr.leave_refuse",
+          "guard": "x_state == 'submitted'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_hr_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_leave_cancel",
+        "model": "ir.button",
+        "values": {
+          "name": "Cancel",
+          "model_name": "x_hr_leave",
+          "action": "th_hr.leave_cancel",
+          "guard": "x_state in ['draft', 'submitted']"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "hr",
+        "name": "HR",
+        "sequence": 40,
+        "groups": ["th_hr.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "employees",
+        "name": "Employees",
+        "parent": "hr",
+        "model": "x_hr_employee",
+        "sequence": 10,
+        "groups": ["th_hr.user"],
+        "viewTypes": ["kanban", "list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "departments",
+        "name": "Departments",
+        "parent": "hr",
+        "model": "x_hr_department",
+        "sequence": 20,
+        "groups": ["th_hr.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "contracts",
+        "name": "Contracts",
+        "parent": "hr",
+        "model": "x_hr_contract",
+        "sequence": 30,
+        "groups": ["th_hr.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "leaves",
+        "name": "Leave Requests",
+        "parent": "hr",
+        "model": "x_hr_leave",
+        "sequence": 40,
+        "groups": ["th_hr.user"],
+        "viewTypes": ["kanban", "list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "leave_types",
+        "name": "Leave Types",
+        "parent": "hr",
+        "model": "x_hr_leave_type",
+        "sequence": 50,
+        "groups": ["th_hr.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "attendance",
+        "name": "Attendance",
+        "parent": "hr",
+        "model": "x_hr_attendance",
+        "sequence": 60,
+        "groups": ["th_hr.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "department_list",
+        "model": "x_hr_department",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_parent_id" } },
+            { "tag": "field", "attrs": { "name": "x_manager_id" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "department_form",
+        "model": "x_hr_department",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_parent_id" } },
+                    { "tag": "field", "attrs": { "name": "x_manager_id" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "employee_kanban",
+        "model": "x_hr_employee",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_department_id" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_job_title" } },
+            { "tag": "field", "attrs": { "name": "x_department_id" } },
+            { "tag": "field", "attrs": { "name": "x_email" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "employee_list",
+        "model": "x_hr_employee",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_department_id" } },
+            { "tag": "field", "attrs": { "name": "x_job_title" } },
+            { "tag": "field", "attrs": { "name": "x_email" } },
+            { "tag": "field", "attrs": { "name": "x_phone" } },
+            { "tag": "field", "attrs": { "name": "x_hire_date" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "employee_form",
+        "model": "x_hr_employee",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_department_id" } },
+                    { "tag": "field", "attrs": { "name": "x_job_title" } },
+                    { "tag": "field", "attrs": { "name": "x_user_id" } },
+                    { "tag": "field", "attrs": { "name": "x_hire_date" } },
+                    { "tag": "field", "attrs": { "name": "x_email" } },
+                    { "tag": "field", "attrs": { "name": "x_phone" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Tax, Social Security & Banking" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_tax_id" } },
+                    { "tag": "field", "attrs": { "name": "x_sso_no" } },
+                    { "tag": "field", "attrs": { "name": "x_tax_allowance" } },
+                    { "tag": "field", "attrs": { "name": "x_bank_name" } },
+                    { "tag": "field", "attrs": { "name": "x_bank_account" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "contract_list",
+        "model": "x_hr_contract",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_date_start" } },
+            { "tag": "field", "attrs": { "name": "x_date_end" } },
+            { "tag": "field", "attrs": { "name": "x_wage" } },
+            { "tag": "field", "attrs": { "name": "x_allowance" } },
+            { "tag": "field", "attrs": { "name": "x_sso_enrolled" } },
+            { "tag": "field", "attrs": { "name": "x_pvd_rate" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "contract_form",
+        "model": "x_hr_contract",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_hr.contract_activate", "string": "Activate", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_hr.contract_expire", "string": "Expire", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_hr.contract_cancel", "string": "Cancel", "type": "object" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_employee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_date_start" } },
+                    { "tag": "field", "attrs": { "name": "x_date_end" } },
+                    { "tag": "field", "attrs": { "name": "x_wage" } },
+                    { "tag": "field", "attrs": { "name": "x_allowance" } },
+                    { "tag": "field", "attrs": { "name": "x_sso_enrolled" } },
+                    { "tag": "field", "attrs": { "name": "x_pvd_rate" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "leave_type_list",
+        "model": "x_hr_leave_type",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_paid" } },
+            { "tag": "field", "attrs": { "name": "x_max_days" } },
+            { "tag": "field", "attrs": { "name": "x_active" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "leave_type_form",
+        "model": "x_hr_leave_type",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_paid" } },
+                    { "tag": "field", "attrs": { "name": "x_max_days" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "leave_kanban",
+        "model": "x_hr_leave",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_state" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_leave_type_id" } },
+            { "tag": "field", "attrs": { "name": "x_date_from" } },
+            { "tag": "field", "attrs": { "name": "x_date_to" } },
+            { "tag": "field", "attrs": { "name": "x_days" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "leave_list",
+        "model": "x_hr_leave",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_leave_type_id" } },
+            { "tag": "field", "attrs": { "name": "x_date_from" } },
+            { "tag": "field", "attrs": { "name": "x_date_to" } },
+            { "tag": "field", "attrs": { "name": "x_days" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "leave_form",
+        "model": "x_hr_leave",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "button", "attrs": { "name": "th_hr.leave_submit", "string": "Submit", "type": "object" } },
+                { "tag": "button", "attrs": { "name": "th_hr.leave_approve", "string": "Approve", "type": "object", "groups": ["th_hr.manager"] } },
+                { "tag": "button", "attrs": { "name": "th_hr.leave_refuse", "string": "Refuse", "type": "object", "groups": ["th_hr.manager"] } },
+                { "tag": "button", "attrs": { "name": "th_hr.leave_cancel", "string": "Cancel", "type": "object" } },
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_employee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_leave_type_id" } },
+                    { "tag": "field", "attrs": { "name": "x_date_from" } },
+                    { "tag": "field", "attrs": { "name": "x_date_to" } },
+                    { "tag": "field", "attrs": { "name": "x_days" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Reason" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_reason" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "attendance_list",
+        "model": "x_hr_attendance",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_employee_id" } },
+            { "tag": "field", "attrs": { "name": "x_work_date" } },
+            { "tag": "field", "attrs": { "name": "x_check_in" } },
+            { "tag": "field", "attrs": { "name": "x_check_out" } },
+            { "tag": "field", "attrs": { "name": "x_worked_hours" } },
+            { "tag": "field", "attrs": { "name": "x_overtime_hours" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "attendance_form",
+        "model": "x_hr_attendance",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_employee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_work_date" } },
+                    { "tag": "field", "attrs": { "name": "x_check_in" } },
+                    { "tag": "field", "attrs": { "name": "x_check_out" } },
+                    { "tag": "field", "attrs": { "name": "x_worked_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_overtime_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Notes" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_note" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

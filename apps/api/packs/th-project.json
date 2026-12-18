@@ -1,0 +1,1425 @@
+{
+  "name": "th_project",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Project & Timesheets",
+  "description": "Projects, Kanban tasks, timesheets with approval, and customer invoice billing from approved timesheets.",
+  "modules": ["base"],
+  "requires": {
+    "packs": ["th_accounting"]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_project_user",
+        "model": "res.groups",
+        "values": {
+          "name": "Project / User",
+          "code": "th_project.user",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [["code", "=", "base.group_user"]]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_project_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Project / Manager",
+          "code": "th_project.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [{ "$ref": "group_project_user" }]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_project_stage",
+        "description": "Project Task Stage"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_stage",
+        "name": "x_name",
+        "type": "char",
+        "label": "Stage Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_stage",
+        "name": "x_sequence",
+        "type": "integer",
+        "label": "Sequence",
+        "default": 10
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_stage",
+        "name": "x_fold",
+        "type": "boolean",
+        "label": "Folded in Kanban",
+        "default": false
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_stage",
+        "name": "x_is_closed",
+        "type": "boolean",
+        "label": "Closed Stage",
+        "default": false
+      }
+    },
+    {
+      "recName": {
+        "model": "x_project_stage",
+        "field": "x_name"
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_project",
+        "description": "Project"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_code",
+        "type": "char",
+        "label": "Code",
+        "defaultExpr": "sequence_next('th_project.project')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_name",
+        "type": "char",
+        "label": "Project Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "comodel": "res.partner",
+        "label": "Customer"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_manager_id",
+        "type": "many2one",
+        "comodel": "res.users",
+        "label": "Project Manager",
+        "defaultExpr": "user.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_hourly_rate",
+        "type": "float",
+        "label": "Hourly Rate",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_budget",
+        "type": "float",
+        "label": "Budget",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_billable",
+        "type": "boolean",
+        "label": "Billable",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "default": "active",
+        "required": true,
+        "selection": [
+          ["active", "Active"],
+          ["done", "Done"],
+          ["cancelled", "Cancelled"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_project",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_project",
+        "field": "x_active"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_project",
+        "constraints": [
+          {
+            "name": "non_negative_hourly_rate",
+            "expression": "(x_hourly_rate or 0) >= 0",
+            "fields": ["x_hourly_rate"],
+            "message": "Hourly rate must be zero or positive"
+          },
+          {
+            "name": "non_negative_budget",
+            "expression": "(x_budget or 0) >= 0",
+            "fields": ["x_budget"],
+            "message": "Budget must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_project_task",
+        "description": "Project Task"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_code",
+        "type": "char",
+        "label": "Code",
+        "defaultExpr": "sequence_next('th_project.task')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_name",
+        "type": "char",
+        "label": "Task Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_project_id",
+        "type": "many2one",
+        "comodel": "x_project",
+        "label": "Project",
+        "required": true,
+        "ondelete": "cascade",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_stage_id",
+        "type": "many2one",
+        "comodel": "x_project_stage",
+        "label": "Stage",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_assignee_id",
+        "type": "many2one",
+        "comodel": "res.users",
+        "label": "Assignee",
+        "defaultExpr": "user.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_priority",
+        "type": "selection",
+        "label": "Priority",
+        "default": "normal",
+        "required": true,
+        "selection": [
+          ["low", "Low"],
+          ["normal", "Normal"],
+          ["high", "High"],
+          ["urgent", "Urgent"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_deadline",
+        "type": "date",
+        "label": "Deadline"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_planned_hours",
+        "type": "float",
+        "label": "Planned Hours",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_description",
+        "type": "text",
+        "label": "Description"
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_project_task",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_project_task",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_project_task",
+        "field": "x_active"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_project_task",
+        "constraints": [
+          {
+            "name": "non_negative_planned_hours",
+            "expression": "(x_planned_hours or 0) >= 0",
+            "fields": ["x_planned_hours"],
+            "message": "Planned hours must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_task_ids",
+        "type": "one2many",
+        "comodel": "x_project_task",
+        "inverseName": "x_project_id",
+        "label": "Tasks"
+      }
+    },
+
+    {
+      "model": {
+        "name": "x_timesheet",
+        "description": "Timesheet"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_name",
+        "type": "char",
+        "label": "Reference",
+        "defaultExpr": "sequence_next('th_project.timesheet')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_date",
+        "type": "date",
+        "label": "Date",
+        "required": true,
+        "defaultExpr": "today"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_project_id",
+        "type": "many2one",
+        "comodel": "x_project",
+        "label": "Project",
+        "required": true,
+        "ondelete": "restrict",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_task_id",
+        "type": "many2one",
+        "comodel": "x_project_task",
+        "label": "Task",
+        "ondelete": "set null",
+        "checkCompany": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_user_id",
+        "type": "many2one",
+        "comodel": "res.users",
+        "label": "User",
+        "required": true,
+        "defaultExpr": "user.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_description",
+        "type": "char",
+        "label": "Description"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_hours",
+        "type": "float",
+        "label": "Hours",
+        "aggregator": "sum",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_hourly_rate",
+        "type": "float",
+        "label": "Hourly Rate",
+        "default": 0
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_amount",
+        "type": "float",
+        "label": "Amount",
+        "aggregator": "sum",
+        "store": true,
+        "computeExpr": "round((x_hours or 0) * (x_hourly_rate or 0), 2)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_billable",
+        "type": "boolean",
+        "label": "Billable",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "default": "draft",
+        "required": true,
+        "selection": [
+          ["draft", "Draft"],
+          ["approved", "Approved"],
+          ["invoiced", "Invoiced"]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_move_id",
+        "type": "many2one",
+        "comodel": "x_move",
+        "label": "Invoice",
+        "readonly": true,
+        "writeGroups": ["base.group_system"]
+      }
+    },
+    {
+      "field": {
+        "model": "x_timesheet",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id",
+        "required": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_timesheet",
+        "field": "x_name"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_timesheet",
+        "onchange": {
+          "x_project_id": "[['x_hourly_rate', x_project_id.x_hourly_rate or 0], ['x_billable', x_project_id.x_billable != false]]"
+        },
+        "constraints": [
+          {
+            "name": "non_negative_hours",
+            "expression": "(x_hours or 0) >= 0",
+            "fields": ["x_hours"],
+            "message": "Hours must be zero or positive"
+          },
+          {
+            "name": "non_negative_rate",
+            "expression": "(x_hourly_rate or 0) >= 0",
+            "fields": ["x_hourly_rate"],
+            "message": "Hourly rate must be zero or positive"
+          }
+        ]
+      }
+    },
+
+    {
+      "field": {
+        "model": "x_project",
+        "name": "x_timesheet_ids",
+        "type": "one2many",
+        "comodel": "x_timesheet",
+        "inverseName": "x_project_id",
+        "label": "Timesheets"
+      }
+    },
+
+    {
+      "record": {
+        "id": "seq_project",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Project",
+          "code": "th_project.project",
+          "prefix": "PRJ/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_task",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Project Task",
+          "code": "th_project.task",
+          "prefix": "TSK/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_timesheet",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Timesheet",
+          "code": "th_project.timesheet",
+          "prefix": "TS/",
+          "padding": 4,
+          "implementation": "no_gap",
+          "company_id": { "$param": "company" }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "stage_backlog",
+        "model": "x_project_stage",
+        "noupdate": true,
+        "values": {
+          "x_name": "Backlog",
+          "x_sequence": 10,
+          "x_fold": false,
+          "x_is_closed": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_in_progress",
+        "model": "x_project_stage",
+        "noupdate": true,
+        "values": {
+          "x_name": "In Progress",
+          "x_sequence": 20,
+          "x_fold": false,
+          "x_is_closed": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_in_review",
+        "model": "x_project_stage",
+        "noupdate": true,
+        "values": {
+          "x_name": "In Review",
+          "x_sequence": 30,
+          "x_fold": false,
+          "x_is_closed": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "stage_done",
+        "model": "x_project_stage",
+        "noupdate": true,
+        "values": {
+          "x_name": "Done",
+          "x_sequence": 40,
+          "x_fold": false,
+          "x_is_closed": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_project_stage_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_stage project user",
+          "model_name": "x_project_stage",
+          "group_id": { "$ref": "group_project_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_stage_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_stage project manager",
+          "model_name": "x_project_stage",
+          "group_id": { "$ref": "group_project_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_stage_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_stage system",
+          "model_name": "x_project_stage",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_project_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project project user",
+          "model_name": "x_project",
+          "group_id": { "$ref": "group_project_user" },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project project manager",
+          "model_name": "x_project",
+          "group_id": { "$ref": "group_project_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project system",
+          "model_name": "x_project",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_project_task_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_task project user",
+          "model_name": "x_project_task",
+          "group_id": { "$ref": "group_project_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_task_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_task project manager",
+          "model_name": "x_project_task",
+          "group_id": { "$ref": "group_project_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_project_task_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_project_task system",
+          "model_name": "x_project_task",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "access_timesheet_user",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_timesheet project user",
+          "model_name": "x_timesheet",
+          "group_id": { "$ref": "group_project_user" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_timesheet_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_timesheet project manager",
+          "model_name": "x_timesheet",
+          "group_id": { "$ref": "group_project_manager" },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_timesheet_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_timesheet system",
+          "model_name": "x_timesheet",
+          "group_id": { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "rule_project_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_project company",
+          "model_name": "x_project",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_project_task_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_project_task company",
+          "model_name": "x_project_task",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_timesheet_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_timesheet company",
+          "model_name": "x_timesheet",
+          "domain_force": {
+            "$jsonText": [["x_company_id", "in", { "$ctx": "company_ids" }]]
+          }
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "lifecycle_timesheet",
+        "model": "ir.lifecycle",
+        "values": {
+          "model": "x_timesheet",
+          "state_field": "x_state",
+          "initial_state": "draft",
+          "locks": [
+            {
+              "states": ["approved"],
+              "writable": [],
+              "unlink": false
+            },
+            {
+              "states": ["invoiced"],
+              "writable": ["x_move_id"],
+              "unlink": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_timesheet_approve",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_timesheet",
+          "key": "approve",
+          "name": "Approve Timesheet",
+          "from": ["draft"],
+          "to": "approved",
+          "already": "error",
+          "groups": ["th_project.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "(x_hours or 0) > 0",
+              "message": "Timesheet hours must be greater than zero before approval. / ชั่วโมงการทำงานต้องมากกว่า 0 ก่อนอนุมัติ"
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "transition_timesheet_invoice",
+        "model": "ir.transition",
+        "values": {
+          "model": "x_timesheet",
+          "key": "invoice",
+          "name": "Create Invoice",
+          "from": ["approved"],
+          "to": "invoiced",
+          "already": "error",
+          "groups": ["th_project.manager", "base.group_system"],
+          "checks": [
+            {
+              "expr": "x_billable == true",
+              "message": "Cannot invoice a non-billable timesheet. / ไม่สามารถออกใบแจ้งหนี้สำหรับไทม์ชีตที่ไม่คิดค่าบริการได้"
+            },
+            {
+              "expr": "(x_amount or 0) > 0",
+              "message": "Timesheet amount must be greater than zero to create an invoice. / ยอดเงินในไทม์ชีตต้องมากกว่า 0 เพื่อออกใบแจ้งหนี้"
+            },
+            {
+              "expr": "!x_move_id",
+              "message": "Timesheet is already linked to an invoice. / ไทม์ชีตนี้ถูกเชื่อมโยงกับใบแจ้งหนี้แล้ว"
+            },
+            {
+              "expr": "x_project_id.x_partner_id != null",
+              "message": "Project must have a customer before creating an invoice. / โครงการต้องระบุลูกค้าก่อนออกใบแจ้งหนี้"
+            }
+          ],
+          "effects": []
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_timesheet_approve",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_project.timesheet_approve",
+          "name": "Approve Timesheet",
+          "model_name": "x_timesheet",
+          "type": "transition",
+          "transition": "approve"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_timesheet_invoice",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_project.timesheet_invoice",
+          "name": "Create Invoice",
+          "model_name": "x_timesheet",
+          "type": "transition",
+          "transition": "invoice"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_timesheet_approve",
+        "model": "ir.button",
+        "values": {
+          "name": "Approve",
+          "model_name": "x_timesheet",
+          "action": "th_project.timesheet_approve",
+          "guard": "x_state == 'draft'",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_project_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_timesheet_invoice",
+        "model": "ir.button",
+        "values": {
+          "name": "Create Invoice",
+          "model_name": "x_timesheet",
+          "action": "th_project.timesheet_invoice",
+          "guard": "x_state == 'approved' and !x_move_id",
+          "lock_records": true,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                { "$ref": "group_project_manager" },
+                { "$search": { "model": "res.groups", "domain": [["code", "=", "base.group_system"]] } }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "record": {
+        "id": "action_timesheet_create_invoice_entry",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_project.timesheet_create_invoice_entry",
+          "name": "Create Draft Customer Invoice from Timesheet (AR, Revenue, Output VAT)",
+          "model_name": "x_timesheet",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst cents = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = env.model('x_timesheet').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_date', 'x_project_id', 'x_description', 'x_hours', 'x_hourly_rate', 'x_amount', 'x_billable', 'x_state', 'x_move_id', 'x_company_id'] });\nfor (const ts of rows) {\n  if (ts.x_state !== 'invoiced' || idOf(ts.x_move_id)) continue;\n  if (!ts.x_billable) raise('Cannot invoice a non-billable timesheet.');\n  const amount = cents(ts.x_amount);\n  if (amount <= 0) raise('Timesheet amount must be greater than zero to create an invoice.');\n  const companyId = idOf(ts.x_company_id);\n  const projectId = idOf(ts.x_project_id);\n  const [proj] = env.model('x_project').search([['id', '=', projectId]], { fields: ['id', 'x_name', 'x_partner_id'], limit: 1, activeTest: false });\n  const partnerId = proj ? idOf(proj.x_partner_id) : false;\n  if (!partnerId) raise('Project must have a customer before creating an invoice.');\n  const ref = 'TS #' + ts.id + ' ' + (ts.x_name || '');\n  const [existing] = env.model('x_move').search([['x_ref', '=', ref], ['x_company_id', '=', companyId], ['x_move_type', '=', 'out_invoice']], { fields: ['id'], limit: 1 });\n  if (existing) {\n    env.model('x_timesheet').write([ts.id], { x_move_id: existing.id });\n    continue;\n  }\n  const [comp] = env.model('res.company').search([['id', '=', companyId]], { fields: ['name', 'currency_id'], limit: 1 });\n  const compName = comp && comp.name ? comp.name : ('company #' + companyId);\n  const currencyId = comp && comp.currency_id ? idOf(comp.currency_id) : false;\n  const [acAr] = env.model('x_account').search([['x_code', '=', '1120'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acRev] = env.model('x_account').search([['x_code', '=', '4100'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [acVat] = env.model('x_account').search([['x_code', '=', '2150'], ['x_company_id', '=', companyId]], { limit: 1 });\n  const [jr] = env.model('x_journal').search([['x_code', '=', 'SAL'], ['x_company_id', '=', companyId]], { limit: 1 });\n  if (!acAr || !acRev || !acVat || !jr || !currencyId) raise('Cannot create invoice: accounts 1120/4100/2150, SAL journal or company currency is missing for ' + compName + '. / ไม่สามารถออกใบแจ้งหนี้ได้: ไม่พบบัญชี 1120/4100/2150 สมุดรายวัน SAL หรือสกุลเงินของบริษัท ' + compName);\n  const vatRate = 7;\n  const vat = cents(amount * (vatRate / 100));\n  const total = cents(amount + vat);\n  const moveId = env.model('x_move').create({ x_move_type: 'out_invoice', x_journal_id: jr.id, x_partner_id: partnerId, x_date: ts.x_date || today, x_ref: ref, x_vat_rate: vatRate, x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId })[0];\n  const label = (proj && proj.x_name ? proj.x_name + ' - ' : '') + (ts.x_description || ts.x_name || 'Timesheet');\n  const addLine = (acc, role, debit, credit, name, withPartner) => {\n    if (debit <= 0 && credit <= 0) return;\n    const vals = { x_move_id: moveId, x_account_id: acc.id, x_role: role, x_name: name, x_debit: debit, x_credit: credit, x_amount_currency: cents(debit - credit), x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: companyId };\n    if (withPartner && partnerId) vals.x_partner_id = partnerId;\n    env.model('x_move_line').create(vals);\n  };\n  addLine(acAr, 'receivable', total, 0, 'Accounts receivable ' + label, true);\n  addLine(acRev, 'base', 0, amount, 'Project revenue ' + label, false);\n  addLine(acVat, 'vat', 0, vat, 'Output VAT ' + label, false);\n  env.model('x_timesheet').write([ts.id], { x_move_id: moveId });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_timesheet_create_invoice",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_timesheet\", \"x_project\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_project.timesheet_create_invoice",
+          "name": "Create draft customer invoice when an approved timesheet is invoiced",
+          "model_name": "x_timesheet",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              ["x_state", "=", "invoiced"],
+              ["x_move_id", "=", false]
+            ]
+          },
+          "action": "th_project.timesheet_create_invoice_entry"
+        }
+      }
+    },
+
+    {
+      "menu": {
+        "id": "projects_root",
+        "name": "Projects",
+        "sequence": 45,
+        "groups": ["th_project.user"]
+      }
+    },
+    {
+      "menu": {
+        "id": "projects",
+        "name": "Projects",
+        "parent": "projects_root",
+        "model": "x_project",
+        "sequence": 10,
+        "groups": ["th_project.user"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "tasks",
+        "name": "Tasks",
+        "parent": "projects_root",
+        "model": "x_project_task",
+        "sequence": 20,
+        "groups": ["th_project.user"],
+        "viewTypes": ["kanban", "list", "form"]
+      }
+    },
+    {
+      "menu": {
+        "id": "timesheets",
+        "name": "Timesheets",
+        "parent": "projects_root",
+        "model": "x_timesheet",
+        "sequence": 30,
+        "groups": ["th_project.user"],
+        "viewTypes": ["list", "form", "pivot"]
+      }
+    },
+    {
+      "menu": {
+        "id": "stages",
+        "name": "Stages",
+        "parent": "projects_root",
+        "model": "x_project_stage",
+        "sequence": 40,
+        "groups": ["th_project.manager"],
+        "viewTypes": ["list", "form"]
+      }
+    },
+
+    {
+      "view": {
+        "id": "project_stage_list",
+        "model": "x_project_stage",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_sequence" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_fold" } },
+            { "tag": "field", "attrs": { "name": "x_is_closed" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "project_stage_form",
+        "model": "x_project_stage",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_sequence" } },
+                    { "tag": "field", "attrs": { "name": "x_fold" } },
+                    { "tag": "field", "attrs": { "name": "x_is_closed" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "project_list",
+        "model": "x_project",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_partner_id" } },
+            { "tag": "field", "attrs": { "name": "x_manager_id" } },
+            { "tag": "field", "attrs": { "name": "x_hourly_rate" } },
+            { "tag": "field", "attrs": { "name": "x_budget" } },
+            { "tag": "field", "attrs": { "name": "x_billable" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "project_form",
+        "model": "x_project",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_partner_id" } },
+                    { "tag": "field", "attrs": { "name": "x_manager_id" } },
+                    { "tag": "field", "attrs": { "name": "x_hourly_rate" } },
+                    { "tag": "field", "attrs": { "name": "x_budget" } },
+                    { "tag": "field", "attrs": { "name": "x_billable" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Tasks" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_task_ids" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Timesheets" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_timesheet_ids" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "project_task_kanban",
+        "model": "x_project_task",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": { "default_group_by": "x_stage_id" },
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_project_id" } },
+            { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+            { "tag": "field", "attrs": { "name": "x_priority" } },
+            { "tag": "field", "attrs": { "name": "x_deadline" } },
+            { "tag": "field", "attrs": { "name": "x_stage_id" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "project_task_list",
+        "model": "x_project_task",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_code" } },
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_project_id" } },
+            { "tag": "field", "attrs": { "name": "x_stage_id" } },
+            { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+            { "tag": "field", "attrs": { "name": "x_priority" } },
+            { "tag": "field", "attrs": { "name": "x_deadline" } },
+            { "tag": "field", "attrs": { "name": "x_planned_hours" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "project_task_form",
+        "model": "x_project_task",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_stage_id", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_code" } },
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_project_id" } },
+                    { "tag": "field", "attrs": { "name": "x_assignee_id" } },
+                    { "tag": "field", "attrs": { "name": "x_priority" } },
+                    { "tag": "field", "attrs": { "name": "x_deadline" } },
+                    { "tag": "field", "attrs": { "name": "x_planned_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } },
+                    { "tag": "field", "attrs": { "name": "x_active" } }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": { "string": "Description" },
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_description" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "view": {
+        "id": "timesheet_list",
+        "model": "x_timesheet",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_name" } },
+            { "tag": "field", "attrs": { "name": "x_date" } },
+            { "tag": "field", "attrs": { "name": "x_project_id" } },
+            { "tag": "field", "attrs": { "name": "x_task_id" } },
+            { "tag": "field", "attrs": { "name": "x_user_id" } },
+            { "tag": "field", "attrs": { "name": "x_description" } },
+            { "tag": "field", "attrs": { "name": "x_hours" } },
+            { "tag": "field", "attrs": { "name": "x_hourly_rate" } },
+            { "tag": "field", "attrs": { "name": "x_amount" } },
+            { "tag": "field", "attrs": { "name": "x_billable" } },
+            { "tag": "field", "attrs": { "name": "x_state" } }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "timesheet_form",
+        "model": "x_timesheet",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                { "tag": "field", "attrs": { "name": "x_state", "widget": "statusbar" } }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    { "tag": "field", "attrs": { "name": "x_name" } },
+                    { "tag": "field", "attrs": { "name": "x_date" } },
+                    { "tag": "field", "attrs": { "name": "x_project_id" } },
+                    { "tag": "field", "attrs": { "name": "x_task_id" } },
+                    { "tag": "field", "attrs": { "name": "x_user_id" } },
+                    { "tag": "field", "attrs": { "name": "x_description" } },
+                    { "tag": "field", "attrs": { "name": "x_hours" } },
+                    { "tag": "field", "attrs": { "name": "x_hourly_rate" } },
+                    { "tag": "field", "attrs": { "name": "x_amount" } },
+                    { "tag": "field", "attrs": { "name": "x_billable" } },
+                    { "tag": "field", "attrs": { "name": "x_move_id", "groups": ["th_accounting.user"] } },
+                    { "tag": "field", "attrs": { "name": "x_company_id" } }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "timesheet_pivot",
+        "model": "x_timesheet",
+        "type": "pivot",
+        "arch": {
+          "tag": "pivot",
+          "children": [
+            { "tag": "field", "attrs": { "name": "x_project_id", "type": "row" } },
+            { "tag": "field", "attrs": { "name": "x_user_id", "type": "col" } },
+            { "tag": "field", "attrs": { "name": "x_hours", "type": "measure" } },
+            { "tag": "field", "attrs": { "name": "x_amount", "type": "measure" } }
+          ]
+        }
+      }
+    }
+  ]
+}

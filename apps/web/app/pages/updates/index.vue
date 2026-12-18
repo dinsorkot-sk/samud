@@ -37,6 +37,25 @@ const categoryFilters = computed<{ key: 'all' | ChangelogEntry['category']; labe
 
 const entries: ChangelogEntry[] = [
   {
+    id: 'v0.8.0',
+    category: 'packs',
+    version: 'v0.8.0',
+    title: 'v0.8: HR, Thai Payroll (SSO / ภ.ง.ด.1) & Projects/Timesheets Starter Packs',
+    description: 'เพิ่ม 3 Official Thai Starter Packs แบบ Data-only 100% ครอบคลุมงานบุคคล เงินเดือนไทย และบริหารโครงการพร้อมบันทึกเวลาและวางบิลอัตโนมัติ',
+    date: '2026-12-18',
+    badge: {
+      label: 'Latest · v0.8.0',
+      color: 'primary',
+      variant: 'subtle',
+    },
+    highlights: [
+      'งานบุคคล (th_hr 1.0.0): จัดการพนักงาน (x_hr_employee), แผนก (x_hr_department), สัญญาจ้าง (x_hr_contract), ประเภทและใบลา (x_hr_leave_type, x_hr_leave พร้อมสิทธิ์อนุมัติ HR Manager) และบันทึกเวลาทำงาน/โอที (x_hr_attendance) รองรับแยกข้อมูลตามบริษัท',
+      'เงินเดือนไทย (th_payroll 1.0.0): คำนวณประกันสังคม (SSO) และภาษีเงินได้บุคคลธรรมดา (PIT) 8 ขั้นแบบ data-driven จากตารางในแพ็ก พร้อมรอบเงินเดือน/สลิป (x_payroll_run, x_payslip), รายงาน ภ.ง.ด.1 รายเดือน / ภ.ง.ด.1ก รายปี, พิมพ์สลิป PDF ไทย/อังกฤษ, รายการจ่ายธนาคาร (Bank Payment File) และลงบัญชีแยกประเภทอัตโนมัติ (GL Posting)',
+      'บริหารโครงการและเวลาทำงาน (th_project 1.0.0): จัดการโครงการ (x_project), งานบนบอร์ด Kanban (x_project_task, x_project_stage), บันทึกเวลาทำงาน (x_timesheet) พร้อมตาราง Pivot และปุ่มสร้างใบแจ้งหนี้ลูกค้า (x_move) จาก timesheet ที่อนุมัติแล้วพร้อมป้องกันการวางบิลซ้ำ',
+    ],
+    to: '/studio/marketplace',
+  },
+  {
     id: 'v0.7.0',
     category: 'platform',
     version: 'v0.7.0',
@@ -44,8 +63,8 @@ const entries: ChangelogEntry[] = [
     description: 'เปิดตัวเครื่องมือออกแบบรายงาน PDF ภาษาไทย (Sarabun), สตูดิโอระบบอัตโนมัติ (Scheduled Actions / Rules / Server Actions), และศูนย์เชื่อมต่อระบบพร้อม XLSX Import/Export และตัวเชื่อมต่อ ETDA Thai e-Tax Invoice XML',
     date: '2026-12-18',
     badge: {
-      label: 'Latest · v0.7.0',
-      color: 'primary',
+      label: 'v0.7.0',
+      color: 'neutral',
       variant: 'subtle',
     },
     highlights: [
@@ -228,7 +247,7 @@ const filteredEntries = computed(() => {
       <div class="mx-auto w-full max-w-2xl flex flex-col gap-4 border-b border-default pb-8">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge label="UPDATES" color="primary" variant="subtle" size="sm" class="font-mono" />
-          <UBadge label="v0.7.0" color="neutral" variant="outline" size="sm" class="font-mono" />
+          <UBadge label="v0.8.0" color="neutral" variant="outline" size="sm" class="font-mono" />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

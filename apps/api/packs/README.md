@@ -6,13 +6,15 @@ policies, sequences, server actions, buttons, master data), plus menus and views
 [ADR 0005](../../../docs/adr/0005-starter-packs.md).
 
 **Official Thai packs** are shipped in this directory and must be applied in dependency order:
-1. `th_accounting` (`apps/api/packs/th-accounting.json`)
-2. `th_product` (`apps/api/packs/th-product.json`)
-3. `th_inventory` (`apps/api/packs/th-inventory.json`, requires `th_product`, `th_accounting`)
-4. `th_sales` (`apps/api/packs/th-sales.json`, requires `th_product`, `th_accounting`, `th_inventory`) and `th_purchasing` (`apps/api/packs/th-purchasing.json`, requires `th_product`, `th_accounting`, `th_inventory`)
-5. `th_crm` (`apps/api/packs/th-crm.json`, requires `th_sales`)
+1. `th_accounting` (`apps/api/packs/th-accounting.json`), `th_product` (`apps/api/packs/th-product.json`), and `th_hr` (`apps/api/packs/th-hr.json`, v1.0.0)
+2. `th_inventory` (`apps/api/packs/th-inventory.json`, requires `th_product`, `th_accounting`), `th_payroll` (`apps/api/packs/th-payroll.json`, v1.0.0, requires `th_accounting`, `th_hr`), and `th_project` (`apps/api/packs/th-project.json`, v1.0.0, requires `th_accounting`)
+3. `th_sales` (`apps/api/packs/th-sales.json`, requires `th_product`, `th_accounting`, `th_inventory`) and `th_purchasing` (`apps/api/packs/th-purchasing.json`, requires `th_product`, `th_accounting`, `th_inventory`)
+4. `th_crm` (`apps/api/packs/th-crm.json`, requires `th_sales`)
 
-Summary order: `th_accounting` > `th_product` > `th_inventory` > `th_sales` / `th_purchasing` > `th_crm`.
+Summary order:
+- Commerce & Accounting: `th_accounting` > `th_product` > `th_inventory` > `th_sales` / `th_purchasing` > `th_crm`
+- HR & Payroll: `th_accounting` + `th_hr` > `th_payroll`
+- Projects & Timesheets: `th_accounting` > `th_project`
 Put your own pack files in this directory as `<name with - for _>.json` (for example `my-sales.json` for the pack `my_sales`); `GET /api/packs` lists them.
 
 ## Apply
