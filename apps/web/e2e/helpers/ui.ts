@@ -3,8 +3,7 @@ import { expect, type Page } from '@playwright/test';
 /** Collects console errors / page errors so a test can assert none happened. */
 export function trackConsoleErrors(page: Page, ignore: RegExp[] = []): string[] {
   const errors: string[] = [];
-  // hydration mismatch warnings: tracked in #171
-  const ignored = [/Hydration completed but contains mismatches/, /favicon/i, /fonts\.(googleapis|gstatic)/i, /Failed to load resource/i, /\[Vue warn\]/, ...ignore];
+  const ignored = [/favicon/i, /fonts\.(googleapis|gstatic)/i, /Failed to load resource/i, /\[Vue warn\]/, ...ignore];
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !ignored.some((r) => r.test(msg.text()))) errors.push(msg.text());
   });

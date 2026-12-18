@@ -55,7 +55,7 @@ const columns: TableColumn<PlatformTenantRecord>[] = [
   { accessorKey: 'plan', header: 'Plan' },
   { accessorKey: 'status', header: 'Status' },
   { accessorKey: 'createdAt', header: 'Created' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 async function loadTenants(): Promise<void> {

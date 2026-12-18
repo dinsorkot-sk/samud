@@ -596,6 +596,7 @@
     { "record": { "id": "rule_picking_company", "model": "ir.rule", "values": { "name": "Stock Picking company isolation", "model_name": "x_stock_picking", "domain_force": "[['x_company_id', 'in', companyIds]]" } } },
     { "record": { "id": "rule_move_company", "model": "ir.rule", "values": { "name": "Stock Move company isolation", "model_name": "x_stock_move", "domain_force": "[['x_company_id', 'in', companyIds]]" } } },
     { "record": { "id": "rule_reorder_company", "model": "ir.rule", "values": { "name": "Stock Reorder Rule company isolation", "model_name": "x_stock_reorder_rule", "domain_force": "[['x_company_id', 'in', companyIds]]" } } },
+    { "record": { "id": "rule_return_request_company", "model": "ir.rule", "values": { "name": "Stock Return Request company isolation", "model_name": "x_stock_return_request", "domain_force": "[['x_company_id', 'in', companyIds]]" } } },
 
     {
       "record": {

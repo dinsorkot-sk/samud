@@ -103,7 +103,7 @@ const columns: TableColumn<ApiKeyItem>[] = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'expiresAt', header: 'Expires' },
   { accessorKey: 'status', header: 'Status' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 function validateCreateKeyForm(): FormError[] {

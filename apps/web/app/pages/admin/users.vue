@@ -110,7 +110,7 @@ const userColumns: TableColumn<UserRecord>[] = [
   { accessorKey: 'group_ids', header: 'Groups' },
   { accessorKey: 'company_ids', header: 'Companies' },
   { accessorKey: 'active', header: 'Status' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const inviteColumns: TableColumn<TrackedInvitation>[] = [
@@ -118,7 +118,7 @@ const inviteColumns: TableColumn<TrackedInvitation>[] = [
   { accessorKey: 'role', header: 'Role' },
   { accessorKey: 'expiresAt', header: 'Expires' },
   { accessorKey: 'status', header: 'Status' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const roleOptions = [

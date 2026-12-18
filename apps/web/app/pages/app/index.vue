@@ -86,7 +86,7 @@ const fetchError = computed(() => {
 const columns = computed<TableColumn<FlatMenuRow>[]>(() => [
   { accessorKey: 'name', header: t('workspaceHome.colName') },
   { accessorKey: 'action', header: t('workspaceHome.colActionXmlId') },
-  { id: 'open', header: '' },
+  { id: 'open', header: () => null },
 ]);
 
 async function refreshWorkspace(): Promise<void> {

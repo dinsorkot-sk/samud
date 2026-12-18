@@ -73,7 +73,7 @@ const columns: TableColumn<ModelRow>[] = [
   { accessorKey: 'description', header: 'Label' },
   { accessorKey: 'mixins', header: 'Mixins' },
   { id: 'fields', header: 'Fields' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const createModalOpen = ref(false);

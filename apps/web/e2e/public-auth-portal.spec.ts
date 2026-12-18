@@ -46,7 +46,7 @@ test.describe('Public Pages', () => {
     // 5. Updates (/updates) — renders changelog and category filter buttons
     await page.goto('/updates', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle(/Updates & Changelog/);
-    await expect(page.getByText(/Thai Sales, Purchasing & Inventory Depth/i)).toBeVisible();
+    await expect(page.getByText(/Full Sales, Purchasing & Inventory Flows/i)).toBeVisible();
     await expect(page.getByText(/Accounting Core, Thai Tax Reports/i)).toBeVisible();
   });
 });

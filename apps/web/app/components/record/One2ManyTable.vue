@@ -187,7 +187,7 @@ const tableColumns = computed<TableColumn<LineRow>[]>(() => {
     header: fieldsMeta.value[name]?.string || name,
   }));
   if (!props.readonly) {
-    cols.push({ id: 'actions', header: '' });
+    cols.push({ id: 'actions', header: () => null });
   }
   return cols;
 });

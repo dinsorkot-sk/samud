@@ -331,7 +331,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
     accessorKey: field,
     header: fieldsMeta.value[field]?.string || field,
   }));
-  cols.push({ id: 'open', header: '' });
+  cols.push({ id: 'open', header: () => null });
   return cols;
 });
 

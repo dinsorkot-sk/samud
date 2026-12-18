@@ -100,6 +100,50 @@ after record creation, safe pack prerequisites, and generic concurrency and exte
     a business validation check), the token remains valid for retry, and once committed, any subsequent
     `portal/act` or `portal/read` returns `404`. Internal engine or database errors are never leaked to
     the portal caller.
+- **Conditional field locks (`ir.field.lock`, `packages/engine/src/policy/fieldlock.ts`).** A
+  system-only (`base.group_system`) metadata model `ir.field.lock` locks writes to a plain stored
+  scalar (`char`, `text`, `integer`, `float`, `monetary`, `boolean`, `date`, `datetime`, `selection`)
+  or `many2one` field on `model` whenever at least one record in `related_model` links to the target
+  row via a stored `many2one` `related_field` and matches an optional JSON `domain` (empty matches any
+  linked record).
+  - *Validation and fail-closed indexing.* `compileFieldLock` / `checkFieldLockRecords` require a
+    concrete non-protected target model, a plain stored (non-magic, non-computed, non-related,
+    non-delegated, non-company-dependent) target field, a concrete `related_model` with a stored
+    `many2one` `related_field` pointing to `model`, a compilable `domain`, up to 50 existing group
+    codes in `bypass_groups`, and an optional `message` (up to 500 chars). Any active row that fails
+    index compilation fails closed on writes, creates, and unlinks of `model` until repaired or
+    removed.
+  - *Runtime enforcement.* On `write`, `checkFieldLocks` (invoked by `policyGuards`) locks target rows
+    with `FOR NO KEY UPDATE`, allows no-op writes whose normalized value matches the stored value, and
+    raises `FieldLockError` (`ValidationError`) if a matching `related_model` row exists. Superuser
+    (`env.su`) and callers belonging to any group in `bypass_groups` are exempt.
+- **Button group authorization and fail-closed group-delete guard (`ir.button.group_ids`,
+  `packages/engine/src/services/actions.ts`, `packages/engine/src/security/group-refs.ts`).**
+  `ir.button.group_ids` (synced to `nx_button.groups` as sorted deduplicated group codes via
+  `ButtonService.define` / `checkButtonRecords`) restricts execution of registered `action` or
+  `object` buttons. An empty/omitted group list leaves the button unrestricted (requiring only record
+  read access and any Studio view group clauses).
+  - *Runtime enforcement.* `ButtonService.checkButtonGroups` checks non-superuser callers during
+    `execute`, `checkViewAccess`, and `checkReplayAccess`; callers must belong to at least one group
+    in `nx_button.groups` (evaluated against their transitive group closure) or receive `AccessError`.
+  - *Group-delete guard.* Because deleting a `res.groups` row cascades `ON DELETE CASCADE` relation
+    rows and an empty `group_ids` set means unrestricted, `assertGroupsUnreferenced` locks the target
+    `res_groups` rows `FOR UPDATE` (preventing concurrent relation-insert races) and refuses deletion
+    with `ValidationError` while any `ir.button.group_ids` link still references the group.
+- **Field-scoped record rules (`ir.rule.field_names`, `packages/engine/src/security/records.ts`,
+  `packages/engine/src/security/access.ts`).** `ir.rule.field_names` (optional JSON list of 1–50
+  non-magic writable field names on the target model, synced to `nx_rule.fields`) narrows a record
+  rule so it triggers on `write` and/or `create` only when at least one listed field is being written.
+  - *Validation.* `ruleFieldNames` / `checkRuleRecords` verify every named field exists on the model
+    (including company-dependent fields), reject magic fields (`id`, `create_date`, `write_date`,
+    `create_uid`, `write_uid`, `parent_path`), and require `perm_read` and `perm_unlink` to be false
+    (read and unlink have no written field set). An unparsable stored list falls back to record-wide
+    (`null`, fail closed).
+  - *Composition.* In `ruleDomainFor`, a field-scoped rule is skipped only when `written` field names
+    are provided for `write` or `create` and none of its fields are present (callers that omit
+    `written` fail closed). Applicable field-scoped rules form their own block — `(scoped globals
+    ANDed) AND (scoped group rules ORed)` — ANDed on top of the record-wide rule block, so a
+    field-scoped rule can only restrict further and never widens access.
 - **Engine stays business-neutral.** These are generic mechanisms. Pack-specific workflows and
   business rules remain in pack data and bounded scripts as described by ADR 0005; no Thai or other
   business workflow is added to `packages/engine`.
@@ -122,4 +166,8 @@ after record creation, safe pack prerequisites, and generic concurrency and exte
   via `actionKey` should enforce their own preconditions (such as requiring a signature or checking
   record state).
 - The PGlite automation-elevation suite is also included in the real PostgreSQL parity set.
+- Packs or administrators removing a group used by `ir.button.group_ids` must first detach it from the
+  restricted buttons; `res.groups` unlink fails closed while any button still references the group.
+- Field-scoped `ir.rule` rows (`field_names`) are strictly additive restrictions for `write`/`create`
+  and must never be used to grant access or replace record-wide company/read isolation rules.
 

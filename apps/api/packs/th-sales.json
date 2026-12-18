@@ -1189,6 +1189,27 @@
     },
     {
       "record": {
+        "id": "rule_sales_team_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sales_team company",
+          "model_name": "x_sales_team",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "record": {
         "id": "rule_pricelist_company",
         "model": "ir.rule",
         "values": {
@@ -1412,6 +1433,27 @@
               ]
             }
           ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_line_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "Sales order line company",
+          "model_name": "x_sale_order_line",
           "domain_force": {
             "$jsonText": [
               [

@@ -258,7 +258,7 @@ function toggleInvoice(id: number, checked: boolean | 'indeterminate'): void {
 }
 
 const paymentColumns = computed<TableColumn<MoveLineRecord>[]>(() => [
-  { id: 'select', header: '' },
+  { id: 'select', header: () => null },
   { id: 'reference', header: t('reconciliation.colPayment') },
   { id: 'partner', header: t('reconciliation.colPartner') },
   { id: 'date', header: t('reconciliation.colDate') },
@@ -266,7 +266,7 @@ const paymentColumns = computed<TableColumn<MoveLineRecord>[]>(() => [
 ]);
 
 const invoiceColumns = computed<TableColumn<MoveLineRecord>[]>(() => [
-  { id: 'select', header: '' },
+  { id: 'select', header: () => null },
   { id: 'reference', header: t('reconciliation.colInvoice') },
   { id: 'partner', header: t('reconciliation.colPartner') },
   { id: 'date', header: t('reconciliation.colDate') },
@@ -278,7 +278,7 @@ const reconciledColumns = computed<TableColumn<MoveLineRecord>[]>(() => [
   { id: 'partner', header: t('reconciliation.colPartner') },
   { id: 'date', header: t('reconciliation.colDate') },
   { id: 'amount', header: t('reconciliation.colAmount') },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ]);
 
 function isModelMissingError(err: unknown): boolean {

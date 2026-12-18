@@ -329,7 +329,7 @@ const buttonColumns: TableColumn<IrButtonRecord>[] = [
   { accessorKey: 'model_name', header: 'Model' },
   { accessorKey: 'action', header: 'Server Action' },
   { accessorKey: 'method', header: 'Method' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const serverActionColumns: TableColumn<IrServerActionRecord>[] = [
@@ -337,7 +337,7 @@ const serverActionColumns: TableColumn<IrServerActionRecord>[] = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'model_name', header: 'Model' },
   { accessorKey: 'type', header: 'Type' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const createButtonOpen = ref(false);

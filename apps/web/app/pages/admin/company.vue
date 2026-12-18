@@ -75,7 +75,7 @@ const packColumns: TableColumn<PackSummary>[] = [
   { accessorKey: 'name', header: 'Pack' },
   { accessorKey: 'description', header: 'Description' },
   { accessorKey: 'version', header: 'Version' },
-  { id: 'actions', header: '' },
+  { id: 'actions', header: () => null },
 ];
 
 const activeCompanyId = computed(() => auth.activeCompany.value);
