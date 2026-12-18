@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
-import { ReportPdfService } from '../src/engine/report-pdf.service';
+import { ReportPdfService, REPORT_PDF_CSP, loadEmbeddedFontCss } from '../src/engine/report-pdf.service';
 
 const TENANT = 'reports';
 const adminPassword = 'reports-test-admin-password-unique';
@@ -171,5 +171,58 @@ describe('PDF reports through the API', () => {
     expect(response.disposition).toMatch(/^attachment; filename="report-\d+-\d+\.pdf"$/);
     expect(new TextDecoder().decode(response.bytes.slice(0, 5))).toBe('%PDF-');
     expect(response.bytes.length).toBeGreaterThan(100);
+  }, 30_000);
+
+  it('embeds Sarabun WOFF2 @font-face, enforces data-only font/img CSP, and formats header/footer chrome', () => {
+    expect(REPORT_PDF_CSP).toContain("default-src 'none'");
+    expect(REPORT_PDF_CSP).toContain('font-src data:');
+    expect(REPORT_PDF_CSP).toContain('img-src data:');
+    expect(REPORT_PDF_CSP).toContain("connect-src 'none'");
+
+    const fontCss = loadEmbeddedFontCss();
+    expect(fontCss).toContain("font-family:'Sarabun'");
+    expect(fontCss).toContain('font-weight:400');
+    expect(fontCss).toContain('font-weight:700');
+    expect(fontCss).toContain('data:font/woff2;base64,');
+
+    const pdfService = new ReportPdfService();
+    const docHtml = pdfService.buildDocumentHtml('<h1>ใบกำกับภาษี</h1>');
+    expect(docHtml).toContain(`content="${REPORT_PDF_CSP}"`);
+    expect(docHtml).toContain("font-family:'Sarabun',Arial,sans-serif");
+    expect(docHtml).toContain('data:font/woff2;base64,');
+    expect(docHtml).toContain('<h1>ใบกำกับภาษี</h1>');
+
+    const footerChrome = pdfService.buildChromeTemplate(
+      '<div>หน้า <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    );
+    expect(footerChrome).toContain('data:font/woff2;base64,');
+    expect(footerChrome).toContain('<span class="pageNumber"></span>');
+    expect(footerChrome).toContain('<span class="totalPages"></span>');
+    expect(pdfService.buildChromeTemplate('')).toBe('<span></span>');
+  });
+
+  it('passes sanitized header_html and footer_html through the PDF API endpoint', async () => {
+    const admin = await session('admin', adminPassword);
+    const created = await post('model/ir.actions.report/create', { values: {
+      name: 'Partner PDF with Chrome',
+      model_name: 'res.partner',
+      body_html: '<h1>{{ name }}</h1>',
+      header_html: '<div>{{ name }}<script>alert(1)</script></div>',
+      footer_html: '<div>Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    } }, admin);
+    expect(created.status).toBe(200);
+    const [reportId] = created.body.ids as number[];
+
+    const renderSpy = vi.mocked(app.get(ReportPdfService).render);
+    renderSpy.mockClear();
+
+    const response = await postBinary(`reports/${reportId}/pdf`, { recordId: partnerId }, admin);
+    expect(response.status).toBe(200);
+    if (process.env.NEXA_TEST_REAL_PDF !== '1') {
+      expect(renderSpy).toHaveBeenCalledTimes(1);
+      const [, layout] = renderSpy.mock.calls[0]!;
+      expect(layout.headerHtml).toBe('<div>Ada &amp; Sons</div>');
+      expect(layout.footerHtml).toBe('<div>Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>');
+    }
   }, 30_000);
 });

@@ -16,9 +16,10 @@ import { LicenseService } from './license.service';
 import { ReportPdfService } from './report-pdf.service';
 import { SmtpMailService } from './smtp-mail.service';
 import { SchedulerWorker } from './scheduler.worker';
+import { EtaxController } from './etax/etax.controller';
 
 @Module({
-  controllers: [AuthController, EngineController, AttachmentsController, DataTransferController, PortalController, BusController, PlatformController],
+  controllers: [AuthController, EngineController, AttachmentsController, DataTransferController, PortalController, BusController, PlatformController, EtaxController],
   providers: [EngineService, AuthService, AuthInviteWorker, ReportPdfService, SmtpMailService, PacksService, SchedulerWorker, LicenseService, { provide: APP_FILTER, useClass: EngineErrorFilter }],
   exports: [EngineService],
 })

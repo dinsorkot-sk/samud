@@ -122,4 +122,40 @@ describe('report definitions and rendering', () => {
       await baseOnlyMgr.closeAll();
     }
   });
+
+  it('renders and sanitizes optional header_html and footer_html while preserving page-number spans', async () => {
+    const [chromeReportId] = (await root.model('ir.actions.report').create({
+      name: 'Report with Header & Footer',
+      model_name: 'x.report.document',
+      body_html: '<h1>{{ name }}</h1>',
+      header_html: '<div>Header: {{ name }}<script>alert(1)</script><img src="https://example.test/x.png"></div>',
+      footer_html: '<div>Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+      paper_format: { size: 'A4', marginsMm: { top: 20, bottom: 20 } },
+    })).ids;
+
+    const capturedLayouts: unknown[] = [];
+    const renderer: PdfRenderer = {
+      render: async (html, layout) => {
+        capturedLayouts.push(layout);
+        return new TextEncoder().encode(`%PDF-fake:${html}`);
+      },
+    };
+    const [rendered] = await new ReportService(user, renderer).render(chromeReportId!, [readableId!], 'pdf');
+    expect(rendered?.format).toBe('pdf');
+    expect(capturedLayouts).toEqual([{
+      size: 'A4',
+      landscape: false,
+      marginsMm: { top: 20, right: 16, bottom: 20, left: 16 },
+      headerHtml: '<div>Header: &lt;Account &amp; Co&gt;</div>',
+      footerHtml: '<div>Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    }]);
+
+    await expect(root.model('ir.actions.report').browse(chromeReportId!).write({
+      header_html: '{{ unclosed',
+    })).rejects.toThrow(ValidationError);
+
+    await expect(root.model('ir.actions.report').browse(chromeReportId!).write({
+      footer_html: '{% if true %}missing endif',
+    })).rejects.toThrow(ValidationError);
+  });
 });

@@ -37,6 +37,27 @@ const categoryFilters = computed<{ key: 'all' | ChangelogEntry['category']; labe
 
 const entries: ChangelogEntry[] = [
   {
+    id: 'v0.7.0',
+    category: 'platform',
+    version: 'v0.7.0',
+    title: 'v0.7: Report Designer, Automation Studio & Integrations (XLSX, Webhooks, Thai e-Tax)',
+    description: 'เปิดตัวเครื่องมือออกแบบรายงาน PDF ภาษาไทย (Sarabun), สตูดิโอระบบอัตโนมัติ (Scheduled Actions / Rules / Server Actions), และศูนย์เชื่อมต่อระบบพร้อม XLSX Import/Export และตัวเชื่อมต่อ ETDA Thai e-Tax Invoice XML',
+    date: '2026-12-18',
+    badge: {
+      label: 'Latest · v0.7.0',
+      color: 'primary',
+      variant: 'subtle',
+    },
+    highlights: [
+      'Report & Print Designer (/studio/reports): ออกแบบเทมเพลต PDF แบบกำหนดหัว/ท้ายกระดาษ (header_html / footer_html), พรีวิวสดจากข้อมูลจริง และฝังฟอนต์ภาษาไทย Sarabun WOFF2 ออฟไลน์แบบปลอดภัยภายใต้ CSP data-only',
+      'Automation Studio (/studio/automation): จัดการ Scheduled Actions (ir.cron) พร้อมปุ่ม Run Now (ir.cron.run_now) และติดตามสถานะ last_run / last_error, Automated Rules (ir.automation) ทั้ง 6 triggers และ Server Actions (ir.actions.server) ทั้ง 13 ประเภท',
+      'XLSX Export & Column-Mapping Import: ส่งออกข้อมูลเป็น Excel (.xlsx) พร้อมป้องกัน formula injection และนำเข้า CSV/XLSX พร้อมพรีวิวแถวตัวอย่างและจับคู่คอลัมน์ก่อน Dry-Run/Commit',
+      'Integrations Console (/admin/integrations): จัดการ Incoming Webhooks, Outgoing Webhooks (HMAC) และ REST API Keys ครบในหน้าเดียวสำหรับผู้ดูแลระบบ',
+      'Thai e-Tax Invoice Connector (ETDA v2.0): เพิ่ม endpoint /api/connectors/etax/invoice/:id/validate และ /xml สำหรับตรวจสอบเลขผู้เสียภาษี 13 หลัก/รหัสสาขา 5 หลัก และสร้าง XML มาตรฐานกรมสรรพากร (388/81/80) ใน apps/api โดยไม่ปนตรรกะธุรกิจใน engine',
+    ],
+    to: '/studio/reports',
+  },
+  {
     id: 'v0.6.0',
     category: 'packs',
     version: 'v0.6.0',
@@ -44,8 +65,8 @@ const entries: ChangelogEntry[] = [
     description: 'ครบวงจรขาย-ซื้อ-คลัง-CRM พร้อมลงบัญชีอัตโนมัติ มาตรฐานภาษีไทยครบชุด และผ่านการทดสอบบน PostgreSQL จริงและ Playwright E2E กว่า 85 เคส',
     date: '2026-12-18',
     badge: {
-      label: 'Latest · v0.6.0',
-      color: 'primary',
+      label: 'v0.6.0',
+      color: 'neutral',
       variant: 'subtle',
     },
     highlights: [
@@ -207,7 +228,7 @@ const filteredEntries = computed(() => {
       <div class="mx-auto w-full max-w-2xl flex flex-col gap-4 border-b border-default pb-8">
         <div class="flex flex-wrap items-center gap-2">
           <UBadge label="UPDATES" color="primary" variant="subtle" size="sm" class="font-mono" />
-          <UBadge label="v0.6.0" color="neutral" variant="outline" size="sm" class="font-mono" />
+          <UBadge label="v0.7.0" color="neutral" variant="outline" size="sm" class="font-mono" />
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, Inject, Param, Post, UnauthorizedException } from '@nestjs/common';
 import {
-  DATA_TRANSFER_LIMITS, DataExportService, DataImportService, ExportTemplateService, SavedFilterService, parseCsv, toCsv,
+  DATA_TRANSFER_LIMITS, DataExportService, DataImportService, ExportTemplateService, SavedFilterService, ValidationError, parseCsv, toCsv,
   type Domain, type Env,
 } from '@nexa/engine';
 import { domainSchema } from '@nexa/shared';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { EngineService } from './engine.service';
 import { CallerParam, type Caller } from './request-env';
+import { toXlsxBase64 } from './xlsx-export';
 import { MAX_XLSX_BASE64_CHARS, parseXlsx } from './xlsx-import';
 
 const modelName = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/).max(120);
@@ -28,12 +29,16 @@ const exportRequest = z.strictObject({
   domain: domainSchema.optional(),
   order: z.string().max(200).optional(),
   limit: z.number().int().min(1).max(DATA_TRANSFER_LIMITS.maxExportRecords).optional(),
-  format: z.enum(['json', 'csv']).default('json'),
+  format: z.enum(['json', 'csv', 'xlsx']).default('json'),
   context: transferContext,
 }).refine((b) => !(b.ids && b.domain), { message: 'Use either ids or domain' });
 
+const columnMapSchema = z.record(z.string().min(1).max(300), z.string().max(300))
+  .refine((m) => Object.keys(m).length <= DATA_TRANSFER_LIMITS.maxColumns, { message: 'Too many column mappings' });
+
 const importOptions = {
   dryRun: z.boolean().default(false),
+  columnMap: columnMapSchema.optional(),
   context: transferContext,
 };
 const importRequest = z.union([
@@ -45,6 +50,81 @@ const importRequest = z.union([
     rows: z.array(z.array(cell).max(DATA_TRANSFER_LIMITS.maxColumns)).max(DATA_TRANSFER_LIMITS.maxRows),
   }),
 ]);
+
+const previewOptions = {
+  context: transferContext,
+};
+const importPreviewRequest = z.union([
+  z.strictObject({ ...previewOptions, csv: z.string().max(DATA_TRANSFER_LIMITS.maxImportChars) }),
+  z.strictObject({ ...previewOptions, xlsx: z.string().min(1).max(MAX_XLSX_BASE64_CHARS) }),
+  z.strictObject({
+    ...previewOptions,
+    header: z.array(fieldPath).min(1).max(DATA_TRANSFER_LIMITS.maxColumns),
+    rows: z.array(z.array(cell).max(DATA_TRANSFER_LIMITS.maxColumns)).max(DATA_TRANSFER_LIMITS.maxRows),
+  }),
+]);
+
+const PREVIEW_SAMPLE_LIMIT = 5;
+
+function applyColumnMap<T>(
+  header: readonly string[],
+  rows: readonly (readonly T[])[],
+  columnMap?: Record<string, string>,
+): { header: string[]; rows: (T | null)[][] } {
+  if (!columnMap) {
+    return { header: [...header], rows: rows.map((r) => [...r]) };
+  }
+  const keepIndices: number[] = [];
+  const nextHeader: string[] = [];
+  for (let i = 0; i < header.length; i++) {
+    const raw = header[i]!;
+    if (Object.prototype.hasOwnProperty.call(columnMap, raw)) {
+      const target = columnMap[raw]!.trim();
+      if (!target || target === '__skip__') continue;
+      keepIndices.push(i);
+      nextHeader.push(target);
+    } else {
+      keepIndices.push(i);
+      nextHeader.push(raw);
+    }
+  }
+  if (nextHeader.length === 0) {
+    throw new ValidationError('At least one column must be mapped to a field');
+  }
+  const nextRows = rows.map((row) => keepIndices.map((idx) => (idx < row.length ? row[idx]! : null)));
+  return { header: nextHeader, rows: nextRows };
+}
+
+function suggestColumnMapping(
+  headers: readonly string[],
+  fields: Record<string, { string?: string; type?: string; required?: boolean; readonly?: boolean }>,
+): Record<string, string> {
+  const byName = new Map<string, string>([['id', 'id']]);
+  const byLabel = new Map<string, string>([['external id', 'id']]);
+  for (const [fieldName, meta] of Object.entries(fields)) {
+    byName.set(fieldName.toLowerCase(), fieldName);
+    if (meta.string) {
+      const labelKey = meta.string.trim().toLowerCase();
+      if (labelKey && !byLabel.has(labelKey)) byLabel.set(labelKey, fieldName);
+    }
+  }
+  const suggested: Record<string, string> = {};
+  for (const raw of headers) {
+    const trimmed = raw.trim();
+    const lower = trimmed.toLowerCase();
+    if (byName.has(lower)) {
+      suggested[raw] = byName.get(lower)!;
+    } else if (byLabel.has(lower)) {
+      suggested[raw] = byLabel.get(lower)!;
+    } else if (trimmed.includes('/')) {
+      const root = trimmed.split('/')[0]!.toLowerCase();
+      suggested[raw] = byName.has(root) ? trimmed : '';
+    } else {
+      suggested[raw] = '';
+    }
+  }
+  return suggested;
+}
 
 const templateCreate = z.strictObject({
   name: z.string().trim().min(1).max(120),
@@ -107,7 +187,45 @@ export class DataTransferController {
       ...(req.order ? { order: req.order } : {}),
       ...(req.limit ? { limit: req.limit } : {}),
     });
-    return req.format === 'csv' ? { csv: toCsv(result.header, result.rows) } : result;
+    if (req.format === 'csv') return { csv: toCsv(result.header, result.rows) };
+    if (req.format === 'xlsx') {
+      return {
+        xlsx: toXlsxBase64(result.header, result.rows, name),
+        filename: `${name.replace(/\./g, '_')}_export.xlsx`,
+      };
+    }
+    return result;
+  }
+
+  @Post('model/:model/import/preview')
+  @HttpCode(200)
+  async importPreview(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
+    const name = modelName.parse(model);
+    const req = importPreviewRequest.parse(body);
+    const env = await this.engine.withRequestContext(
+      await this.env(c, req.context?.companyIds),
+      { lang: req.context?.lang, tz: req.context?.tz },
+    );
+    const fieldsMeta = await env.model(name).fieldsGet();
+    const matrix = 'xlsx' in req ? await parseXlsx(req.xlsx) : 'csv' in req ? parseCsv(req.csv) : req;
+    const headers = matrix.header;
+    const sampleRows = matrix.rows.slice(0, PREVIEW_SAMPLE_LIMIT);
+    const suggestedMapping = suggestColumnMapping(headers, fieldsMeta);
+    const fields = Object.entries(fieldsMeta)
+      .filter(([, meta]) => !meta.readonly)
+      .map(([fieldName, meta]) => ({
+        name: fieldName,
+        string: meta.string || fieldName,
+        type: meta.type,
+        required: Boolean(meta.required),
+      }));
+    return {
+      headers,
+      sampleRows,
+      totalRows: matrix.rows.length,
+      suggestedMapping,
+      fields,
+    };
   }
 
   @Post('model/:model/import')
@@ -121,7 +239,7 @@ export class DataTransferController {
       { lang: req.context?.lang, tz: req.context?.tz },
     );
     const matrix = 'xlsx' in req ? await parseXlsx(req.xlsx) : 'csv' in req ? parseCsv(req.csv) : req;
-    const { header, rows } = matrix;
+    const { header, rows } = applyColumnMap(matrix.header, matrix.rows, req.columnMap);
     const activeTest = req.context?.activeTest;
     return new DataImportService(env).load(name, header, rows, {
       dryRun: req.dryRun, ...(activeTest !== undefined ? { context: { activeTest } } : {}),

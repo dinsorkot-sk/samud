@@ -49,7 +49,7 @@ export class ReportService {
 
     const reports = this.env.model('ir.actions.report');
     await reports.checkAccess('read');
-    const [report] = await reports.browse(reportId).read(['model_name', 'body_html', 'active', 'paper_format']);
+    const [report] = await reports.browse(reportId).read(['model_name', 'body_html', 'header_html', 'footer_html', 'active', 'paper_format']);
     if (!report || report.active !== true) throw new AccessError('Report is unavailable');
     if (expectedModel !== undefined && report.model_name !== expectedModel) {
       throw new ValidationError('Report action and template must use the same model');
@@ -62,15 +62,45 @@ export class ReportService {
     if (!model?.table || model.def.transient) throw new ValidationError('Report model is unavailable');
     validateTemplate({ body_html: report.body_html });
 
-    const rendered = await new MailTemplateService(this.env).renderInline(report.model_name, ids, { body_html: report.body_html });
+    const headerTemplate = typeof report.header_html === 'string' && report.header_html.trim().length > 0 ? report.header_html : null;
+    const footerTemplate = typeof report.footer_html === 'string' && report.footer_html.trim().length > 0 ? report.footer_html : null;
+    if (headerTemplate) validateTemplate({ body_html: headerTemplate });
+    if (footerTemplate) validateTemplate({ body_html: footerTemplate });
+
+    const baseLayout = parsePdfLayout(report.paper_format);
+    const mailTemplates = new MailTemplateService(this.env);
+    const rendered = await mailTemplates.renderInline(report.model_name, ids, { body_html: report.body_html });
+    const renderedHeaders = format === 'pdf' && headerTemplate
+      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: headerTemplate })
+      : null;
+    const renderedFooters = format === 'pdf' && footerTemplate
+      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: footerTemplate })
+      : null;
+
     const output: RenderedReport[] = [];
-    for (const item of rendered) {
+    for (let index = 0; index < rendered.length; index++) {
+      const item = rendered[index]!;
       const html = sanitizeHtml(item.body_html, { allowImages: false });
       if (format === 'html') {
         output.push({ res_id: item.res_id, format, contentType: 'text/html', content: html });
         continue;
       }
-      const bytes = await this.pdfRenderer!.render(html, parsePdfLayout(report.paper_format));
+      const layout: PdfLayout = {
+        size: baseLayout.size,
+        landscape: baseLayout.landscape,
+        marginsMm: { ...baseLayout.marginsMm },
+      };
+      const rawHeader = renderedHeaders?.[index]?.body_html ?? baseLayout.headerHtml;
+      const rawFooter = renderedFooters?.[index]?.body_html ?? baseLayout.footerHtml;
+      if (rawHeader) {
+        const sanitizedHeader = sanitizeHtml(rawHeader, { allowImages: false }).trim();
+        if (sanitizedHeader) layout.headerHtml = sanitizedHeader;
+      }
+      if (rawFooter) {
+        const sanitizedFooter = sanitizeHtml(rawFooter, { allowImages: false }).trim();
+        if (sanitizedFooter) layout.footerHtml = sanitizedFooter;
+      }
+      const bytes = await this.pdfRenderer!.render(html, layout);
       if (!(bytes instanceof Uint8Array) || bytes.length < 5 || bytes.length > MAX_PDF_BYTES ||
           Buffer.from(bytes.subarray(0, 5)).toString('ascii') !== '%PDF-') {
         throw new ValidationError('PDF renderer returned an invalid document');

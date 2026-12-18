@@ -19,7 +19,7 @@ const auth = useAuthStore();
 const bus = useBus();
 const toast = useToast();
 const { tenant } = useTenantResolver();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 useHead({
   htmlAttrs: {
@@ -147,6 +147,16 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       to: '/studio/views',
     },
     {
+      label: locale.value === 'th' ? 'ออกแบบรายงาน' : 'Report Designer',
+      icon: 'i-lucide-printer',
+      to: '/studio/reports',
+    },
+    {
+      label: locale.value === 'th' ? 'ระบบอัตโนมัติ' : 'Automation',
+      icon: 'i-lucide-zap',
+      to: '/studio/automation',
+    },
+    {
       label: t('appShell.studioCopilot'),
       icon: 'i-lucide-sparkles',
       to: '/studio/copilot',
@@ -170,6 +180,11 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       label: t('appShell.companyPacks'),
       icon: 'i-lucide-building-2',
       to: '/admin/company',
+    },
+    {
+      label: locale.value === 'th' ? 'การเชื่อมต่อระบบ' : 'Integrations',
+      icon: 'i-lucide-plug',
+      to: '/admin/integrations',
     },
     {
       label: t('appShell.planBilling'),

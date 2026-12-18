@@ -33,21 +33,6 @@ interface SavedFilterItem {
   is_default: boolean;
 }
 
-interface ImportErrorItem {
-  row?: number;
-  field?: string;
-  message: string;
-}
-
-interface ImportResult {
-  ok: boolean;
-  dryRun: boolean;
-  ids: number[];
-  created: number;
-  updated: number;
-  errors: ImportErrorItem[];
-}
-
 const route = useRoute();
 const api = useApi();
 const auth = useAuthStore();
@@ -108,14 +93,16 @@ const newFilterShared = ref(false);
 const newFilterDefault = ref(false);
 const saveFilterError = ref<string | null>(null);
 
-// Import XLSX / CSV Modal
-const importModalOpen = ref(false);
-const importFile = ref<File | null>(null);
-const importLoading = ref(false);
-const importResult = ref<ImportResult | null>(null);
-const importError = ref<string | null>(null);
+// Import / Export Modal (XLSX / CSV with column mapping, field selector & templates)
+const transferModalOpen = ref(false);
+const transferModalMode = ref<'import' | 'export'>('import');
 
-// Export state
+function openTransferModal(mode: 'import' | 'export'): void {
+  transferModalMode.value = mode;
+  transferModalOpen.value = true;
+}
+
+// Quick CSV export state (keeps existing Export button behavior)
 const exporting = ref(false);
 
 useSeoMeta({
@@ -451,56 +438,6 @@ async function handleExport(): Promise<void> {
   }
 }
 
-function onImportFileChange(event: Event): void {
-  const input = event.target as HTMLInputElement;
-  importFile.value = input.files?.[0] ?? null;
-  importResult.value = null;
-  importError.value = null;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const base64 = result.includes(',') ? result.split(',')[1] || '' : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function runImport(dryRun: boolean): Promise<void> {
-  if (!modelName.value || !importFile.value) return;
-  importLoading.value = true;
-  importError.value = null;
-  try {
-    const file = importFile.value;
-    const isCsv = file.name.toLowerCase().endsWith('.csv');
-    const payload = isCsv
-      ? { csv: await file.text(), dryRun }
-      : { xlsx: await readFileAsBase64(file), dryRun };
-
-    const res = await api.post<ImportResult>(`/model/${modelName.value}/import`, payload);
-    importResult.value = res;
-    if (!dryRun && res.ok) {
-      toast.add({
-        title: 'Import completed',
-        description: `Created ${res.created}, updated ${res.updated}.`,
-        color: 'success',
-      });
-      importModalOpen.value = false;
-      importFile.value = null;
-      await fetchRecords();
-    }
-  } catch (err: unknown) {
-    importError.value = err instanceof Error ? err.message : 'Import failed.';
-  } finally {
-    importLoading.value = false;
-  }
-}
-
 // An empty list is only "nothing created yet" when nothing narrows it: the archived toggle counts as a filter
 const narrowed = computed(() => Boolean(debouncedSearch.value) || selectedFilterId.value !== 'all' || showArchived.value);
 
@@ -551,7 +488,7 @@ const showingRange = computed(() => {
           variant="outline"
           size="sm"
           :disabled="!modelName || permissionDenied"
-          @click="importModalOpen = true"
+          @click="openTransferModal('import')"
         />
         <UButton
           :label="t('staff.export')"
@@ -562,6 +499,15 @@ const showingRange = computed(() => {
           :loading="exporting"
           :disabled="!modelName || totalCount === 0 || permissionDenied"
           @click="handleExport"
+        />
+        <UButton
+          label="Export XLSX"
+          icon="i-lucide-file-spreadsheet"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :disabled="!modelName || totalCount === 0 || permissionDenied"
+          @click="openTransferModal('export')"
         />
         <UButton
           :label="t('staff.newRecord')"
@@ -880,66 +826,14 @@ const showingRange = computed(() => {
       </template>
     </UModal>
 
-    <UModal
-      v-model:open="importModalOpen"
-      title="Import Records"
-      description="Upload an XLSX or CSV file. Run a validation check before importing."
-    >
-      <template #body>
-        <div class="flex flex-col gap-4">
-          <UFormField label="Spreadsheet (.xlsx or .csv)">
-            <input
-              type="file"
-              accept=".xlsx,.csv"
-              class="block w-full text-sm file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-default file:text-xs file:font-medium"
-              @change="onImportFileChange"
-            >
-          </UFormField>
-
-          <UAlert
-            v-if="importError"
-            color="error"
-            variant="subtle"
-            icon="i-lucide-alert-circle"
-            :description="importError"
-          />
-
-          <UAlert
-            v-if="importResult"
-            :color="importResult.ok ? 'success' : 'warning'"
-            variant="subtle"
-            :title="importResult.dryRun ? 'Validation Preview' : 'Import Summary'"
-            :description="`Created: ${importResult.created} · Updated: ${importResult.updated} · Errors: ${importResult.errors.length}`"
-          />
-
-          <ul v-if="importResult?.errors?.length" class="text-xs text-error space-y-1 max-h-40 overflow-y-auto">
-            <li v-for="(err, idx) in importResult.errors" :key="idx">
-              {{ err.row ? `Row ${err.row}: ` : '' }}{{ err.field ? `[${err.field}] ` : '' }}{{ err.message }}
-            </li>
-          </ul>
-        </div>
-      </template>
-
-      <template #footer>
-        <div class="flex justify-end gap-2 w-full">
-          <UButton label="Cancel" color="neutral" variant="ghost" @click="importModalOpen = false" />
-          <UButton
-            label="Test (Dry Run)"
-            color="neutral"
-            variant="outline"
-            :loading="importLoading"
-            :disabled="!importFile"
-            @click="runImport(true)"
-          />
-          <UButton
-            label="Import"
-            color="primary"
-            :loading="importLoading"
-            :disabled="!importFile"
-            @click="runImport(false)"
-          />
-        </div>
-      </template>
-    </UModal>
+    <RecordImportExportModal
+      v-model:open="transferModalOpen"
+      :mode="transferModalMode"
+      :model-name="modelName"
+      :fields-meta="fieldsMeta"
+      :list-fields="listFields"
+      :domain="activeDomain"
+      @imported="fetchRecords"
+    />
   </div>
 </template>

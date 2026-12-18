@@ -3,11 +3,12 @@ import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { CFB, utils, write, type WorkSheet } from 'xlsx';
+import { CFB, read, utils, write, type WorkSheet } from 'xlsx';
 import { AppModule } from '../src/app.module';
 import { configureBodyParsers } from '../src/engine/body-limits';
 import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
+import { sanitizeSpreadsheetCell, toXlsxBase64 } from '../src/engine/xlsx-export';
 import { parseXlsx } from '../src/engine/xlsx-import';
 
 const adminPassword = 'dt-admin-password-unique';
@@ -19,7 +20,10 @@ let member: string;
 
 interface ApiBody {
   [key: string]: unknown;
-  ids?: number[]; id?: number; ok?: boolean; csv?: string; rows?: unknown; templates?: unknown[]; filters?: { id: number }[];
+  ids?: number[]; id?: number; ok?: boolean; csv?: string; xlsx?: string; filename?: string; rows?: unknown;
+  headers?: string[]; sampleRows?: unknown[][]; totalRows?: number; suggestedMapping?: Record<string, string>;
+  fields?: Array<{ name: string; string: string; type: string; required: boolean }>;
+  templates?: unknown[]; filters?: { id: number }[];
 }
 
 async function post(path: string, body?: unknown, token?: string) {
@@ -372,5 +376,123 @@ describe('export templates and filters API', () => {
     expect((await post(`filters/${mine.body.id}/delete`, {}, admin)).status).toBe(403);
     expect((await post(`filters/${mine.body.id}/delete`, {}, member)).status).toBe(200);
     expect((await post(`filters/${shared.body.id}/delete`, {}, admin)).status).toBe(200);
+  });
+});
+
+describe('XLSX export, formula-injection escaping, import preview & column mapping', () => {
+  it('sanitizes formula-injection prefixes in cells and XLSX workbooks', () => {
+    expect(sanitizeSpreadsheetCell('=CMD("calc")')).toBe('\'=CMD("calc")');
+    expect(sanitizeSpreadsheetCell('+1+2')).toBe('\'+1+2');
+    expect(sanitizeSpreadsheetCell('-1+2')).toBe('\'-1+2');
+    expect(sanitizeSpreadsheetCell('@SUM(A1:A2)')).toBe('\'@SUM(A1:A2)');
+    expect(sanitizeSpreadsheetCell('\t=1+1')).toBe('\'\t=1+1');
+    expect(sanitizeSpreadsheetCell('\r=1+1')).toBe('\'\r=1+1');
+    expect(sanitizeSpreadsheetCell('Normal text')).toBe('Normal text');
+    expect(sanitizeSpreadsheetCell(42)).toBe(42);
+    expect(sanitizeSpreadsheetCell(null)).toBeNull();
+
+    const b64 = toXlsxBase64(['name', '=evil_header'], [['=SUM(A1:A2)', '+cmd'], ['-10', '@SUM(B1)']], 'res.partner');
+    const wb = read(Buffer.from(b64, 'base64'), { type: 'buffer' });
+    const sheet = wb.Sheets[wb.SheetNames[0]!]!;
+    expect(sheet.B1?.v).toBe('\'=evil_header');
+    expect(sheet.A2?.v).toBe('\'=SUM(A1:A2)');
+    expect(sheet.B2?.v).toBe('\'+cmd');
+    expect(sheet.A3?.v).toBe('\'-10');
+    expect(sheet.B3?.v).toBe('\'@SUM(B1)');
+    for (const ref of ['A1', 'B1', 'A2', 'B2', 'A3', 'B3']) {
+      expect(sheet[ref]?.f).toBeUndefined();
+      expect(sheet[ref]?.t).toBe('s');
+    }
+  });
+
+  it('exports records as XLSX with Thai text and formula-injection escaping', async () => {
+    const created = await post('model/res.partner/import', {
+      header: ['name', 'email'],
+      rows: [
+        ['บริษัท เน็กซ่า จำกัด', 'nexa@example.test'],
+        ['=HYPERLINK("http://evil.test","Click")', '+trigger@example.test'],
+      ],
+    }, member);
+    expect(created.status).toBe(200);
+    expect(created.body.ok).toBe(true);
+
+    const exported = await post('model/res.partner/export', {
+      ids: created.body.ids,
+      fields: ['name', 'email'],
+      format: 'xlsx',
+    }, member);
+    expect(exported.status).toBe(200);
+    expect(exported.body.filename).toBe('res_partner_export.xlsx');
+    expect(typeof exported.body.xlsx).toBe('string');
+
+    const parsed = await parseXlsx(exported.body.xlsx!);
+    expect(parsed.header).toEqual(['name', 'email']);
+    expect(parsed.rows).toEqual([
+      ['บริษัท เน็กซ่า จำกัด', 'nexa@example.test'],
+      ['\'=HYPERLINK("http://evil.test","Click")', '\'+trigger@example.test'],
+    ]);
+  });
+
+  it('previews CSV and XLSX imports with up to 5 sample rows and suggested field mapping', async () => {
+    expect((await post('model/res.partner/import/preview', { csv: 'name\nA\n' })).status).toBe(401);
+
+    const csvLines = ['Full Name,Tax ID,email,Unmapped Col'];
+    for (let i = 1; i <= 7; i++) csvLines.push(`Partner ${i},0105556000011,p${i}@example.test,skip-${i}`);
+    const csvPreview = await post('model/res.partner/import/preview', { csv: csvLines.join('\n') }, member);
+    expect(csvPreview.status).toBe(200);
+    expect(csvPreview.body.headers).toEqual(['Full Name', 'Tax ID', 'email', 'Unmapped Col']);
+    expect(csvPreview.body.totalRows).toBe(7);
+    expect(csvPreview.body.sampleRows).toHaveLength(5);
+    expect(csvPreview.body.suggestedMapping).toEqual({
+      'Full Name': '',
+      'Tax ID': 'vat',
+      email: 'email',
+      'Unmapped Col': '',
+    });
+    expect(csvPreview.body.fields?.some((f) => f.name === 'name')).toBe(true);
+
+    const xlsxPayload = xlsx([
+      ['Partner Label', 'Tax ID', 'Ignored'],
+      ['Acme TH', '0105556000011', 'x'],
+    ]);
+    const xlsxPreview = await post('model/res.partner/import/preview', { xlsx: xlsxPayload }, member);
+    expect(xlsxPreview.status).toBe(200);
+    expect(xlsxPreview.body.headers).toEqual(['Partner Label', 'Tax ID', 'Ignored']);
+    expect(xlsxPreview.body.totalRows).toBe(1);
+    expect(xlsxPreview.body.suggestedMapping).toEqual({
+      'Partner Label': '',
+      'Tax ID': 'vat',
+      Ignored: '',
+    });
+  });
+
+  it('remaps and skips columns via columnMap on import (dry-run and commit)', async () => {
+    const csv = 'Customer Title,Contact Email,Extra Notes\r\nMapped Corp,mapped@example.test,ignored\r\n';
+    const columnMap = {
+      'Customer Title': 'name',
+      'Contact Email': 'email',
+      'Extra Notes': '',
+    };
+
+    const dry = await post('model/res.partner/import', { csv, dryRun: true, columnMap }, member);
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({ ok: true, dryRun: true, created: 1, ids: [] });
+
+    const committed = await post('model/res.partner/import', { csv, dryRun: false, columnMap }, member);
+    expect(committed.status).toBe(200);
+    expect(committed.body).toMatchObject({ ok: true, dryRun: false, created: 1 });
+
+    const check = await post('model/res.partner/export', {
+      ids: committed.body.ids,
+      fields: ['name', 'email'],
+    }, member);
+    expect(check.body.rows).toEqual([['Mapped Corp', 'mapped@example.test']]);
+
+    // Skipping all columns is rejected with 422
+    const allSkipped = await post('model/res.partner/import', {
+      csv,
+      columnMap: { 'Customer Title': '', 'Contact Email': '__skip__', 'Extra Notes': '' },
+    }, member);
+    expect(allSkipped.status).toBe(422);
   });
 });

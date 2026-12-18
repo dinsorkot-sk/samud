@@ -2,6 +2,8 @@ import type { AccessRule, ModelDef, RecordRule } from '../contracts/index.js';
 import {
   checkAutomationRecords, checkButtonRecords, checkConfigParameters, checkServerActionRecords, computeNumberNextActual, checkCronRecords,
   checkDefaults, checkSequenceRanges, checkSequences,
+  computeCronNextRun, computeCronLastRun, computeCronLastError, runCronNow,
+  computeAutomationLastRun, computeAutomationLastError,
 } from '../services/config.js';
 import { checkAccessRecords, checkRuleRecords } from '../security/records.js';
 import { checkLifecycleRecords, dateLockAccess, dateLockModels, fieldLockAccess, fieldLockModels } from '../policy/index.js';
@@ -92,10 +94,16 @@ export const configModels: ModelDef[] = [
         selection: [['seconds', 'Seconds'], ['minutes', 'Minutes'], ['hours', 'Hours'], ['days', 'Days'], ['weeks', 'Weeks']],
       },
       nextcall: { type: 'datetime', string: 'Next Execution' },
+      next_run: { type: 'datetime', compute: computeCronNextRun, store: false, readonly: true, string: 'Next Run' },
+      last_run: { type: 'datetime', compute: computeCronLastRun, store: false, readonly: true, string: 'Last Run' },
+      last_error: { type: 'text', compute: computeCronLastError, store: false, readonly: true, string: 'Last Error' },
       action: { type: 'char', string: 'Server Action' },
       builtin: { type: 'selection', selection: [['automation.on_time', 'Time-based automation rules']] },
       user_id: { type: 'many2one', comodel: 'res.users', ondelete: 'restrict' },
       active: { type: 'boolean', default: true },
+    },
+    methods: {
+      run_now: runCronNow,
     },
     constraints: [
       { name: 'ir_cron_schedule', check: (records) => checkCronRecords(records, false),
@@ -126,6 +134,8 @@ export const configModels: ModelDef[] = [
         help: "'system' lets the action read and write the elevated models past the user's ACL; record rules and companies still apply",
       },
       elevated_models: { type: 'text', help: 'JSON list of models the action may access past the ACL (run_as system only)' },
+      last_run: { type: 'datetime', compute: computeAutomationLastRun, store: false, readonly: true, string: 'Last Run' },
+      last_error: { type: 'text', compute: computeAutomationLastError, store: false, readonly: true, string: 'Last Error' },
       active: { type: 'boolean', default: true },
     },
     constraints: [{ name: 'ir_automation_valid', check: checkAutomationRecords }],

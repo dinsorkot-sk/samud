@@ -292,6 +292,103 @@ export async function checkCronRecords(records: Recordset, useNextcall: boolean)
   }
 }
 
+function toDateOrNull(v: Date | string | null | undefined): Date | null {
+  if (v === null || v === undefined) return null;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
+async function cronRuntimeRows(records: Recordset): Promise<Map<number, { next_run: Date | null; last_run: Date | null; last_error: string | null }>> {
+  const out = new Map<number, { next_run: Date | null; last_run: Date | null; last_error: string | null }>();
+  const ids = [...records.ids];
+  if (!ids.length) return out;
+  const db = tenantDriver(records.env);
+  const [tbl] = await db.query<{ ok: boolean }>({ text: `SELECT to_regclass('nx_scheduled_job') IS NOT NULL AS ok`, params: [] });
+  if (!tbl?.ok) return out;
+  const [hasLastRun] = await db.query<{ ok: boolean }>({
+    text: `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'nx_scheduled_job'::regclass AND attname = 'last_run' AND NOT attisdropped) AS ok`,
+    params: [],
+  });
+  const selectLastRun = hasLastRun?.ok ? 'j.last_run' : 'NULL::timestamptz AS last_run';
+  const rows = await db.query<{ id: number | string; next_run: Date | string | null; last_run: Date | string | null; last_error: string | null }>({
+    text: `SELECT c.id, j.next_run, ${selectLastRun}, j.last_error
+      FROM ir_cron c LEFT JOIN nx_scheduled_job j ON j.key = c.key
+      WHERE c.id = ANY($1)`,
+    params: [ids],
+  });
+  for (const r of rows) {
+    out.set(Number(r.id), {
+      next_run: toDateOrNull(r.next_run),
+      last_run: toDateOrNull(r.last_run),
+      last_error: r.last_error ?? null,
+    });
+  }
+  return out;
+}
+
+export async function computeCronNextRun(records: Recordset): Promise<Map<number, unknown>> {
+  const rows = await cronRuntimeRows(records);
+  return new Map([...rows].map(([id, r]) => [id, r.next_run]));
+}
+
+export async function computeCronLastRun(records: Recordset): Promise<Map<number, unknown>> {
+  const rows = await cronRuntimeRows(records);
+  return new Map([...rows].map(([id, r]) => [id, r.last_run]));
+}
+
+export async function computeCronLastError(records: Recordset): Promise<Map<number, unknown>> {
+  const rows = await cronRuntimeRows(records);
+  return new Map([...rows].map(([id, r]) => [id, r.last_error]));
+}
+
+/** ORM method `ir.cron.run_now`: immediately triggers each selected scheduled action as its configured user. */
+export async function runCronNow(records: Recordset): Promise<Array<{ id: number; key: string; ok: boolean; error: string | null }>> {
+  await assertSystem(records.env);
+  await records.checkAccess('read');
+  if (!records.ids.length) return [];
+  const rows = await records.read(['key']);
+  const scheduler = new SchedulerService(records.env);
+  const results: Array<{ id: number; key: string; ok: boolean; error: string | null }> = [];
+  for (const row of rows) {
+    const key = String(row.key);
+    const outcome = await scheduler.runNow(key);
+    results.push({ id: Number(row.id), ...outcome });
+  }
+  return results;
+}
+
+async function automationRuntimeRows(records: Recordset): Promise<Map<number, { last_run: Date | null; last_error: string | null }>> {
+  const out = new Map<number, { last_run: Date | null; last_error: string | null }>();
+  const ids = [...records.ids];
+  if (!ids.length) return out;
+  const db = tenantDriver(records.env);
+  const [tbl] = await db.query<{ ok: boolean }>({ text: `SELECT to_regclass('nx_automation') IS NOT NULL AS ok`, params: [] });
+  if (!tbl?.ok) return out;
+  const rows = await db.query<{ id: number | string; last_run: Date | string | null; last_error: string | null }>({
+    text: `SELECT a.id, r.last_run, r.last_error
+      FROM ir_automation a LEFT JOIN nx_automation r ON r.key = a.key
+      WHERE a.id = ANY($1)`,
+    params: [ids],
+  });
+  for (const r of rows) {
+    out.set(Number(r.id), {
+      last_run: toDateOrNull(r.last_run),
+      last_error: r.last_error ?? null,
+    });
+  }
+  return out;
+}
+
+export async function computeAutomationLastRun(records: Recordset): Promise<Map<number, unknown>> {
+  const rows = await automationRuntimeRows(records);
+  return new Map([...rows].map(([id, r]) => [id, r.last_run]));
+}
+
+export async function computeAutomationLastError(records: Recordset): Promise<Map<number, unknown>> {
+  const rows = await automationRuntimeRows(records);
+  return new Map([...rows].map(([id, r]) => [id, r.last_error]));
+}
+
 function parseDomain(text: string | null, label: string): Domain | undefined {
   if (text === null || text.trim() === '') return undefined;
   let value: unknown;

@@ -273,9 +273,9 @@ async function loadPrintReports(): Promise<void> {
   }
   try {
     const res = await api.post<{ records: Array<{ id: number; name: string }> }>('/model/ir.actions.report/search_read', {
-      domain: [['model_name', '=', modelName.value]],
+      domain: [['model_name', '=', modelName.value], ['active', '=', true]],
       fields: ['id', 'name'],
-      order: 'id',
+      order: 'name asc, id asc',
     });
     printReports.value = res.records ?? [];
   } catch {
@@ -284,7 +284,11 @@ async function loadPrintReports(): Promise<void> {
 }
 
 const printMenuItems = computed(() => [
-  printReports.value.map((report) => ({ label: report.name, onSelect: () => void handlePrintPdf(report.id) })),
+  printReports.value.map((report) => ({
+    label: report.name,
+    icon: 'i-lucide-file-text',
+    onSelect: () => void handlePrintPdf(report.id),
+  })),
 ]);
 
 async function loadButtons(): Promise<void> {
@@ -670,6 +674,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
             v-if="printReports.length === 1"
             data-testid="record-print"
             :label="t('staff.print')"
+            :title="printReports[0]?.name"
             icon="i-lucide-printer"
             color="neutral"
             variant="outline"

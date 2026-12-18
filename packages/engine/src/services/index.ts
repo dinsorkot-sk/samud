@@ -38,6 +38,23 @@ export interface ScheduledJob {
   userId?: number;
 }
 export interface ClaimedJob { id: number; key: string }
+export interface RunNowResult { key: string; ok: boolean; error: string | null }
+
+/** Ensures the optional `last_run` observability column exists on `nx_scheduled_job` (idempotent, PG + PGlite). */
+export async function ensureCronLastRunColumn(env: Env): Promise<void> {
+  await ensureServiceTables(env);
+  const driver = tenantDriver(env);
+  const [hasCol] = await driver.query<{ ok: boolean }>({
+    text: `SELECT EXISTS (
+      SELECT 1 FROM pg_attribute
+      WHERE attrelid = 'nx_scheduled_job'::regclass AND attname = 'last_run' AND NOT attisdropped
+    ) AS ok`,
+    params: [],
+  });
+  if (!hasCol?.ok) {
+    await driver.query({ text: `ALTER TABLE nx_scheduled_job ADD COLUMN IF NOT EXISTS last_run TIMESTAMPTZ`, params: [] });
+  }
+}
 
 /** Stores schedules and claims due work. Handlers stay in application code, or the job names a server action. */
 export class SchedulerService {
@@ -63,7 +80,7 @@ export class SchedulerService {
     if (job.action !== undefined) {
       if (!(await new ServerActionService(this.env).resolve(job.action))) throw new ValidationError(`Unknown server action '${job.action}'`);
     }
-    await ensureServiceTables(this.env);
+    await ensureCronLastRunColumn(this.env);
     await tenantDriver(this.env).query({
       text: `INSERT INTO nx_scheduled_job(key, interval_ms, next_run, enabled, action, builtin, user_id) VALUES ($1,$2,$3,$4,$5,$6,$7)
         ON CONFLICT (key) DO UPDATE SET interval_ms=EXCLUDED.interval_ms, next_run=EXCLUDED.next_run, enabled=EXCLUDED.enabled,
@@ -74,10 +91,10 @@ export class SchedulerService {
 
   async claimDue(limit = 10, now = new Date()): Promise<ClaimedJob[]> {
     positiveInt(limit, 'claim limit');
-    await ensureServiceTables(this.env);
+    await ensureCronLastRunColumn(this.env);
     const rows = await tenantDriver(this.env).query<ClaimedJob>({
       text: `WITH due AS (SELECT id FROM nx_scheduled_job WHERE enabled AND next_run <= $1 ORDER BY next_run, id LIMIT $2 FOR UPDATE SKIP LOCKED)
-        UPDATE nx_scheduled_job j SET next_run = $1::timestamptz + (j.interval_ms * interval '1 millisecond'), last_error = NULL, updated_at=now()
+        UPDATE nx_scheduled_job j SET next_run = $1::timestamptz + (j.interval_ms * interval '1 millisecond'), last_run = $1, last_error = NULL, updated_at=now()
         FROM due WHERE j.id=due.id RETURNING j.id, j.key`,
       params: [now, limit],
     });
@@ -88,6 +105,43 @@ export class SchedulerService {
     await ensureServiceTables(this.env);
     const message = error instanceof Error ? error.message.slice(0, 1000) : 'Job failed';
     await tenantDriver(this.env).query({ text: `UPDATE nx_scheduled_job SET last_error=$2, updated_at=now() WHERE key=$1`, params: [key, message] });
+  }
+
+  /**
+   * Executes a single scheduled job immediately as its configured `user_id` without shifting `next_run`.
+   * Admin-only (`base.group_system` or superuser). Jobs configured as superuser can only be triggered by superuser.
+   */
+  async runNow(key: string, now = new Date()): Promise<RunNowResult> {
+    requireKey(key, 'job key');
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new ValidationError('Invalid time');
+    await assertSystem(this.env);
+    await ensureCronLastRunColumn(this.env);
+    const [config] = await tenantDriver(this.env).query<{ action: string | null; builtin: string | null; user_id: number | string | null }>({
+      text: `SELECT action, builtin, user_id FROM nx_scheduled_job WHERE key=$1`, params: [key],
+    });
+    if (!config) throw new ValidationError(`Unknown scheduled job '${key}'`);
+    if (config.action === null && config.builtin === null) {
+      throw new ValidationError(`Scheduled job '${key}' has no server action or built-in handler`);
+    }
+    if (config.user_id === null) throw new ValidationError('Job has no configured user');
+    const uid = Number(config.user_id);
+    if (uid === SUPERUSER_ID && !this.env.su) {
+      throw new AccessError('Only the superuser can run jobs configured as the superuser');
+    }
+    const execEnv = await jobEnv(this.env, uid);
+    await tenantDriver(this.env).query({
+      text: `UPDATE nx_scheduled_job SET last_run=$2, last_error=NULL, updated_at=now() WHERE key=$1`,
+      params: [key, now],
+    });
+    try {
+      if (config.builtin === 'automation.on_time') await runTimeAutomations(execEnv, now);
+      else await new ServerActionService(execEnv).run(config.action!);
+      return { key, ok: true, error: null };
+    } catch (error) {
+      await this.recordFailure(key, error);
+      const message = error instanceof Error ? error.message.slice(0, 1000) : 'Job failed';
+      return { key, ok: false, error: message };
+    }
   }
 
   /**
