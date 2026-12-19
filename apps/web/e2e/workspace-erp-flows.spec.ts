@@ -120,14 +120,14 @@ test.describe('1. App Shell & UX (Real API)', () => {
 
     const quickLaunchTable = page.getByRole('table');
     await expect(quickLaunchTable).toBeVisible();
-    await expect(quickLaunchTable.getByText('base.action_users')).toBeVisible();
+    await expect(quickLaunchTable.getByText('Users', { exact: true })).toBeVisible();
 
     const menusRefreshPromise = page.waitForResponse(
       (res) => res.url().includes('/api/ui/menus') && res.status() === 200,
     );
     await page.getByRole('button', { name: 'Refresh' }).click();
     await menusRefreshPromise;
-    await expect(quickLaunchTable.getByText('base.action_users')).toBeVisible();
+    await expect(quickLaunchTable.getByText('Users', { exact: true })).toBeVisible();
 
     // 1.2 Company Switcher visibility & interaction
     const companyTrigger = page
@@ -141,7 +141,8 @@ test.describe('1. App Shell & UX (Real API)', () => {
       const cookies = await page.context().cookies(BASE_URL);
       return cookies.find((c) => c.name === 'nexa_company_id')?.value;
     }).toBe(String(secondCompanyId));
-    await expect(page.getByText(`Active company #${secondCompanyId}`)).toBeVisible();
+    // the home card names the company (Sprint 1) instead of its id
+    await expect(page.getByText('Active company: Nexa Branch Co., Ltd.', { exact: false })).toBeVisible();
 
     // Switch back to primary company
     const switchedTrigger = page.locator('button').filter({ hasText: /Nexa Branch Co\., Ltd\./i }).first();
