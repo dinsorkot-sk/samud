@@ -22,7 +22,7 @@ const { menuLabel } = useMenuLabel();
 const bus = useBus();
 const toast = useToast();
 const { tenant } = useTenantResolver();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 useHead({
   htmlAttrs: {
@@ -129,7 +129,6 @@ const planLabel = computed(() => {
 });
 
 // Admin Console: 13 entries grouped into 3 collapsible sections; open sections are remembered per browser.
-const th = computed(() => locale.value === 'th');
 const adminNavItems = computed<NavigationMenuItem[]>(() => {
   if (!auth.isAdmin.value) return [];
   return [
@@ -138,20 +137,20 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       type: 'label',
     },
     {
-      label: th.value ? 'สร้างระบบ' : 'Studio Builder',
+      label: t('sidebar.studioBuilder'),
       icon: 'i-lucide-hammer',
       value: 'admin-studio',
       children: [
         { label: t('appShell.studioHome'), icon: 'i-lucide-layout-dashboard', to: '/app' },
         { label: t('appShell.modelsFields'), icon: 'i-lucide-database', to: '/studio/models' },
         { label: t('appShell.viewsButtons'), icon: 'i-lucide-panels-top-left', to: '/studio/views' },
-        { label: th.value ? 'ออกแบบรายงาน' : 'Report Designer', icon: 'i-lucide-printer', to: '/studio/reports' },
-        { label: th.value ? 'ระบบอัตโนมัติ' : 'Automation', icon: 'i-lucide-zap', to: '/studio/automation' },
+        { label: t('sidebar.reportDesigner'), icon: 'i-lucide-printer', to: '/studio/reports' },
+        { label: t('sidebar.automation'), icon: 'i-lucide-zap', to: '/studio/automation' },
         { label: t('appShell.studioCopilot'), icon: 'i-lucide-sparkles', to: '/studio/copilot' },
       ],
     },
     {
-      label: th.value ? 'ผู้ใช้และสิทธิ์' : 'Users & Access',
+      label: t('sidebar.usersAccess'),
       icon: 'i-lucide-shield',
       value: 'admin-access',
       children: [
@@ -160,13 +159,13 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       ],
     },
     {
-      label: th.value ? 'องค์กร' : 'Organization',
+      label: t('sidebar.organization'),
       icon: 'i-lucide-building',
       value: 'admin-org',
       children: [
         { label: t('appShell.companyPacks'), icon: 'i-lucide-building-2', to: '/admin/company' },
         { label: t('appShell.packMarketplace'), icon: 'i-lucide-package', to: '/studio/marketplace' },
-        { label: th.value ? 'การเชื่อมต่อระบบ' : 'Integrations', icon: 'i-lucide-plug', to: '/admin/integrations' },
+        { label: t('sidebar.integrations'), icon: 'i-lucide-plug', to: '/admin/integrations' },
         { label: t('appShell.planBilling'), icon: 'i-lucide-credit-card', to: '/admin/billing' },
         { label: t('appShell.tenantControlPlane'), icon: 'i-lucide-server-cog', to: '/platform/tenants' },
       ],
@@ -206,12 +205,12 @@ function mapMenuNode(node: MenuNode): NavigationMenuItem {
 const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
   const mapped = visibleMenus(auth.menus.value).map(mapMenuNode);
   const posItem: NavigationMenuItem = {
-    label: locale.value === 'th' ? 'จุดขายหน้าร้าน (POS)' : 'Point of Sale',
+    label: t('sidebar.pos'),
     icon: 'i-lucide-shopping-cart',
     to: '/app/pos',
   };
   const shopItem: NavigationMenuItem = {
-    label: locale.value === 'th' ? 'ร้านค้าออนไลน์' : 'Storefront',
+    label: t('sidebar.storefront'),
     icon: 'i-lucide-store',
     to: '/shop',
   };
@@ -338,14 +337,14 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
             class="truncate"
           />
           <div class="flex items-center gap-1">
-            <UTooltip :text="devMode ? 'Developer Mode: on' : 'Developer Mode: off'">
+            <UTooltip :text="devMode ? t('sidebar.devModeOn') : t('sidebar.devModeOff')">
               <UButton
                 icon="i-lucide-code-xml"
                 :color="devMode ? 'primary' : 'neutral'"
                 :variant="devMode ? 'soft' : 'ghost'"
                 size="xs"
                 :aria-pressed="devMode"
-                aria-label="Developer Mode"
+                :aria-label="t('sidebar.devMode')"
                 @click="toggleDevMode"
               />
             </UTooltip>

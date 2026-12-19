@@ -36,6 +36,8 @@ export function useI18n() {
     sameSite: 'lax',
   });
 
+  const localeChosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+
   const locale = computed<SupportedLocale>({
     get: () => (localeCookie.value === 'th' ? 'th' : 'en'),
     set: (val: SupportedLocale) => {
@@ -48,7 +50,7 @@ export function useI18n() {
   function setLocale(next: SupportedLocale): void {
     locale.value = next;
     // an explicit choice overrides the company's default language from now on
-    useCookie<boolean>('nexa_locale_chosen', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 }).value = true;
+    localeChosen.value = true;
   }
 
   function toggleLocale(): void {

@@ -38,6 +38,7 @@ const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
 const { formatDate, formatTaxId } = useFormatters();
+const { t } = useI18n();
 
 const loadingCompany = ref(false);
 const savingCompany = ref(false);
@@ -367,8 +368,8 @@ async function confirmApplyPack() {
 
               <UFormField
                 name="lang"
-                label="Default language / ภาษาเริ่มต้น"
-                hint="Used until each user picks a language"
+                :label="t('company.defaultLanguage')"
+                :hint="t('company.defaultLanguageHint')"
               >
                 <USelect
                   v-model="companyForm.lang"
