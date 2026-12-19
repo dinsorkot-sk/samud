@@ -24,6 +24,13 @@ export function useDevMode() {
   return { devMode, toggleDevMode, visibleMenus };
 }
 
+/**
+ * Technical = Settings › Technical, or the entry Studio adds under Settings for every model it creates
+ * (`studio.menu_<model>` opening `studio.action_<model>`). Menus wired on purpose (`studio.menu_app_<model>`,
+ * menus made in the Views & Menus designer, pack menus) are business menus and always stay visible.
+ */
 export function isTechnicalMenu(node: MenuNode): boolean {
-  return node.xmlId === 'base.menu_technical' || node.xmlId.startsWith('studio.');
+  if (node.xmlId === 'base.menu_technical') return true;
+  const m = /^studio\.menu_(x_[a-z0-9_]+)$/.exec(node.xmlId);
+  return m !== null && node.action === `studio.action_${m[1]}`;
 }

@@ -120,14 +120,14 @@ test.describe('1. App Shell & UX (Real API)', () => {
 
     const quickLaunchTable = page.getByRole('table');
     await expect(quickLaunchTable).toBeVisible();
-    await expect(quickLaunchTable.getByText('base.action_users')).toBeVisible();
+    await expect(quickLaunchTable.getByText('Users', { exact: true })).toBeVisible();
 
     const menusRefreshPromise = page.waitForResponse(
       (res) => res.url().includes('/api/ui/menus') && res.status() === 200,
     );
     await page.getByRole('button', { name: 'Refresh' }).click();
     await menusRefreshPromise;
-    await expect(quickLaunchTable.getByText('base.action_users')).toBeVisible();
+    await expect(quickLaunchTable.getByText('Users', { exact: true })).toBeVisible();
 
     // 1.2 Company Switcher visibility & interaction
     const companyTrigger = page
