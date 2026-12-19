@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -112,52 +112,89 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(row?.x_drop_off_note).toContain('blue cooler');
   });
 
-  it('runs a prep order through packing, ready_for_billing, and billed with weight/photo/QR ref', async () => {
-    const env = handle.env({ uid: 1 });
-    const rs = await env.model('x_prep_order').create({
-      x_name: 'PREP-0001',
-      x_company_id: mainCompanyId,
-      x_customer_profile_id: profileId,
-      x_order_source: 'line_oa',
-      x_state: 'pending',
-      x_spec_snapshot: 'Trim fat < 1cm, vacuum pack 2kg',
-      x_items_note: 'Pork shoulder 10kg',
-      x_delivery_sequence: 1,
-    });
-    const prepId = rs.ids[0]!;
-    expect(prepId).toBeGreaterThan(0);
+  const makeUser = async (login: string, groupCode: string): Promise<Env> => {
+    const su = handle.env({ uid: 1 });
+    const [groupId] = (await su.model('res.groups').search([['code', '=', groupCode]], { limit: 1 })).ids;
+    expect(groupId).toBeGreaterThan(0);
+    const [uid] = (
+      await su.model('res.users').create({
+        name: login,
+        login: `${login}@nexa.test`,
+        company_id: mainCompanyId,
+        company_ids: [mainCompanyId],
+        group_ids: [{ op: 'set', ids: [groupId!] }],
+      })
+    ).ids;
+    return handle.env({ uid: uid!, companyIds: [mainCompanyId] });
+  };
+  const press = (env: Env, id: number, key: string) =>
+    new ButtonService(env).execute('x_prep_order', [id], { action: `th_wholesale_delivery.prep_order_${key}` });
+  const stateOf = async (id: number) =>
+    (await handle.env({ uid: 1 }).model('x_prep_order').searchRead([['id', '=', id]], ['x_state']))[0]?.x_state;
 
-    await env.model('x_prep_order').browse([prepId]).write({
-      x_state: 'packing',
-      x_actual_weight_kg: 10.25,
-      x_photo_url: 'https://example.com/prep/prep-0001.jpg',
-    });
+  it('gates the prep order lifecycle by team and by complete weights', async () => {
+    const prep = await makeUser('wd.prep', 'th_wholesale_delivery.prep');
+    const acct = await makeUser('wd.acct', 'th_wholesale_delivery.accounting');
+    const driver = await makeUser('wd.driver', 'th_wholesale_delivery.driver');
+    const su = handle.env({ uid: 1 });
 
-    await env.model('x_prep_order').browse([prepId]).write({
-      x_state: 'ready_for_billing',
-      x_billed_amount: 1537.5,
-      x_promptpay_qr_ref: 'PP-PREP-0001-153750',
-    });
+    const [prepId] = (
+      await su.model('x_prep_order').create({
+        x_name: 'PREP-0001',
+        x_company_id: mainCompanyId,
+        x_customer_profile_id: profileId,
+        x_order_source: 'line_oa',
+      })
+    ).ids;
+    expect(await stateOf(prepId!)).toBe('pending');
 
-    await env.model('x_prep_order').browse([prepId]).write({
-      x_state: 'billed',
-    });
+    // State can only move through transitions.
+    await expect(su.model('x_prep_order').browse([prepId!]).write({ x_state: 'billed' })).rejects.toThrow();
 
-    const [row] = await env.model('x_prep_order').searchRead(
-      [['id', '=', prepId]],
-      [
-        'x_state',
-        'x_actual_weight_kg',
-        'x_photo_url',
-        'x_billed_amount',
-        'x_promptpay_qr_ref',
-      ],
-    );
-    expect(row?.x_state).toBe('billed');
-    expect(row?.x_actual_weight_kg).toBe(10.25);
-    expect(row?.x_photo_url).toBe('https://example.com/prep/prep-0001.jpg');
-    expect(row?.x_billed_amount).toBe(1537.5);
-    expect(row?.x_promptpay_qr_ref).toBe('PP-PREP-0001-153750');
+    // Accounting cannot start packing; prep can.
+    await expect(press(acct, prepId!, 'start_packing')).rejects.toThrow();
+    await press(prep, prepId!, 'start_packing');
+    expect(await stateOf(prepId!)).toBe('packing');
+
+    // No lines -> cannot go to billing.
+    await expect(press(prep, prepId!, 'ready')).rejects.toThrow(/at least one item/);
+    const [lineId] = (
+      await su.model('x_prep_order_line').create({
+        x_prep_order_id: prepId!,
+        x_product_id: productId,
+        x_qty_ordered: 10,
+        x_pricing_mode: 'weight',
+        x_price_unit: 150,
+      })
+    ).ids;
+    // Weighed line without actual weight -> blocked.
+    await expect(press(prep, prepId!, 'ready')).rejects.toThrow(/actual weight/);
+    await prep.model('x_prep_order_line').browse([lineId!]).write({ x_actual_weight_kg: 10.25 });
+    await press(prep, prepId!, 'ready');
+    expect(await stateOf(prepId!)).toBe('ready_for_billing');
+
+    // Lines are frozen once sent to billing.
+    await expect(su.model('x_prep_order_line').browse([lineId!]).write({ x_actual_weight_kg: 9 })).rejects.toThrow();
+
+    // Accounting sends it back, prep corrects, resubmits.
+    await press(acct, prepId!, 'return_to_packing');
+    await prep.model('x_prep_order_line').browse([lineId!]).write({ x_actual_weight_kg: 10.5 });
+    await press(prep, prepId!, 'ready');
+
+    // Only accounting bills; only driver delivers.
+    await expect(press(prep, prepId!, 'bill')).rejects.toThrow();
+    await press(acct, prepId!, 'bill');
+    expect(await stateOf(prepId!)).toBe('billed');
+    await expect(press(acct, prepId!, 'deliver')).rejects.toThrow();
+    await press(driver, prepId!, 'deliver');
+
+    const [row] = await su
+      .model('x_prep_order')
+      .searchRead([['id', '=', prepId!]], ['x_state', 'x_amount_total', 'x_total_weight_kg']);
+    expect(row?.x_state).toBe('delivered');
+    expect(row?.x_amount_total).toBe(1575);
+    expect(row?.x_total_weight_kg).toBe(10.5);
+    await expect(press(su, prepId!, 'cancel')).rejects.toThrow();
   });
 
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {
