@@ -17,6 +17,7 @@ coverage/
 *.key
 license.json
 apps/api/data/
+/data/
 apps/api/license*.json
 
 # Databases
