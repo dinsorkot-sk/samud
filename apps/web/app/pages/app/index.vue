@@ -29,7 +29,7 @@ interface FlatMenuRow {
 const api = useApi();
 const auth = useAuthStore();
 const { t } = useI18n();
-const { devMode } = useDevMode();
+const { devMode, visibleMenus } = useDevMode();
 const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
 const activeCompanyName = computed(() => {
   const id = auth.activeCompany.value;
@@ -75,7 +75,7 @@ function flattenMenus(nodes: MenuNode[], parentPath: string[] = []): FlatMenuRow
   return rows;
 }
 
-const flatMenus = computed<FlatMenuRow[]>(() => flattenMenus(auth.menus.value));
+const flatMenus = computed<FlatMenuRow[]>(() => flattenMenus(visibleMenus(auth.menus.value)));
 const modelsCount = computed(() => modelsData.value?.models.length ?? 0);
 const pending = computed(() => menusPending.value || (auth.isAdmin.value && modelsPending.value));
 
