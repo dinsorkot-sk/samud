@@ -143,6 +143,44 @@ function downloadExportJson(): void {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Pack menus are visible to the pack's own roles only, and a Settings administrator holds none of them, so a freshly
+ * installed pack looks empty. Offer (never force) to join its manager group: roles stay an explicit decision.
+ */
+async function offerManagerRole(pack: PackSummary): Promise<void> {
+  const code = `${pack.name}.manager`;
+  const uid = auth.me.value?.uid;
+  if (!uid || auth.me.value?.groups.includes(code)) return;
+  try {
+    const found = await api.post<{ records: Array<{ id: number; name: string }> }>('/model/res.groups/search_read', {
+      domain: [['code', '=', code]], fields: ['id', 'name'], limit: 1,
+    });
+    const group = found.records?.[0];
+    if (!group) return;
+    toast.add({
+      title: `You don't have a role in ${pack.title || pack.name} yet`,
+      description: `Its menus are shown to its roles only. Join "${group.name}" to use it now, or assign roles in Users & Invites.`,
+      color: 'info',
+      duration: 15000,
+      actions: [{
+        label: 'Add me as Manager',
+        onClick: async () => {
+          try {
+            await api.post('/model/res.users/write', { ids: [uid], values: { group_ids: [{ op: 'link', id: group.id }] } });
+            await auth.fetchMe();
+            await auth.fetchMenus();
+            toast.add({ title: `You are now ${group.name}`, color: 'success' });
+          } catch (err: unknown) {
+            toast.add({ title: 'Could not add the role', description: err instanceof ApiError ? err.message : undefined, color: 'error' });
+          }
+        },
+      }],
+    });
+  } catch {
+    // Optional hint only
+  }
+}
+
 async function applyPack(pack: PackSummary): Promise<void> {
   applyingPackName.value = pack.name;
   try {
@@ -179,6 +217,7 @@ async function applyPack(pack: PackSummary): Promise<void> {
       description: `Created ${createdTotal}, updated ${result.updated}, unchanged ${result.unchanged}.`,
       color: 'success',
     });
+    await offerManagerRole(pack);
   } catch (err: unknown) {
     toast.add({
       title: `Failed to apply ${pack.title || pack.name}`,
