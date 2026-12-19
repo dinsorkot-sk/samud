@@ -409,6 +409,30 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(alerts[0]!.x_state).toBe('resolved');
   });
 
+  it('separates order admin, stock keeper and read-only owner roles', async () => {
+    const admin = await makeUser('wd.order.admin', 'th_wholesale_delivery.order_admin');
+    const stock = await makeUser('wd.stock', 'th_wholesale_delivery.stock');
+    const owner = await makeUser('wd.owner', 'th_wholesale_delivery.owner');
+    const shop = await makeProfile('Roles Shop', { x_billing_method: 'transfer' });
+
+    // Order admin keys orders and lines, but packing belongs to the prep team.
+    const [orderId] = (await admin.model('x_prep_order').create({ x_name: 'PREP-ROLES', x_company_id: mainCompanyId, x_customer_profile_id: shop })).ids;
+    await admin.model('x_prep_order_line').create({ x_prep_order_id: orderId!, x_product_id: productId, x_qty_ordered: 3 });
+    await admin.model('x_customer_profile').browse([shop]).write({ x_drop_off_note: 'Back door' });
+    await expect(press(admin, orderId!, 'start_packing')).rejects.toThrow();
+
+    // Stock keeper handles alerts, cannot key orders.
+    const [alertId] = (await stock.model('x_stock_alert').create({ x_name: 'Check', x_product_id: productId, x_alert_type: 'low_stock' })).ids;
+    await stock.model('x_stock_alert').browse([alertId!]).write({ x_state: 'acknowledged' });
+    await expect(stock.model('x_prep_order').create({ x_name: 'NOPE', x_customer_profile_id: shop })).rejects.toThrow();
+
+    // Owner sees everything, changes nothing.
+    expect((await owner.model('x_prep_order').searchRead([['id', '=', orderId!]], ['x_name']))[0]?.x_name).toBe('PREP-ROLES');
+    expect((await owner.model('x_stock_alert').searchRead([['id', '=', alertId!]], ['x_state']))[0]?.x_state).toBe('acknowledged');
+    await expect(owner.model('x_customer_profile').browse([shop]).write({ x_drop_off_note: 'x' })).rejects.toThrow();
+    await expect(owner.model('x_prep_order').create({ x_name: 'NOPE2', x_customer_profile_id: shop })).rejects.toThrow();
+  });
+
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {
     const env = handle.env({ uid: 1 });
     const unitProduct = await env.model('x_product').create({

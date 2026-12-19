@@ -126,6 +126,129 @@
                       ]
                     ]
                   }
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_accounting.user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_wd_order_admin",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Order Admin",
+          "code": "th_wholesale_delivery.order_admin",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_sales.user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_wd_stock",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Stock Keeper",
+          "code": "th_wholesale_delivery.stock",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_inventory.user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_wd_owner",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Owner (read-only)",
+          "code": "th_wholesale_delivery.owner",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
                 }
               ]
             }
@@ -152,6 +275,12 @@
                 },
                 {
                   "$ref": "group_wd_accounting"
+                },
+                {
+                  "$ref": "group_wd_order_admin"
+                },
+                {
+                  "$ref": "group_wd_stock"
                 },
                 {
                   "$search": {
@@ -2098,6 +2227,329 @@
     },
     {
       "record": {
+        "id": "access_customer_profile_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile order_admin",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line order_admin",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order order_admin",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line order_admin",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert order_admin",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_order_admin",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config order_admin",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_order_admin"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile stock",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line stock",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order stock",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line stock",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert stock",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_stock",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config stock",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_stock"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile owner",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line owner",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order owner",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line owner",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert owner",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config owner",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_credit_override_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_credit_override owner",
+          "model_name": "x_credit_override",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
         "id": "lifecycle_prep_order",
         "model": "ir.lifecycle",
         "values": {
@@ -2623,7 +3075,10 @@
         "groups": [
           "th_wholesale_delivery.prep",
           "th_wholesale_delivery.driver",
-          "th_wholesale_delivery.accounting"
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.order_admin",
+          "th_wholesale_delivery.stock",
+          "th_wholesale_delivery.owner"
         ]
       }
     },
@@ -2637,7 +3092,10 @@
         "groups": [
           "th_wholesale_delivery.prep",
           "th_wholesale_delivery.driver",
-          "th_wholesale_delivery.accounting"
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.order_admin",
+          "th_wholesale_delivery.stock",
+          "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
           "list",
@@ -2655,7 +3113,10 @@
         "groups": [
           "th_wholesale_delivery.prep",
           "th_wholesale_delivery.driver",
-          "th_wholesale_delivery.accounting"
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.order_admin",
+          "th_wholesale_delivery.stock",
+          "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
           "list",
@@ -2671,7 +3132,10 @@
         "model": "x_stock_alert",
         "sequence": 30,
         "groups": [
-          "th_wholesale_delivery.prep"
+          "th_wholesale_delivery.prep",
+          "th_wholesale_delivery.stock",
+          "th_wholesale_delivery.owner",
+          "th_wholesale_delivery.accounting"
         ],
         "viewTypes": [
           "list",
@@ -2688,7 +3152,8 @@
         "sequence": 40,
         "groups": [
           "th_wholesale_delivery.accounting",
-          "th_wholesale_delivery.manager"
+          "th_wholesale_delivery.manager",
+          "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
           "list",
