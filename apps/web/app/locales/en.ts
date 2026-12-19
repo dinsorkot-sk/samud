@@ -58,7 +58,7 @@ export const enMessages = {
     activeMenusDescUser: 'Available workspace modules and quick links.',
     openViews: 'Open Views',
     companyTitle: 'Company & Starter Packs',
-    companyDescActive: 'Active company #{id} · Thai v1 Ready',
+    companyDescActive: 'Active company: {name} · Thai v1 Ready',
     companyDescDefault: 'Configure company profile and starter packs.',
     setup: 'Setup',
     quickLaunch: 'Quick Launch',
