@@ -481,12 +481,7 @@
           "interval_number": 1,
           "interval_type": "hours",
           "action": "th_helpdesk.check_sla_breach",
-          "user_id": {
-            "$search": {
-              "model": "res.users",
-              "domain": [["login", "=", "admin"]]
-            }
-          },
+          "user_id": { "$caller": "uid" },
           "active": true
         }
       }

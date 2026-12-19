@@ -780,12 +780,7 @@
           "interval_number": 1,
           "interval_type": "days",
           "action": "th_mrp.flag_overdue_mo",
-          "user_id": {
-            "$search": {
-              "model": "res.users",
-              "domain": [["login", "=", "admin"]]
-            }
-          },
+          "user_id": { "$caller": "uid" },
           "active": true
         }
       }

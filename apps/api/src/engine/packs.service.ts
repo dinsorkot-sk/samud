@@ -51,8 +51,9 @@ const packSearch = z.strictObject({ model: modelName, domain: z.array(z.unknown(
 export async function resolvePackValue(
   value: unknown, path: string, params: Record<string, number>,
   ref: (raw: string, path: string) => Promise<number>, search: (arg: unknown, path: string) => Promise<number>,
+  caller?: number,
 ): Promise<unknown> {
-  const resolve = (v: unknown, at: string) => resolvePackValue(v, at, params, ref, search);
+  const resolve = (v: unknown, at: string) => resolvePackValue(v, at, params, ref, search, caller);
   if (Array.isArray(value)) return Promise.all(value.map((v, i) => resolve(v, `${path}[${i}]`)));
   if (value === null || typeof value !== 'object') return value;
   const entries = Object.entries(value);
@@ -86,6 +87,12 @@ export async function resolvePackValue(
       return ref(arg, path);
     }
     if (key === '$search') return search(arg, path);
+    if (key === '$caller') {
+      // the user applying the pack (e.g. the user a scheduled job runs as): logins differ per tenant, ids too
+      if (arg !== 'uid') throw new ValidationError(`${path}: $caller supports only "uid"`);
+      if (caller === undefined) throw new ValidationError(`${path}: $caller is not available here`);
+      return caller;
+    }
   }
   const out: Record<string, unknown> = {};
   for (const [key, child] of entries) {
@@ -463,8 +470,16 @@ export class PacksService {
     let stale = false;
     const current = async () => { if (stale) { env = await freshEnv(); stale = false; } return env; };
 
-    const resolve = (e: Env, value: unknown, path: string) => resolvePackValue(value, path, params,
-      (raw, at) => this.ref(e, raw, module, companyModule, at), (arg, at) => this.search(e, arg, at));
+    // $caller: the applying user; the superuser (scripts, tests) is not a login, so its jobs run as the oldest administrator
+    let callerUid: number | undefined;
+    const callerOf = async (e: Env): Promise<number | undefined> => {
+      if (callerUid !== undefined) return callerUid;
+      if (!e.su) return (callerUid = e.uid);
+      const admins = await e.sudo().model('res.users').search([['group_ids.code', '=', 'base.group_system'], ['id', '!=', e.uid]], { order: 'id', limit: 1 });
+      return (callerUid = admins.ids[0]);
+    };
+    const resolve = async (e: Env, value: unknown, path: string) => resolvePackValue(value, path, params,
+      (raw, at) => this.ref(e, raw, module, companyModule, at), (arg, at) => this.search(e, arg, at), await callerOf(e));
 
     let completed = 0;
     type SchemaCounts = { models: number; fields: number; updated: number; unchanged: number };
@@ -762,7 +777,7 @@ export class PacksService {
       }
       return 1; // matching rows can be changed by an earlier step; check cardinality at apply time
     };
-    const resolve = (value: unknown, where: string) => resolvePackValue(value, where, params, ref, search);
+    const resolve = (value: unknown, where: string) => resolvePackValue(value, where, params, ref, search, 1);
 
     for (const [index, step] of pack.steps.entries()) {
       const where = stepLabel(step, index);
