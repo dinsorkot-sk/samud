@@ -8,6 +8,11 @@ describe('localizeMessage', () => {
     expect(localizeMessage(both, 'en')).toBe('Starter pack requires th_sales first');
     expect(localizeMessage('Credit limit exceeded. / เกินวงเงินเครดิต', 'th')).toBe('เกินวงเงินเครดิต');
   });
+  it('keeps a leading error code on both languages', () => {
+    const coded = '[CN-POSTED-LOCKED] A posted credit note cannot be cancelled. / ใบลดหนี้ที่ผ่านรายการแล้วไม่สามารถยกเลิกได้';
+    expect(localizeMessage(coded, 'th')).toBe('[CN-POSTED-LOCKED] ใบลดหนี้ที่ผ่านรายการแล้วไม่สามารถยกเลิกได้');
+    expect(localizeMessage(coded, 'en')).toBe('[CN-POSTED-LOCKED] A posted credit note cannot be cancelled.');
+  });
   it('leaves single-language and slash-heavy text alone', () => {
     expect(localizeMessage('Record not found', 'th')).toBe('Record not found');
     expect(localizeMessage('รายงาน ภ.ง.ด.3/53', 'en')).toBe('รายงาน ภ.ง.ด.3/53');

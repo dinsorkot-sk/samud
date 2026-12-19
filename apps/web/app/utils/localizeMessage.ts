@@ -9,11 +9,14 @@ export function localizeMessage(message: string, locale: 'th' | 'en'): string {
   if (!message) return message;
   const parts = message.split(' / ');
   if (parts.length !== 2) return message;
-  const [a, b] = parts as [string, string];
+  // a leading error code ("[CN-POSTED-LOCKED] English / ไทย") belongs to both halves: keep it
+  const code = /^\s*(\[[A-Z0-9][A-Z0-9_.-]*\])\s*/.exec(parts[0]!);
+  const [a, b] = [code ? parts[0]!.slice(code[0].length) : parts[0]!, parts[1]!];
   const aThai = THAI.test(a);
   const bThai = THAI.test(b);
   if (aThai === bThai) return message;
   const thai = aThai ? a : b;
   const english = aThai ? b : a;
-  return (locale === 'th' ? thai : english).trim();
+  const chosen = (locale === 'th' ? thai : english).trim();
+  return code ? `${code[1]} ${chosen}` : chosen;
 }
