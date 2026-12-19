@@ -92,6 +92,9 @@ const o2mCommands = ref<Record<string, One2ManyCommand[]>>({});
 const buttons = ref<ButtonInfo[]>([]);
 // errors shown under each field; the first one gets the focus
 const fieldErrors = ref<Record<string, string>>({});
+// server-computed totals of the unsaved form (declared before the immediate loadForm watcher uses them)
+const previewValues = ref<Record<string, unknown>>({});
+const summaryStale = ref(false);
 const o2mTables = new Map<string, { validate: () => boolean }>();
 function setO2mTable(name: string, el: unknown): void {
   if (el && typeof (el as { validate?: unknown }).validate === 'function') o2mTables.set(name, el as { validate: () => boolean });
@@ -447,8 +450,6 @@ const SUMMARY_FIELDS: Array<{ names: string[]; key: 'untaxed' | 'tax' | 'total' 
 const summaryFieldNames = computed(() => SUMMARY_FIELDS
   .map(({ names, key }) => ({ name: names.find((n) => ['monetary', 'float'].includes(fieldsMeta.value[n]?.type ?? '')), key }))
   .filter((f): f is { name: string; key: 'untaxed' | 'tax' | 'total' } => Boolean(f.name)));
-const previewValues = ref<Record<string, unknown>>({});
-const summaryStale = ref(false);
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 let previewSeq = 0;
 
