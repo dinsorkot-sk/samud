@@ -504,16 +504,25 @@ describe('form preview (server totals without saving)', { timeout: 60_000 }, () 
     const created = await post('model/x_sale_order/preview', {
       values: { x_partner_id: partnerId, x_user_id: salesUserId, x_currency_id: thbId, x_company_id: companyId, x_line_ids: [line] }, fields,
     }, adminToken);
-    expect(created.status).toBe(200);
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
     expect(created.body.values).toEqual({ x_amount_untaxed: 3000, x_amount_tax: 210, x_amount_total: 3210 });
 
-    const edited = await post('model/x_sale_order/preview', { id: orderId, values: { x_line_ids: [line] }, fields }, adminToken);
-    expect(edited.status).toBe(200);
+    // earlier tests confirm the shared order: edit a fresh draft one
+    const [draftId] = (await su.model('x_sale_order').create({
+      x_name: 'QT-PREVIEW', x_partner_id: partnerId, x_user_id: salesUserId, x_currency_id: thbId, x_company_id: companyId,
+      x_line_ids: [{ op: 'create', values: { ...line.values, x_qty: 2 } }],
+    })).ids;
+    const savedBefore = await su.model('x_sale_order').searchCount([]);
+    const linesBefore = await su.model('x_sale_order_line').searchCount([]);
+    const edited = await post('model/x_sale_order/preview', { id: draftId, values: { x_line_ids: [line] }, fields }, adminToken);
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     expect((edited.body.values as Record<string, number>).x_amount_total).toBeCloseTo(5350, 2);
 
-    expect(await su.model('x_sale_order').searchCount([])).toBe(before);
-    expect(await su.model('x_sale_order_line').searchCount([])).toBe(lines);
-    const [order] = await su.model('x_sale_order').browse(orderId).read(['x_amount_total']);
+    expect(savedBefore).toBe(before + 1);
+    expect(linesBefore).toBe(lines + 1);
+    expect(await su.model('x_sale_order').searchCount([])).toBe(savedBefore);
+    expect(await su.model('x_sale_order_line').searchCount([])).toBe(linesBefore);
+    const [order] = await su.model('x_sale_order').browse(draftId!).read(['x_amount_total']);
     expect(order?.x_amount_total).toBeCloseTo(2140, 2);
   });
 
