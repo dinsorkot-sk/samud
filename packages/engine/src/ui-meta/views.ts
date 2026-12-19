@@ -231,7 +231,7 @@ export async function getAction(env: Env, xmlId: string): Promise<ResolvedAction
   if (!r) throw new EngineError(`Action '${xmlId}' not found`);
   if (r.model) await checkModelAccess(e, r.model, 'read');
   let stateField: string | undefined;
-  if (r.model) {
+  if (r.model && e.registry.models.has('ir.lifecycle')) {
     // lifecycle policies are configuration; only the state field's name is shown
     const [policy] = await env.sudo().model('ir.lifecycle').search([['model', '=', r.model], ['active', '=', true]], { limit: 1 }).then((p) => p.read(['state_field']));
     if (typeof policy?.state_field === 'string' && policy.state_field) stateField = policy.state_field;
