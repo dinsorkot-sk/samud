@@ -182,6 +182,12 @@ export const configModels: ModelDef[] = [
       action: { type: 'char', string: 'Server Action' },
       method: { type: 'char', string: 'Model Method' },
       guard: { type: 'text', help: 'NX-Expr that must be true for every record (e.g. state == \'draft\')' },
+      kind: {
+        type: 'selection', default: 'secondary', string: 'Kind',
+        selection: [['primary', 'Primary (next step)'], ['secondary', 'Secondary'], ['warning', 'Warning (send back)'], ['danger', 'Danger (cancel / irreversible)']],
+        help: 'How the screen presents the button: colour by meaning; danger always asks for confirmation',
+      },
+      confirm: { type: 'char', string: 'Confirmation', help: 'When set, the screen asks this question before running the button' },
       lock_records: {
         type: 'boolean', default: false, string: 'Lock Records First',
         help: 'Lock target records before running the button (prevents FK lock-upgrade deadlocks when child rows are inserted first)',

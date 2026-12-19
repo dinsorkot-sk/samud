@@ -59,6 +59,10 @@ export interface ButtonInfo {
   action: string | null;
   method: string | null;
   guard: string | null;
+  /** presentation: primary / secondary / warning / danger */
+  kind: string;
+  /** question to ask before running; null when none */
+  confirm: string | null;
   /** per requested record id; absent when no ids were given */
   records?: Record<number, ButtonState>;
 }
@@ -112,7 +116,7 @@ export async function uiButtons(
   const unique = ids ? [...new Set(ids)] : undefined;
   // button definitions are configuration, readable by every user who may read the model
   const rows = await env.sudo().model('ir.button').search([['model_name', '=', model]], { order: 'id', limit: MAX_BUTTONS })
-    .then((r) => r.read(['name', 'action', 'method', 'guard']));
+    .then((r) => r.read(['name', 'action', 'method', 'guard', 'kind', 'confirm']));
   if (unique?.length && unique.length * rows.length > maxProbes) {
     throw new BadRequestException(
       `ขอตรวจ ${unique.length} เรคคอร์ด x ${rows.length} ปุ่ม = ${unique.length * rows.length} ครั้ง เกินที่อนุญาต ${maxProbes} ครั้งต่อคำขอ: เลือกเรคคอร์ดให้น้อยลง / ` +
@@ -131,6 +135,8 @@ export async function uiButtons(
       action: typeof row.action === 'string' && row.action ? row.action : null,
       method: typeof row.method === 'string' && row.method ? row.method : null,
       guard: typeof row.guard === 'string' && row.guard ? row.guard : null,
+      kind: typeof row.kind === 'string' && row.kind ? row.kind : 'secondary',
+      confirm: typeof row.confirm === 'string' && row.confirm.trim() ? row.confirm.trim() : null,
     };
     if (unique?.length) {
       const states: Record<number, ButtonState> = {};

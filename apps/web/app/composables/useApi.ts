@@ -128,7 +128,9 @@ export function useApi() {
         suspended.value = true;
       }
 
-      throw new ApiError(status, message, code, fetchError.data);
+      // bilingual server messages: keep the user's language only
+      const lang = useCookie<string | null>('nexa_locale').value === 'th' ? 'th' : 'en';
+      throw new ApiError(status, localizeMessage(message, lang), code, fetchError.data);
     }
   }
 
