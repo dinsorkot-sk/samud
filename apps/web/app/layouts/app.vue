@@ -16,7 +16,8 @@ interface PlatformTenantResponse {
 
 const api = useApi();
 const auth = useAuthStore();
-const { devMode, toggleDevMode } = useDevMode();
+const { devMode, toggleDevMode, visibleMenus } = useDevMode();
+const route = useRoute();
 const bus = useBus();
 const toast = useToast();
 const { tenant } = useTenantResolver();
@@ -126,6 +127,8 @@ const planLabel = computed(() => {
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 });
 
+// Admin Console: 13 entries grouped into 3 collapsible sections; open sections are remembered per browser.
+const th = computed(() => locale.value === 'th');
 const adminNavItems = computed<NavigationMenuItem[]>(() => {
   if (!auth.isAdmin.value) return [];
   return [
@@ -134,71 +137,60 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       type: 'label',
     },
     {
-      label: t('appShell.studioHome'),
-      icon: 'i-lucide-layout-dashboard',
-      to: '/app',
+      label: th.value ? 'เครื่องมือสร้างระบบ' : 'Studio Builder',
+      icon: 'i-lucide-hammer',
+      value: 'admin-studio',
+      children: [
+        { label: t('appShell.studioHome'), icon: 'i-lucide-layout-dashboard', to: '/app' },
+        { label: t('appShell.modelsFields'), icon: 'i-lucide-database', to: '/studio/models' },
+        { label: t('appShell.viewsButtons'), icon: 'i-lucide-panels-top-left', to: '/studio/views' },
+        { label: th.value ? 'ออกแบบรายงาน' : 'Report Designer', icon: 'i-lucide-printer', to: '/studio/reports' },
+        { label: th.value ? 'ระบบอัตโนมัติ' : 'Automation', icon: 'i-lucide-zap', to: '/studio/automation' },
+        { label: t('appShell.studioCopilot'), icon: 'i-lucide-sparkles', to: '/studio/copilot' },
+      ],
     },
     {
-      label: t('appShell.modelsFields'),
-      icon: 'i-lucide-database',
-      to: '/studio/models',
+      label: th.value ? 'ผู้ใช้และความปลอดภัย' : 'Users & Access',
+      icon: 'i-lucide-shield',
+      value: 'admin-access',
+      children: [
+        { label: t('appShell.rolesAccess'), icon: 'i-lucide-shield-check', to: '/admin/roles' },
+        { label: t('appShell.usersInvites'), icon: 'i-lucide-users', to: '/admin/users' },
+      ],
     },
     {
-      label: t('appShell.viewsButtons'),
-      icon: 'i-lucide-panels-top-left',
-      to: '/studio/views',
-    },
-    {
-      label: locale.value === 'th' ? 'ออกแบบรายงาน' : 'Report Designer',
-      icon: 'i-lucide-printer',
-      to: '/studio/reports',
-    },
-    {
-      label: locale.value === 'th' ? 'ระบบอัตโนมัติ' : 'Automation',
-      icon: 'i-lucide-zap',
-      to: '/studio/automation',
-    },
-    {
-      label: t('appShell.studioCopilot'),
-      icon: 'i-lucide-sparkles',
-      to: '/studio/copilot',
-    },
-    {
-      label: t('appShell.packMarketplace'),
-      icon: 'i-lucide-package',
-      to: '/studio/marketplace',
-    },
-    {
-      label: t('appShell.rolesAccess'),
-      icon: 'i-lucide-shield-check',
-      to: '/admin/roles',
-    },
-    {
-      label: t('appShell.usersInvites'),
-      icon: 'i-lucide-users',
-      to: '/admin/users',
-    },
-    {
-      label: t('appShell.companyPacks'),
-      icon: 'i-lucide-building-2',
-      to: '/admin/company',
-    },
-    {
-      label: locale.value === 'th' ? 'การเชื่อมต่อระบบ' : 'Integrations',
-      icon: 'i-lucide-plug',
-      to: '/admin/integrations',
-    },
-    {
-      label: t('appShell.planBilling'),
-      icon: 'i-lucide-credit-card',
-      to: '/admin/billing',
-    },
-    {
-      label: t('appShell.tenantControlPlane'),
-      icon: 'i-lucide-server-cog',
-      to: '/platform/tenants',
+      label: th.value ? 'องค์กรและระบบ' : 'Organization',
+      icon: 'i-lucide-building',
+      value: 'admin-org',
+      children: [
+        { label: t('appShell.companyPacks'), icon: 'i-lucide-building-2', to: '/admin/company' },
+        { label: t('appShell.packMarketplace'), icon: 'i-lucide-package', to: '/studio/marketplace' },
+        { label: th.value ? 'การเชื่อมต่อระบบ' : 'Integrations', icon: 'i-lucide-plug', to: '/admin/integrations' },
+        { label: t('appShell.planBilling'), icon: 'i-lucide-credit-card', to: '/admin/billing' },
+        { label: t('appShell.tenantControlPlane'), icon: 'i-lucide-server-cog', to: '/platform/tenants' },
+      ],
     },
   ];
+});
+
+const adminOpen = useCookie<string[]>('nexa_admin_nav_open', {
+  default: () => ['admin-studio'],
+  sameSite: 'lax',
+  maxAge: 60 * 60 * 24 * 365,
+});
+// The section holding the current page is always open, so the active entry is never hidden.
+watch(
+  () => route.path,
+  (path) => {
+    const owner = adminNavItems.value.find((g) => g.children?.some((c) => typeof c.to === 'string' && (path === c.to || path.startsWith(`${c.to}/`))));
+    const key = owner?.value;
+    if (key && !adminOpen.value.includes(key)) adminOpen.value = [...adminOpen.value, key];
+  },
+  { immediate: true },
+);
+const adminOpenModel = computed<string[]>({
+  get: () => adminOpen.value,
+  set: (v) => { adminOpen.value = Array.isArray(v) ? v : []; },
 });
 
 function mapMenuNode(node: MenuNode): NavigationMenuItem {
@@ -210,7 +202,7 @@ function mapMenuNode(node: MenuNode): NavigationMenuItem {
 }
 
 const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
-  const mapped = auth.menus.value.map(mapMenuNode);
+  const mapped = visibleMenus(auth.menus.value).map(mapMenuNode);
   const posItem: NavigationMenuItem = {
     label: locale.value === 'th' ? 'จุดขายหน้าร้าน (POS)' : 'Point of Sale',
     icon: 'i-lucide-shopping-cart',
@@ -316,6 +308,8 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
         <div class="flex flex-col gap-4">
           <UNavigationMenu
             v-if="adminNavItems.length > 0"
+            v-model="adminOpenModel"
+            type="multiple"
             :collapsed="collapsed"
             :items="adminNavItems"
             orientation="vertical"
