@@ -24,6 +24,8 @@ export interface MeResponse {
   groups: string[];
   companyId: number | null;
   companyIds: number[];
+  /** Tenant (workspace) of the session. */
+  tenant: string;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface MeResponse {
  * every right is enforced by the engine again on each call. Carries no password hash, key or token.
  */
 export async function authMe(env: Env): Promise<MeResponse> {
-  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [] };
+  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [], tenant: env.tenant };
   const security = await userSecurity(env as EnvImpl);
   const [user] = await env.sudo().withContext({ activeTest: false }).model('res.users').browse([env.uid]).read(['name']);
   return {
@@ -41,6 +43,7 @@ export async function authMe(env: Env): Promise<MeResponse> {
     companyId: security.companyId,
     // Companies this user may select in request context.
     companyIds: [...security.allowedCompanyIds].sort((a, b) => a - b),
+    tenant: env.tenant,
   };
 }
 

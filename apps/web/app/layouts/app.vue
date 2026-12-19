@@ -219,14 +219,21 @@ const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
     icon: 'i-lucide-store',
     to: '/shop',
   };
+  // POS / Storefront are custom pages, not pack menus: show them only when the user can see a menu of the
+  // backing pack (/ui/menus already filters by installed packs and the user's groups).
+  const hasPackMenu = (pack: string) => {
+    const prefix = `pack_${pack}.`;
+    const visit = (nodes: MenuNode[]): boolean => nodes.some((n) => n.xmlId.startsWith(prefix) || visit(n.children));
+    return visit(auth.menus.value);
+  };
   return [
     {
       label: t('appShell.workspace'),
       type: 'label',
     },
     ...mapped,
-    posItem,
-    shopItem,
+    ...(hasPackMenu('th_pos') ? [posItem] : []),
+    ...(hasPackMenu('th_ecommerce') ? [shopItem] : []),
   ];
 });
 
@@ -325,7 +332,7 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
         <div class="flex items-center justify-between gap-2 w-full">
           <UButton
             v-if="!collapsed"
-            :label="tenant || 'default'"
+            :label="auth.me.value?.tenant || tenant || 'default'"
             icon="i-lucide-globe"
             color="neutral"
             variant="ghost"
