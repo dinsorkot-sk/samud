@@ -42,8 +42,11 @@ const props = withDefaults(
     hideLabel?: boolean;
     displayLabel?: string;
     nodeGroups?: string[];
+    /** shown under the field (red) — e.g. a required value missing on save */
+    error?: string;
   }>(),
   {
+    error: undefined,
     disabled: false,
     hideLabel: false,
     displayLabel: undefined,
@@ -270,6 +273,8 @@ const numberStep = computed(() => {
     :name="fieldName"
     :required="fieldMeta.required && !isReadonly"
     :help="hideLabel ? undefined : fieldMeta.help"
+    :error="error || undefined"
+    :data-field="fieldName"
   >
     <UTextarea
       v-if="fieldMeta.type === 'text' || fieldMeta.type === 'html'"

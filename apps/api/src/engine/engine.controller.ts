@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, StreamableFile, UnauthorizedException, Req } from '@nestjs/common';
-import { AccessError, ButtonService, EngineError, ensureServiceTables, EnvImpl, getAction, getMenus, getView, installedModuleDefs, MailAliasService, MailQueueService, MailTemplateService, MetadataStore, ModelRegistry, ModuleService, receiveWebhook, RecordsetImpl, ReportService, userSecurity, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type FieldDef, type ModelDef, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode } from '@nexa/engine';
+import { AccessError, ButtonService, EngineError, ensureServiceTables, EnvImpl, getAction, getMenus, getView, installedModuleDefs, MailAliasService, MailQueueService, MailTemplateService, MetadataStore, ModelRegistry, ModuleService, receiveWebhook, RecordsetImpl, ReportService, runPreview, userSecurity, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type FieldDef, type ModelDef, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode } from '@nexa/engine';
 import {
   buttonRequestSchema, callRequestSchema, copyRequestSchema, createRequestSchema, defaultGetRequestSchema, domainSchema, fieldsGetRequestSchema,
-  nameSearchRequestSchema, onchangeRequestSchema, readGroupRequestSchema, readRequestSchema, searchCountRequestSchema,
+  nameSearchRequestSchema, onchangeRequestSchema, previewRequestSchema, readGroupRequestSchema, readRequestSchema, searchCountRequestSchema,
   searchReadRequestSchema, unlinkRequestSchema, writeRequestSchema, type ModelRequestContext,
 } from '@nexa/shared';
 import { z } from 'zod';
@@ -1066,6 +1066,33 @@ export class EngineController {
   async onchange(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const req = onchangeRequestSchema.parse(body);
     return { value: await (await this.model(c, model, req.context)).onchange(req.values, req.field) };
+  }
+
+  /**
+   * Values the server would compute (e.g. order totals with VAT) for the unsaved form: the create/write runs with the
+   * caller's rights inside a transaction that is always rolled back. Same code path as saving, so totals match exactly.
+   */
+  @Post('model/:model/preview')
+  @HttpCode(200)
+  async preview(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
+    const req = previewRequestSchema.parse(body);
+    const parsedModel = modelName.parse(model);
+    const env = await this.env(c, req.context?.companyIds);
+    let result: Record<string, unknown> = {};
+    const rollback = new Error('preview rollback');
+    try {
+      await runPreview(() => env.transaction(async (tx) => {
+        const m = await this.modelOnEnv(tx, parsedModel, req.context);
+        const rec = req.id ? m.browse([req.id]) : await m.create(req.values);
+        if (req.id && Object.keys(req.values).length) await rec.write(req.values);
+        const [row] = await rec.read(req.fields);
+        result = Object.fromEntries(req.fields.map((f) => [f, row?.[f] ?? null]));
+        throw rollback;
+      }));
+    } catch (err) {
+      if (err !== rollback) throw err;
+    }
+    return { values: result };
   }
 
   /**

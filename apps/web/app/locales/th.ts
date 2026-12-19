@@ -352,4 +352,21 @@ export const thMessages = {
     securitySettings: 'ตั้งค่าความปลอดภัย',
     signOut: 'ออกจากระบบ',
   },
+  // line entry + form validation
+  lines: {
+    addLine: 'เพิ่มรายการ',
+    empty: 'ยังไม่มีรายการ',
+    loadFailed: 'โหลดรายการไม่สำเร็จ',
+    delete: 'ลบรายการ',
+    tabHint: 'กด Tab ที่ช่องสุดท้ายเพื่อเพิ่มรายการใหม่',
+    totalsPending: 'ยอดรวมจะอัปเดตเมื่อกรอกรายการครบ',
+    untaxed: 'ยอดก่อนภาษี',
+    tax: 'ภาษีมูลค่าเพิ่ม (VAT)',
+    total: 'ยอดสุทธิ',
+  },
+  form: {
+    fieldRequired: 'กรุณากรอกช่องนี้',
+    requiredMissing: 'กรุณากรอก: {fields}',
+    linesIncomplete: 'มีรายการที่ยังกรอกไม่ครบ',
+  },
 };

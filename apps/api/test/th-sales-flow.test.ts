@@ -494,3 +494,31 @@ describe('th_sales V06-T2 E2E sales flow', { timeout: 60_000 }, () => {
     ).rejects.toThrow(/cannot be applied over an older install \(1\.3\.0\)/i);
   }, 240_000);
 });
+
+describe('form preview (server totals without saving)', { timeout: 60_000 }, () => {
+  it('previews a new order and an edit with the same totals as saving, and saves nothing', async () => {
+    const before = await su.model('x_sale_order').searchCount([]);
+    const lines = await su.model('x_sale_order_line').searchCount([]);
+    const line = { op: 'create', values: { x_product_id: prodId, x_name: 'Thai Silk Scarf', x_qty: 3, x_uom_id: uomId, x_tax_id: taxId, x_price_unit: 1000, x_company_id: companyId } };
+    const fields = ['x_amount_untaxed', 'x_amount_tax', 'x_amount_total'];
+    const created = await post('model/x_sale_order/preview', {
+      values: { x_partner_id: partnerId, x_user_id: salesUserId, x_currency_id: thbId, x_company_id: companyId, x_line_ids: [line] }, fields,
+    }, adminToken);
+    expect(created.status).toBe(200);
+    expect(created.body.values).toEqual({ x_amount_untaxed: 3000, x_amount_tax: 210, x_amount_total: 3210 });
+
+    const edited = await post('model/x_sale_order/preview', { id: orderId, values: { x_line_ids: [line] }, fields }, adminToken);
+    expect(edited.status).toBe(200);
+    expect((edited.body.values as Record<string, number>).x_amount_total).toBeCloseTo(5350, 2);
+
+    expect(await su.model('x_sale_order').searchCount([])).toBe(before);
+    expect(await su.model('x_sale_order_line').searchCount([])).toBe(lines);
+    const [order] = await su.model('x_sale_order').browse(orderId).read(['x_amount_total']);
+    expect(order?.x_amount_total).toBeCloseTo(2140, 2);
+  });
+
+  it('reports validation errors like a save would', async () => {
+    const res = await post('model/x_sale_order/preview', { values: { x_company_id: companyId }, fields: ['x_amount_total'] }, adminToken);
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+  });
+});

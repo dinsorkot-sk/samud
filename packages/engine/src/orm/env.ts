@@ -168,6 +168,14 @@ function newRootFrame(): TxFrame {
   frame.root = frame as TxFrame;
   return frame as TxFrame;
 }
+const previewStorage = new AsyncLocalStorage<true>();
+/**
+ * Runs `fn` as a preview: the caller rolls its transaction back afterwards, so services with effects outside the
+ * transaction (gap-allowing PostgreSQL sequences) must not draw for it — see `inPreview`.
+ */
+export function runPreview<T>(fn: () => Promise<T>): Promise<T> { return previewStorage.run(true, fn); }
+/** True inside `runPreview` (its writes are always rolled back). */
+export function inPreview(): boolean { return previewStorage.getStore() === true; }
 /** Identity of the outermost ORM transaction of the current async context (undefined outside any). */
 export function currentTransactionRoot(): object | undefined { return txStorage.getStore()?.root; }
 /** Runs `cb` once when the outermost ORM transaction of this async context has ended; false when there is none. */

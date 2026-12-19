@@ -105,6 +105,8 @@ export const writeRequestSchema = z.object({ ids: ids.min(1), values, context: m
 export const unlinkRequestSchema = z.object({ ids: ids.min(1) })
 export const callRequestSchema = z.object({ ids: ids.default([]), args: z.array(z.unknown()).max(20).default([]) })
 export const onchangeRequestSchema = z.object({ values, field: fieldName, context: modelContext })
+/** Server-computed values (totals…) of an unsaved create (no id) or edit, without saving anything. */
+export const previewRequestSchema = z.object({ id: id.optional(), values, fields: z.array(fieldName).min(1).max(20), context: modelContext })
 
 export const errorTypes = ['access', 'validation', 'conflict', 'missing', 'user', 'bad_request', 'unauthorized', 'internal'] as const
 
