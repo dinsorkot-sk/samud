@@ -41,6 +41,9 @@ export function useAuthStore() {
   });
 
   const me = useState<MeResponse | null>('nexa_me', () => null);
+  // created here, in the setup context: composables cannot be called after an await (fetchMe)
+  const localeChosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+  const localeCookie = useCookie<string>('nexa_locale', { default: () => 'en', sameSite: 'lax' });
   const menus = useState<MenuNode[]>('nexa_menus', () => []);
   const suspended = useState<boolean>('nexa_tenant_suspended', () => false);
 
@@ -80,10 +83,8 @@ export function useAuthStore() {
     suspended.value = false;
 
     // the company's language is the default; a language the user picked (LocaleSwitcher) always wins
-    const chosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
-    if (!chosen.value && profile.companyLang) {
-      const lang = profile.companyLang.toLowerCase().startsWith('th') ? 'th' : 'en';
-      useCookie<string>('nexa_locale', { sameSite: 'lax' }).value = lang;
+    if (!localeChosen.value && profile.companyLang) {
+      localeCookie.value = profile.companyLang.toLowerCase().startsWith('th') ? 'th' : 'en';
     }
 
     if (
