@@ -5,20 +5,24 @@ import type { MenuNode } from '~/composables/useAuthStore';
 const open = defineModel<boolean>('open', { default: false });
 
 const auth = useAuthStore();
+const { t } = useI18n();
+const { menuLabel } = useMenuLabel();
+// same menus as the sidebar: translated names, Technical entries only in Developer Mode
+const { visibleMenus } = useDevMode();
 
 function flattenMenuNodes(nodes: MenuNode[], parentPath?: string): CommandPaletteItem[] {
   const items: CommandPaletteItem[] = [];
   for (const node of nodes) {
     if (node.action) {
       items.push({
-        label: node.name,
+        label: menuLabel(node.name),
         suffix: parentPath,
         icon: 'i-lucide-layout-grid',
         to: `/app/${node.action}`,
       });
     }
     if (node.children.length > 0) {
-      const nextParent = parentPath ? `${parentPath} / ${node.name}` : node.name;
+      const nextParent = parentPath ? `${parentPath} / ${menuLabel(node.name)}` : menuLabel(node.name);
       items.push(...flattenMenuNodes(node.children, nextParent));
     }
   }
@@ -28,11 +32,11 @@ function flattenMenuNodes(nodes: MenuNode[], parentPath?: string): CommandPalett
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   const result: CommandPaletteGroup<CommandPaletteItem>[] = [];
 
-  const workspaceItems = flattenMenuNodes(auth.menus.value);
+  const workspaceItems = flattenMenuNodes(visibleMenus(auth.menus.value));
   if (workspaceItems.length > 0) {
     result.push({
       id: 'workspace',
-      label: 'Workspace',
+      label: t('palette.workspace'),
       items: workspaceItems,
     });
   }
@@ -40,55 +44,55 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   if (auth.isAdmin.value) {
     result.push({
       id: 'admin-studio',
-      label: 'Admin & Studio',
+      label: t('palette.adminStudio'),
       items: [
         {
-          label: 'Studio Home',
+          label: t('palette.studioHome'),
           icon: 'i-lucide-layout-dashboard',
           to: '/app',
         },
         {
-          label: 'Models',
+          label: t('palette.models'),
           icon: 'i-lucide-database',
           to: '/studio/models',
         },
         {
-          label: 'Views',
+          label: t('palette.views'),
           icon: 'i-lucide-panels-top-left',
           to: '/studio/views',
         },
         {
-          label: 'Studio Copilot',
+          label: t('palette.studioCopilot'),
           icon: 'i-lucide-sparkles',
           to: '/studio/copilot',
         },
         {
-          label: 'Pack Marketplace',
+          label: t('palette.packMarketplace'),
           icon: 'i-lucide-package',
           to: '/studio/marketplace',
         },
         {
-          label: 'Roles',
+          label: t('palette.roles'),
           icon: 'i-lucide-shield-check',
           to: '/admin/roles',
         },
         {
-          label: 'Users',
+          label: t('palette.users'),
           icon: 'i-lucide-users',
           to: '/admin/users',
         },
         {
-          label: 'Company',
+          label: t('palette.company'),
           icon: 'i-lucide-building-2',
           to: '/admin/company',
         },
         {
-          label: 'Billing',
+          label: t('palette.billing'),
           icon: 'i-lucide-credit-card',
           to: '/admin/billing',
         },
         {
-          label: 'Tenant Control Plane',
+          label: t('palette.tenantControlPlane'),
           icon: 'i-lucide-server-cog',
           to: '/platform/tenants',
         },
@@ -98,20 +102,20 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
 
   result.push({
     id: 'quick-actions',
-    label: 'Quick Actions',
+    label: t('palette.quickActions'),
     items: [
       {
-        label: 'Payment Reconciliation',
+        label: t('palette.reconciliation'),
         icon: 'i-lucide-landmark',
         to: '/app/reconciliation',
       },
       {
-        label: 'Security Settings',
+        label: t('palette.securitySettings'),
         icon: 'i-lucide-lock',
         to: '/settings/security',
       },
       {
-        label: 'Sign out',
+        label: t('palette.signOut'),
         icon: 'i-lucide-log-out',
         onSelect: () => {
           void auth.logout();
@@ -128,6 +132,6 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
   <UDashboardSearch
     v-model:open="open"
     :groups="groups"
-    placeholder="Search menus, studio, or actions..."
+    :placeholder="t('palette.placeholder')"
   />
 </template>

@@ -2244,16 +2244,7 @@
           "interval_type": "days",
           "action": "th_wholesale_delivery.stock_alert_scan",
           "user_id": {
-            "$search": {
-              "model": "res.users",
-              "domain": [
-                [
-                  "login",
-                  "=",
-                  "admin"
-                ]
-              ]
-            }
+            "$caller": "uid"
           },
           "active": true
         }

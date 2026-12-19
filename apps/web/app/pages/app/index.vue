@@ -29,10 +29,9 @@ interface FlatMenuRow {
 
 const api = useApi();
 const auth = useAuthStore();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const { devMode, visibleMenus } = useDevMode();
 const { menuLabel } = useMenuLabel();
-const th = computed(() => locale.value === 'th');
 
 // Quick Launch: search, tabs (all / pinned / one per top-level app) and pins remembered per browser.
 const search = ref('');
@@ -108,8 +107,8 @@ const flatMenus = computed<FlatMenuRow[]>(() => flattenMenus(visibleMenus(auth.m
 const tabs = computed(() => {
   const apps = [...new Set(flatMenus.value.map((r) => r.app))];
   return [
-    { value: 'all', label: th.value ? 'ทั้งหมด' : 'All' },
-    { value: 'pinned', label: `★ ${th.value ? 'ปักหมุด' : 'Pinned'} (${pinned.value.length})` },
+    { value: 'all', label: t('quick.all') },
+    { value: 'pinned', label: t('quick.pinned', { count: pinned.value.length }) },
     ...apps.map((a) => ({ value: `app:${a}`, label: a })),
   ];
 });
@@ -180,7 +179,7 @@ async function refreshWorkspace(): Promise<void> {
       <div class="flex items-center gap-2">
         <UButton
           v-if="homeAction"
-          :label="th ? 'ไปที่งานของฉัน' : 'Go to my work'"
+          :label="t('quick.goToMyWork')"
           icon="i-lucide-briefcase"
           :to="`/app/${homeAction}`"
           color="primary"
@@ -303,7 +302,7 @@ async function refreshWorkspace(): Promise<void> {
           <UInput
             v-model="search"
             icon="i-lucide-search"
-            :placeholder="th ? 'ค้นหาเมนู…' : 'Search menus…'"
+            :placeholder="t('quick.searchPlaceholder')"
             size="sm"
             class="w-full sm:max-w-xs"
           />
@@ -314,8 +313,8 @@ async function refreshWorkspace(): Promise<void> {
       <UEmpty
         v-if="flatMenus.length > 0 && visibleRows.length === 0"
         icon="i-lucide-search-x"
-        :title="activeTab === 'pinned' && !search ? (th ? 'ยังไม่มีเมนูที่ปักหมุด' : 'No pinned menus yet') : (th ? 'ไม่พบเมนู' : 'No matching menus')"
-        :description="activeTab === 'pinned' && !search ? (th ? 'กด ☆ หน้าชื่อเมนูเพื่อปักหมุดไว้ด้านบน' : 'Click ☆ next to a menu to keep it on top.') : undefined"
+        :title="activeTab === 'pinned' && !search ? t('quick.noPinnedTitle') : t('quick.noMatch')"
+        :description="activeTab === 'pinned' && !search ? t('quick.noPinnedDesc') : undefined"
       />
 
       <UEmpty
@@ -354,7 +353,7 @@ async function refreshWorkspace(): Promise<void> {
                 :color="isPinned(row.original.xmlId) ? 'warning' : 'neutral'"
                 variant="ghost"
                 size="xs"
-                :aria-label="isPinned(row.original.xmlId) ? (th ? 'เลิกปักหมุด' : 'Unpin') : (th ? 'ปักหมุด' : 'Pin')"
+                :aria-label="isPinned(row.original.xmlId) ? t('quick.unpin') : t('quick.pin')"
                 :aria-pressed="isPinned(row.original.xmlId)"
                 @click.stop="togglePin(row.original.xmlId)"
               />

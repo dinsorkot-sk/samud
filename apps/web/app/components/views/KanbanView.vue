@@ -275,7 +275,7 @@ async function moveRecord(row: Record<string, unknown>, targetKey: string): Prom
       </div>
       <span v-if="moveLocked" class="text-xs text-muted flex items-center gap-1">
         <UIcon name="i-lucide-info" class="size-3.5" />
-        {{ locale === 'th' ? 'เปลี่ยนสถานะด้วยปุ่มในเอกสาร' : 'Change the status with the buttons on the record' }}
+        {{ t('kanban.lifecycleHint') }}
       </span>
       <span class="text-xs text-muted">
         {{ columns.length }} {{ columns.length === 1 ? 'column' : 'columns' }} · {{ records.length }} {{ records.length === 1 ? 'record' : 'records' }}

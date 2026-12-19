@@ -19,6 +19,12 @@ describe('starter pack value resolution', () => {
     await expect(resolve({ $jsonText: [{ $param: 'company' }, 'B00000'] })).resolves.toBe('[3,"B00000"]');
   });
 
+  it('resolves $caller to the applying user and refuses it where no caller exists', async () => {
+    await expect(resolvePackValue({ $caller: 'uid' }, path, {}, async () => 7, async () => 11, 42)).resolves.toBe(42);
+    await expect(resolve({ $caller: 'uid' })).rejects.toThrow('seed.values.suffix: $caller is not available here');
+    await expect(resolvePackValue({ $caller: 'login' }, path, {}, async () => 7, async () => 11, 42)).rejects.toThrow('$caller supports only "uid"');
+  });
+
   it('rejects a non-array operand', async () => {
     await expect(resolve({ $concat: '/C3' })).rejects.toThrow('seed.values.suffix: $concat needs a list of parts');
   });

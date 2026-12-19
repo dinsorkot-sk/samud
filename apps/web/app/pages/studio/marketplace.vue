@@ -59,7 +59,7 @@ interface ExportedPack {
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
-const { locale } = useI18n();
+const { t, locale } = useI18n();
 const th = computed(() => locale.value === 'th');
 
 const packs = ref<PackSummary[]>([]);
@@ -165,20 +165,20 @@ async function offerManagerRole(pack: PackSummary): Promise<void> {
     const group = found.records?.[0];
     if (!group) return;
     toast.add({
-      title: `You don't have a role in ${pack.title || pack.name} yet`,
-      description: `Its menus are shown to its roles only. Join "${group.name}" to use it now, or assign roles in Users & Invites.`,
+      title: t('market.noRoleTitle', { name: pack.title || pack.name }),
+      description: t('market.noRoleDesc', { group: group.name }),
       color: 'info',
       duration: 15000,
       actions: [{
-        label: 'Add me as Manager',
+        label: t('market.addMeAsManager'),
         onClick: async () => {
           try {
             await api.post('/model/res.users/write', { ids: [uid], values: { group_ids: [{ op: 'link', id: group.id }] } });
             await auth.fetchMe();
             await auth.fetchMenus();
-            toast.add({ title: `You are now ${group.name}`, color: 'success' });
+            toast.add({ title: t('market.youAreNow', { group: group.name }), color: 'success' });
           } catch (err: unknown) {
-            toast.add({ title: 'Could not add the role', description: err instanceof ApiError ? err.message : undefined, color: 'error' });
+            toast.add({ title: t('market.addRoleFailed'), description: err instanceof ApiError ? err.message : undefined, color: 'error' });
           }
         },
       }],
@@ -358,7 +358,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
               color="success"
               variant="subtle"
               icon="i-lucide-list-checks"
-              :title="th ? `ขั้นตอนถัดไปหลังติดตั้ง ${checklistPack.title || checklistPack.name}` : `Next steps for ${checklistPack.title || checklistPack.name}`"
+              :title="t('market.nextStepsFor', { name: checklistPack.title || checklistPack.name })"
               :close="{ onClick: () => { checklistPack = null; } }"
               class="mb-4"
             >
@@ -367,7 +367,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
                   <li v-for="(item, i) in checklistPack.checklist" :key="i" class="flex items-start gap-2">
                     <UCheckbox
                       :model-value="checklistDone.includes(itemKey(checklistPack, i))"
-                      :aria-label="th ? 'ทำแล้ว' : 'Done'"
+                      :aria-label="t('market.done')"
                       @update:model-value="toggleItem(checklistPack!, i)"
                     />
                     <NuxtLink
@@ -396,8 +396,8 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
                     </div>
                     <div class="flex flex-col items-end gap-1 shrink-0">
                       <UBadge :label="`v${pack.version}`" color="info" variant="subtle" />
-                      <UBadge v-if="pack.installedVersion" :label="th ? 'ติดตั้งแล้ว' : 'Installed'" color="success" variant="subtle" size="xs" icon="i-lucide-check" />
-                      <UBadge v-if="isDemo(pack)" :label="th ? 'ข้อมูลตัวอย่าง' : 'Demo data'" color="warning" variant="subtle" size="xs" />
+                      <UBadge v-if="pack.installedVersion" :label="t('market.installed')" color="success" variant="subtle" size="xs" icon="i-lucide-check" />
+                      <UBadge v-if="isDemo(pack)" :label="t('market.demoData')" color="warning" variant="subtle" size="xs" />
                     </div>
                   </div>
 
@@ -418,7 +418,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
                 </div>
 
                 <div v-if="pack.requires?.length" class="mt-3 text-xs flex flex-wrap items-center gap-1">
-                  <span class="text-muted">{{ th ? 'ต้องมี:' : 'Requires:' }}</span>
+                  <span class="text-muted">{{ t('market.requires') }}</span>
                   <UBadge
                     v-for="dep in pack.requires"
                     :key="dep"
@@ -433,7 +433,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
                 <div class="mt-4 pt-3 border-t border-default flex flex-wrap items-center justify-end gap-2">
                   <UButton
                     v-if="pack.installedVersion && pack.checklist?.length"
-                    :label="th ? 'ขั้นตอนถัดไป' : 'Next steps'"
+                    :label="t('market.nextSteps')"
                     icon="i-lucide-list-checks"
                     size="xs"
                     color="neutral"
@@ -442,7 +442,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
                   />
                   <UButton
                     :label="missingRequirements(pack).length
-                      ? (th ? `ติดตั้งพร้อม pack ที่ต้องมี (${missingRequirements(pack).length})` : `Apply Pack + ${missingRequirements(pack).length} required`)
+                      ? t('market.applyWithRequired', { count: missingRequirements(pack).length })
                       : 'Apply Pack'"
                     icon="i-lucide-download"
                     size="xs"
