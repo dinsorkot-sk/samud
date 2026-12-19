@@ -127,9 +127,11 @@ const menuObject = z.strictObject({
   domain: z.array(z.unknown()).max(50).optional(),
   /** `defaults` (field values for new records), `lang`, or `nx_*` keys the screen reads (for example `nx_page`) */
   context: z.record(z.string(), z.unknown()).optional(),
+  /** show a work-queue counter: how many records the action's domain matches for the user; only with `model` */
+  badge: z.boolean().optional(),
 });
 const refineMenu = (m: z.infer<typeof menuObject>, ctx: z.RefinementCtx): void => {
-  if ((m.domain || m.context || m.viewTypes) && !m.model) ctx.addIssue({ code: 'custom', message: `menu '${m.id}': domain, context and viewTypes need a model` });
+  if ((m.domain || m.context || m.viewTypes || m.badge) && !m.model) ctx.addIssue({ code: 'custom', message: `menu '${m.id}': domain, context, viewTypes and badge need a model` });
   if (m.domain && nestsDeeperThan(m.domain, MAX_UI_DEPTH)) ctx.addIssue({ code: 'custom', message: `menu '${m.id}': domain is nested too deeply` });
   else if (m.domain && jsonSize(m.domain) > MAX_UI_JSON) ctx.addIssue({ code: 'custom', message: `menu '${m.id}': domain is too large` });
   if (m.context && nestsDeeperThan(m.context, MAX_UI_DEPTH)) {
@@ -1124,9 +1126,10 @@ export async function upsertMenuEntry(env: Env, handle: TenantHandle, m: MenuSpe
   const sequence = m.sequence ?? 10;
   const viewTypes = m.viewTypes ?? ['list', 'form'];
   const slug = m.slug ?? null;
+  const badge = m.badge ?? false;
   validateMenuSlug(m, menuId, await menuSiblings(db, parent, menuId), where);
-  const [before] = await db.query<{ name: string; parent: string | null; action: string | null; sequence: number; groups: string[]; slug: string | null }>({
-    text: 'SELECT name, parent, action, sequence, groups, slug FROM nx_menu WHERE xml_id = $1', params: [menuId],
+  const [before] = await db.query<{ name: string; parent: string | null; action: string | null; sequence: number; groups: string[]; slug: string | null; badge: boolean }>({
+    text: 'SELECT name, parent, action, sequence, groups, slug, badge FROM nx_menu WHERE xml_id = $1', params: [menuId],
   });
   let actionChanged = false;
   if (actionId) {
@@ -1144,13 +1147,13 @@ export async function upsertMenuEntry(env: Env, handle: TenantHandle, m: MenuSpe
     }
   }
   const same = before && before.name === m.name && before.parent === parent && before.action === actionId && Number(before.sequence) === sequence
-    && JSON.stringify(before.groups) === JSON.stringify(groups) && (before.slug ?? null) === slug;
+    && JSON.stringify(before.groups) === JSON.stringify(groups) && (before.slug ?? null) === slug && Boolean(before.badge) === badge;
   if (same) return actionChanged ? 'updated' : 'unchanged';
   await db.query({
-    text: `INSERT INTO nx_menu (module, xml_id, name, parent, action, sequence, groups, slug) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    text: `INSERT INTO nx_menu (module, xml_id, name, parent, action, sequence, groups, slug, badge) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            ON CONFLICT (xml_id) DO UPDATE SET name = EXCLUDED.name, parent = EXCLUDED.parent, action = EXCLUDED.action,
-           sequence = EXCLUDED.sequence, groups = EXCLUDED.groups, slug = EXCLUDED.slug`,
-    params: [module, menuId, m.name, parent, actionId, sequence, groups, slug],
+           sequence = EXCLUDED.sequence, groups = EXCLUDED.groups, slug = EXCLUDED.slug, badge = EXCLUDED.badge`,
+    params: [module, menuId, m.name, parent, actionId, sequence, groups, slug, badge],
   });
   return before ? 'updated' : 'created';
 }

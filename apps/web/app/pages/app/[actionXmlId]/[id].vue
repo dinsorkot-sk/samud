@@ -36,6 +36,10 @@ interface ButtonInfo {
   action: string | null;
   method: string | null;
   guard: string | null;
+  /** primary / secondary / warning / danger (from ir.button.kind) */
+  kind?: string;
+  /** question asked before running (ir.button.confirm) */
+  confirm?: string | null;
   records?: Record<number, ButtonState>;
 }
 
@@ -58,7 +62,7 @@ const toast = useToast();
 const config = useRuntimeConfig();
 const { tenant } = useTenantResolver();
 const { formatDate } = useFormatters();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { setArchived } = useArchive();
 const { canCancelPostedInvoice, canViewPaymentDetails } = useStaffRole();
 
@@ -468,8 +472,23 @@ function buttonDisplayLabel(btn: ButtonInfo | null): string {
 }
 
 function isDestructiveButton(btn: ButtonInfo): boolean {
+  // explicit metadata wins; the name heuristic stays for buttons that declare nothing
+  if (btn.confirm || btn.kind === 'danger') return true;
+  if (btn.kind && btn.kind !== 'secondary') return false;
   return requiresConfirmationButton(btn);
 }
+
+type ButtonColor = 'primary' | 'neutral' | 'warning' | 'error';
+const BUTTON_STYLE: Record<string, { color: ButtonColor; variant: 'solid' | 'outline' | 'soft' }> = {
+  primary: { color: 'primary', variant: 'solid' },
+  secondary: { color: 'neutral', variant: 'outline' },
+  warning: { color: 'warning', variant: 'soft' },
+  danger: { color: 'error', variant: 'outline' },
+};
+function buttonStyle(btn: ButtonInfo | null) {
+  return BUTTON_STYLE[btn?.kind ?? 'secondary'] ?? BUTTON_STYLE.secondary!;
+}
+const confirmDescription = computed(() => (pendingButton.value?.confirm ? localizeMessage(pendingButton.value.confirm, locale.value) : t('staff.confirmActionDesc')));
 
 function onButtonClick(btn: ButtonInfo): void {
   if (isDestructiveButton(btn)) {
@@ -638,11 +657,11 @@ async function handlePrintPdf(reportId: number): Promise<void> {
             :data-testid="`record-button-${buttonKey(btn)}`"
             :label="buttonDisplayLabel(btn)"
             size="sm"
-            color="neutral"
-            variant="outline"
+            :color="buttonStyle(btn).color"
+            :variant="buttonStyle(btn).variant"
             :disabled="!buttonState(btn).enabled || buttonRunning !== null"
             :loading="buttonRunning === buttonKey(btn)"
-            :title="buttonState(btn).message"
+            :title="buttonState(btn).message ? localizeMessage(buttonState(btn).message!, locale) : undefined"
             @click="onButtonClick(btn)"
           />
 
@@ -891,7 +910,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
     <UModal
       v-model:open="confirmModalOpen"
       :title="t('staff.confirmActionTitle', { action: buttonDisplayLabel(pendingButton) })"
-      :description="t('staff.confirmActionDesc')"
+      :description="confirmDescription"
     >
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
@@ -904,7 +923,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
           <UButton
             data-testid="confirm-action"
             :label="buttonDisplayLabel(pendingButton) || t('reconciliation.confirmBtn')"
-            color="primary"
+            :color="pendingButton?.kind === 'danger' ? 'error' : pendingButton?.kind === 'warning' ? 'warning' : 'primary'"
             :loading="buttonRunning !== null"
             @click="pendingButton && executeButton(pendingButton)"
           />

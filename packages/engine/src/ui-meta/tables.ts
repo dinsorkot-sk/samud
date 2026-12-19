@@ -31,6 +31,8 @@ export async function ensureUiTables(db: SqlDriver): Promise<void> {
     });
     // URL segment of a menu under its parent; null means derived from the xml id (menuSlug)
     await tx.query({ text: `ALTER TABLE nx_menu ADD COLUMN IF NOT EXISTS slug TEXT`, params: [] });
+    // work-queue menus show how many records their action's domain matches for the caller (e.g. "Ready to bill (5)")
+    await tx.query({ text: `ALTER TABLE nx_menu ADD COLUMN IF NOT EXISTS badge BOOLEAN NOT NULL DEFAULT false`, params: [] });
   });
 }
 

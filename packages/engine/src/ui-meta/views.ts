@@ -244,6 +244,8 @@ export interface MenuNode {
   sequence: number;
   /** URL segment under the parent, unique among all its siblings */
   slug: string;
+  /** opt-in work-queue counter: records the action's domain matches, counted with the caller's rights */
+  badge?: number;
   children: MenuNode[];
 }
 
@@ -254,12 +256,26 @@ export interface MenuNode {
 export async function getMenus(env: Env): Promise<MenuNode[]> {
   const e = env as EnvImpl;
   const can = await groupCheck(env);
-  const rows = await e.db.query<{ xml_id: string; name: string; parent: string | null; action: string | null; sequence: number; groups: string[]; slug: string | null }>({
-    text: `SELECT xml_id, name, parent, action, sequence, groups, slug FROM nx_menu ORDER BY sequence, id`, params: [],
+  const rows = await e.db.query<{ xml_id: string; name: string; parent: string | null; action: string | null; sequence: number; groups: string[]; slug: string | null; badge: boolean }>({
+    text: `SELECT xml_id, name, parent, action, sequence, groups, slug, badge FROM nx_menu ORDER BY sequence, id`, params: [],
   });
-  const actions = new Map((await e.db.query<{ xml_id: string; model: string | null }>({
-    text: `SELECT xml_id, model FROM nx_action`, params: [],
-  })).map((a) => [a.xml_id, a.model]));
+  const actionRows = await e.db.query<{ xml_id: string; model: string | null; domain: unknown }>({
+    text: `SELECT xml_id, model, domain FROM nx_action`, params: [],
+  });
+  const actions = new Map(actionRows.map((a) => [a.xml_id, a.model]));
+  const domains = new Map(actionRows.map((a) => [a.xml_id, a.domain]));
+  // a counter that cannot be computed (rights, a stale domain) is left out: it never hides the menu or fails the call
+  const countFor = async (action: string): Promise<number | undefined> => {
+    const model = actions.get(action);
+    if (!model) return undefined;
+    const raw = domains.get(action);
+    const domain = (typeof raw === 'string' ? JSON.parse(raw) : raw ?? []) as Domain;
+    try {
+      return await env.model(model).searchCount(domain);
+    } catch {
+      return undefined;
+    }
+  };
   const readable = async (model: string | null | undefined) => {
     if (!model) return true;
     try {
@@ -293,7 +309,8 @@ export async function getMenus(env: Env): Promise<MenuNode[]> {
       if (r.action && (!actions.has(r.action) || !(await readable(actions.get(r.action))))) continue;
       const children = await build(r.xml_id, depth + 1);
       if (!r.action && !children.length) continue;
-      out.push({ xmlId: r.xml_id, name: r.name, ...(r.action ? { action: r.action } : {}), sequence: r.sequence, slug: slugOf.get(r.xml_id)!, children });
+      const badge = r.badge && r.action ? await countFor(r.action) : undefined;
+      out.push({ xmlId: r.xml_id, name: r.name, ...(r.action ? { action: r.action } : {}), sequence: r.sequence, slug: slugOf.get(r.xml_id)!, ...(badge !== undefined ? { badge } : {}), children });
     }
     return out;
   };

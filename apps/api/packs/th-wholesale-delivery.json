@@ -2675,7 +2675,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "primary"
         }
       }
     },
@@ -2757,7 +2758,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "primary"
         }
       }
     },
@@ -2830,7 +2832,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "warning",
+          "confirm": "ตีกลับให้ฝ่ายจัดเตรียมแก้ไข? / Send this order back to the prep team?"
         }
       }
     },
@@ -2908,7 +2912,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "primary",
+          "confirm": "ยืนยันออกบิล? ระบบจะตัดสต็อกและออกใบแจ้งหนี้ทันที / Confirm and bill? Stock is deducted and the invoice is posted right away."
         }
       }
     },
@@ -2981,7 +2987,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "primary"
         }
       }
     },
@@ -3052,7 +3059,9 @@
                 }
               ]
             }
-          ]
+          ],
+          "kind": "danger",
+          "confirm": "ยกเลิกใบจัดเตรียมนี้? ยกเลิกแล้วย้อนกลับไม่ได้ / Cancel this prep order? This cannot be undone."
         }
       }
     },
@@ -3126,6 +3135,91 @@
     },
     {
       "menu": {
+        "id": "queue_to_pack",
+        "name": "To Pack",
+        "parent": "wholesale_root",
+        "model": "x_prep_order",
+        "sequence": 21,
+        "groups": [
+          "th_wholesale_delivery.prep",
+          "th_wholesale_delivery.manager",
+          "th_wholesale_delivery.owner"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "domain": [
+          [
+            "x_state",
+            "in",
+            [
+              "pending",
+              "packing"
+            ]
+          ]
+        ],
+        "badge": true
+      }
+    },
+    {
+      "menu": {
+        "id": "queue_ready_to_bill",
+        "name": "Ready to Bill",
+        "parent": "wholesale_root",
+        "model": "x_prep_order",
+        "sequence": 22,
+        "groups": [
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.manager",
+          "th_wholesale_delivery.owner"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "domain": [
+          [
+            "x_state",
+            "in",
+            [
+              "ready_for_billing"
+            ]
+          ]
+        ],
+        "badge": true
+      }
+    },
+    {
+      "menu": {
+        "id": "queue_to_deliver",
+        "name": "To Deliver",
+        "parent": "wholesale_root",
+        "model": "x_prep_order",
+        "sequence": 23,
+        "groups": [
+          "th_wholesale_delivery.driver",
+          "th_wholesale_delivery.manager",
+          "th_wholesale_delivery.owner"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "domain": [
+          [
+            "x_state",
+            "in",
+            [
+              "billed"
+            ]
+          ]
+        ],
+        "badge": true
+      }
+    },
+    {
+      "menu": {
         "id": "stock_alerts",
         "name": "Stock Alerts",
         "parent": "wholesale_root",
@@ -3140,7 +3234,18 @@
         "viewTypes": [
           "list",
           "form"
-        ]
+        ],
+        "domain": [
+          [
+            "x_state",
+            "in",
+            [
+              "open",
+              "acknowledged"
+            ]
+          ]
+        ],
+        "badge": true
       }
     },
     {

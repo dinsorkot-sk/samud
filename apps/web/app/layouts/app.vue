@@ -197,6 +197,7 @@ const adminOpenModel = computed<string[]>({
 function mapMenuNode(node: MenuNode): NavigationMenuItem {
   return {
     label: menuLabel(node.name),
+    ...(node.badge ? { badge: { label: String(node.badge), color: 'primary' as const, variant: 'subtle' as const, size: 'sm' as const } } : {}),
     to: node.action ? `/app/${node.action}` : undefined,
     children: node.children.length > 0 ? node.children.map(mapMenuNode) : undefined,
   };

@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
-import { ReportService, ServerActionService } from '@nexa/engine';
+import { ReportService, ServerActionService, getMenus, type MenuNode } from '@nexa/engine';
+import { uiButtons } from '../src/engine/ui-buttons';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -407,6 +408,28 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     alerts = await alertsOf(salt, 'dead_stock');
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.x_state).toBe('resolved');
+  });
+
+  it('shows work-queue counters per role and coloured buttons with confirmations', async () => {
+    const prep = await makeUser('wd.prep.badge', 'th_wholesale_delivery.prep');
+    const acct = await makeUser('wd.acct.badge', 'th_wholesale_delivery.accounting');
+    const flat = (nodes: MenuNode[]): MenuNode[] => nodes.flatMap((n) => [n, ...flat(n.children)]);
+    const badgeOf = async (env: Env, id: string) => flat(await getMenus(env)).find((m) => m.xmlId === `pack_th_wholesale_delivery.menu_${id}`);
+    const before = (await badgeOf(prep, 'queue_to_pack'))?.badge ?? 0;
+    const shop = await makeProfile('Badge Shop', { x_billing_method: 'transfer' });
+    const [orderId] = (await handle.env({ uid: 1 }).model('x_prep_order').create({ x_name: 'PREP-BADGE', x_company_id: mainCompanyId, x_customer_profile_id: shop })).ids;
+    expect((await badgeOf(prep, 'queue_to_pack'))?.badge).toBe(before + 1);
+    // the accounting queue is not a prep menu, and prep's queue is not accounting's
+    expect(await badgeOf(prep, 'queue_ready_to_bill')).toBeUndefined();
+    expect(typeof (await badgeOf(acct, 'queue_ready_to_bill'))?.badge).toBe('number');
+    expect(await badgeOf(acct, 'queue_to_pack')).toBeUndefined();
+
+    const { buttons } = await uiButtons(prep, 'x_prep_order', [orderId!]);
+    const byAction = Object.fromEntries(buttons.map((b) => [b.action, b]));
+    expect(byAction['th_wholesale_delivery.prep_order_start_packing']).toMatchObject({ kind: 'primary', confirm: null });
+    expect(byAction['th_wholesale_delivery.prep_order_cancel']).toMatchObject({ kind: 'danger' });
+    expect(byAction['th_wholesale_delivery.prep_order_cancel']!.confirm).toMatch(/ยกเลิก.* \/ Cancel/);
+    expect(byAction['th_wholesale_delivery.prep_order_bill']).toMatchObject({ kind: 'primary' });
   });
 
   it('separates order admin, stock keeper and read-only owner roles', async () => {

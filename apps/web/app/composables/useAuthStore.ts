@@ -15,6 +15,8 @@ export interface MenuNode {
   action?: string;
   sequence: number;
   slug: string;
+  /** work-queue counter (menus that opt in) */
+  badge?: number;
   children: MenuNode[];
 }
 
