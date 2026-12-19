@@ -63,7 +63,7 @@ test.describe('UX: Marketplace, language and Developer Mode', () => {
     await langField.locator('button, [role="combobox"]').first().click();
     await page.getByRole('option', { name: /ไทย \(TH\)/ }).click();
     await page.getByRole('button', { name: 'Save Company' }).click();
-    await expect(page.getByText('Company saved')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Company saved', { exact: true })).toBeVisible({ timeout: 15_000 });
 
     // a user who never chose a language follows the company
     await page.context().clearCookies({ name: 'nexa_locale_chosen' });
