@@ -1,0 +1,1072 @@
+{
+  "name": "th_wholesale_delivery_demo",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Wholesale & Daily Delivery — Demo Data",
+  "description": "Demo customers (profiles, specs, drop-off notes, credit terms), 10 fresh-food products, 3 pending prep orders, and a Load Demo Stock button (units, reorder rules, opening stock). Do not install on production.",
+  "modules": [
+    "base"
+  ],
+  "requires": {
+    "packs": [
+      "th_wholesale_delivery"
+    ]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_demo_stock_requested",
+        "type": "boolean",
+        "label": "Demo Stock Requested"
+      }
+    },
+    {
+      "record": {
+        "id": "demo_config",
+        "model": "x_wholesale_config",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "Demo Settings",
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_promptpay_id": "0812345678",
+          "x_dead_stock_days": 30
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_pork_belly",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "หมูสามชั้น / Pork Belly",
+          "x_type": "product",
+          "x_list_price": 165,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_pork_belly",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "หมูสามชั้น / Pork Belly",
+          "x_template_id": {
+            "$ref": "demo_tmpl_pork_belly"
+          },
+          "x_list_price": 165,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_pork_shoulder",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "สันคอหมู / Pork Shoulder",
+          "x_type": "product",
+          "x_list_price": 150,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_pork_shoulder",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "สันคอหมู / Pork Shoulder",
+          "x_template_id": {
+            "$ref": "demo_tmpl_pork_shoulder"
+          },
+          "x_list_price": 150,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_chicken_breast",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "อกไก่ / Chicken Breast",
+          "x_type": "product",
+          "x_list_price": 85,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_chicken_breast",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "อกไก่ / Chicken Breast",
+          "x_template_id": {
+            "$ref": "demo_tmpl_chicken_breast"
+          },
+          "x_list_price": 85,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_chicken_thigh",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "สะโพกไก่ / Chicken Thigh",
+          "x_type": "product",
+          "x_list_price": 75,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_chicken_thigh",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "สะโพกไก่ / Chicken Thigh",
+          "x_template_id": {
+            "$ref": "demo_tmpl_chicken_thigh"
+          },
+          "x_list_price": 75,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_beef_brisket",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "เนื้อติดมัน / Beef Brisket",
+          "x_type": "product",
+          "x_list_price": 320,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_beef_brisket",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "เนื้อติดมัน / Beef Brisket",
+          "x_template_id": {
+            "$ref": "demo_tmpl_beef_brisket"
+          },
+          "x_list_price": 320,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_shrimp",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "กุ้งขาว / White Shrimp",
+          "x_type": "product",
+          "x_list_price": 260,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_shrimp",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "กุ้งขาว / White Shrimp",
+          "x_template_id": {
+            "$ref": "demo_tmpl_shrimp"
+          },
+          "x_list_price": 260,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_squid",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ปลาหมึก / Squid",
+          "x_type": "product",
+          "x_list_price": 190,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_squid",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ปลาหมึก / Squid",
+          "x_template_id": {
+            "$ref": "demo_tmpl_squid"
+          },
+          "x_list_price": 190,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_egg_tray",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ไข่ไก่ เบอร์ 2 (แผง 30) / Eggs No.2 tray",
+          "x_type": "product",
+          "x_list_price": 120,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_egg_tray",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ไข่ไก่ เบอร์ 2 (แผง 30) / Eggs No.2 tray",
+          "x_template_id": {
+            "$ref": "demo_tmpl_egg_tray"
+          },
+          "x_list_price": 120,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_cabbage",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "กะหล่ำปลี / Cabbage",
+          "x_type": "product",
+          "x_list_price": 30,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_cabbage",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "กะหล่ำปลี / Cabbage",
+          "x_template_id": {
+            "$ref": "demo_tmpl_cabbage"
+          },
+          "x_list_price": 30,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_tmpl_fish_sauce",
+        "model": "x_product_template",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "น้ำปลา (ลัง 12) / Fish Sauce case",
+          "x_type": "product",
+          "x_list_price": 420,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_product_fish_sauce",
+        "model": "x_product",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "น้ำปลา (ลัง 12) / Fish Sauce case",
+          "x_template_id": {
+            "$ref": "demo_tmpl_fish_sauce"
+          },
+          "x_list_price": 420,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_partner_pa_daeng",
+        "model": "res.partner",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "name": "ร้านข้าวมันไก่ป้าแดง",
+          "phone": "081-111-2201"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_profile_pa_daeng",
+        "model": "x_customer_profile",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ร้านข้าวมันไก่ป้าแดง",
+          "x_partner_id": {
+            "$ref": "demo_partner_pa_daeng"
+          },
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_contact_phone": "081-111-2201",
+          "x_delivery_window": "05:00-06:00",
+          "x_drop_off_note": "วางในตู้แช่สีฟ้าหลังร้าน กุญแจอยู่ใต้กระถาง",
+          "x_billing_method": "credit",
+          "x_credit_limit": 30000,
+          "x_credit_days": 15,
+          "x_route_zone": "Zone A - ตลาดเช้า",
+          "x_location_url": "https://maps.google.com/?q=13.7563,100.5018",
+          "x_product_spec": "ไม่เอาหนัง ตัดแต่งมันออก แพ็คถุงละ 2 กก.; เบอร์ 2 เท่านั้น ห้ามร้าว"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_pa_daeng_0",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_pa_daeng"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_chicken_breast"
+          },
+          "x_spec": "ไม่เอาหนัง ตัดแต่งมันออก แพ็คถุงละ 2 กก.",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 80
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_pa_daeng_1",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_pa_daeng"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_egg_tray"
+          },
+          "x_spec": "เบอร์ 2 เท่านั้น ห้ามร้าว",
+          "x_pricing_mode": "unit",
+          "x_price_unit": 115
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_partner_som_tam",
+        "model": "res.partner",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "name": "ส้มตำเจ๊หน่อย",
+          "phone": "081-111-2202"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_profile_som_tam",
+        "model": "x_customer_profile",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ส้มตำเจ๊หน่อย",
+          "x_partner_id": {
+            "$ref": "demo_partner_som_tam"
+          },
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_contact_phone": "081-111-2202",
+          "x_delivery_window": "06:00-07:00",
+          "x_drop_off_note": "ส่งที่ประตูหลัง โทรก่อนถึง 5 นาที",
+          "x_billing_method": "transfer",
+          "x_credit_limit": 0,
+          "x_credit_days": 30,
+          "x_route_zone": "Zone A - ตลาดเช้า",
+          "x_location_url": "https://maps.google.com/?q=13.7590,100.5070",
+          "x_product_spec": "หัวแน่น ไม่เอาใบเหี่ยว"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_som_tam_0",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_som_tam"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_cabbage"
+          },
+          "x_spec": "หัวแน่น ไม่เอาใบเหี่ยว",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 28
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_partner_moo_kata",
+        "model": "res.partner",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "name": "หมูกระทะลุงชัย",
+          "phone": "081-111-2203"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_profile_moo_kata",
+        "model": "x_customer_profile",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "หมูกระทะลุงชัย",
+          "x_partner_id": {
+            "$ref": "demo_partner_moo_kata"
+          },
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_contact_phone": "081-111-2203",
+          "x_delivery_window": "14:00-15:00",
+          "x_drop_off_note": "วางที่เคาน์เตอร์ครัว ให้พนักงานเซ็นรับ",
+          "x_billing_method": "credit",
+          "x_credit_limit": 50000,
+          "x_credit_days": 30,
+          "x_route_zone": "Zone B - ถนนใหญ่",
+          "x_location_url": "https://maps.google.com/?q=13.7420,100.5300",
+          "x_product_spec": "สไลซ์ 3 มม. เรียงถาด ไม่เอาหนัง; สไลซ์ 3 มม. หมักไม่ได้; ตัดเป็นวง ล้างสะอาด"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_moo_kata_0",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_moo_kata"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_pork_belly"
+          },
+          "x_spec": "สไลซ์ 3 มม. เรียงถาด ไม่เอาหนัง",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 160
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_moo_kata_1",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_moo_kata"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_pork_shoulder"
+          },
+          "x_spec": "สไลซ์ 3 มม. หมักไม่ได้",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 145
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_moo_kata_2",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_moo_kata"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_squid"
+          },
+          "x_spec": "ตัดเป็นวง ล้างสะอาด",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 185
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_partner_hotel",
+        "model": "res.partner",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "name": "โรงแรมริมน้ำ (ครัวกลาง)",
+          "phone": "081-111-2204"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_profile_hotel",
+        "model": "x_customer_profile",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "โรงแรมริมน้ำ (ครัวกลาง)",
+          "x_partner_id": {
+            "$ref": "demo_partner_hotel"
+          },
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_contact_phone": "081-111-2204",
+          "x_delivery_window": "07:00-08:00",
+          "x_drop_off_note": "ลงของที่ท่ารับของ B1 แจ้ง รปภ.",
+          "x_billing_method": "credit",
+          "x_credit_limit": 150000,
+          "x_credit_days": 30,
+          "x_route_zone": "Zone C - ริมแม่น้ำ",
+          "x_location_url": "https://maps.google.com/?q=13.7270,100.5130",
+          "x_product_spec": "หั่นก้อน 3x3 ซม. แพ็คสุญญากาศ; ไซส์ 40 ตัว/กก. แกะเปลือกไว้หาง; ถอดกระดูก ติดหนัง"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_hotel_0",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_hotel"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_beef_brisket"
+          },
+          "x_spec": "หั่นก้อน 3x3 ซม. แพ็คสุญญากาศ",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 310
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_hotel_1",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_hotel"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_shrimp"
+          },
+          "x_spec": "ไซส์ 40 ตัว/กก. แกะเปลือกไว้หาง",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 255
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_hotel_2",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_hotel"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_chicken_thigh"
+          },
+          "x_spec": "ถอดกระดูก ติดหนัง",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 75
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_partner_noodle",
+        "model": "res.partner",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "name": "ก๋วยเตี๋ยวเรือโกเล็ก",
+          "phone": "081-111-2205"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_profile_noodle",
+        "model": "x_customer_profile",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "ก๋วยเตี๋ยวเรือโกเล็ก",
+          "x_partner_id": {
+            "$ref": "demo_partner_noodle"
+          },
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_contact_phone": "081-111-2205",
+          "x_delivery_window": "05:30-06:30",
+          "x_drop_off_note": "วางบนโต๊ะสแตนเลสหน้าร้าน",
+          "x_billing_method": "cash",
+          "x_credit_limit": 0,
+          "x_credit_days": 30,
+          "x_route_zone": "Zone B - ถนนใหญ่",
+          "x_location_url": "https://maps.google.com/?q=13.7480,100.5250",
+          "x_product_spec": "บดหยาบ ถุงละ 1 กก.; ยี่ห้อเดิมเท่านั้น"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_noodle_0",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_noodle"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_pork_shoulder"
+          },
+          "x_spec": "บดหยาบ ถุงละ 1 กก.",
+          "x_pricing_mode": "weight",
+          "x_price_unit": 150
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_spec_noodle_1",
+        "model": "x_customer_spec_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_profile_id": {
+            "$ref": "demo_profile_noodle"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_fish_sauce"
+          },
+          "x_spec": "ยี่ห้อเดิมเท่านั้น",
+          "x_pricing_mode": "unit",
+          "x_price_unit": 420
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0001",
+        "model": "x_prep_order",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "DEMO-0001",
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_customer_profile_id": {
+            "$ref": "demo_profile_pa_daeng"
+          },
+          "x_order_source": "line_oa",
+          "x_delivery_sequence": 1
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0001_chicken_breast",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0001"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_chicken_breast"
+          },
+          "x_qty_ordered": 12
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0001_egg_tray",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0001"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_egg_tray"
+          },
+          "x_qty_ordered": 5
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0002",
+        "model": "x_prep_order",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "DEMO-0002",
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_customer_profile_id": {
+            "$ref": "demo_profile_moo_kata"
+          },
+          "x_order_source": "line_group",
+          "x_delivery_sequence": 3
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0002_pork_belly",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0002"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_pork_belly"
+          },
+          "x_qty_ordered": 20
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0002_pork_shoulder",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0002"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_pork_shoulder"
+          },
+          "x_qty_ordered": 15
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0002_squid",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0002"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_squid"
+          },
+          "x_qty_ordered": 5
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0003",
+        "model": "x_prep_order",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "DEMO-0003",
+          "x_company_id": {
+            "$param": "company"
+          },
+          "x_customer_profile_id": {
+            "$ref": "demo_profile_hotel"
+          },
+          "x_order_source": "phone",
+          "x_delivery_sequence": 4
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0003_beef_brisket",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0003"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_beef_brisket"
+          },
+          "x_qty_ordered": 8
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0003_shrimp",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0003"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_shrimp"
+          },
+          "x_qty_ordered": 6
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "demo_prep_demo_0003_chicken_thigh",
+        "model": "x_prep_order_line",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_prep_order_id": {
+            "$ref": "demo_prep_demo_0003"
+          },
+          "x_product_id": {
+            "$ref": "demo_product_chicken_thigh"
+          },
+          "x_qty_ordered": 10
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_demo_load_stock",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_wholesale_delivery_demo.load_stock_run",
+          "name": "Load demo stock (system)",
+          "model_name": "x_wholesale_config",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\n// Demo products: unit, opening stock and reorder minimum.\nconst DEMO = {\"หมูสามชั้น / Pork Belly\": {\"uom\": \"kg\", \"qty\": 80, \"min\": 30}, \"สันคอหมู / Pork Shoulder\": {\"uom\": \"kg\", \"qty\": 60, \"min\": 25}, \"อกไก่ / Chicken Breast\": {\"uom\": \"kg\", \"qty\": 100, \"min\": 40}, \"สะโพกไก่ / Chicken Thigh\": {\"uom\": \"kg\", \"qty\": 35, \"min\": 40}, \"เนื้อติดมัน / Beef Brisket\": {\"uom\": \"kg\", \"qty\": 25, \"min\": 10}, \"กุ้งขาว / White Shrimp\": {\"uom\": \"kg\", \"qty\": 20, \"min\": 15}, \"ปลาหมึก / Squid\": {\"uom\": \"kg\", \"qty\": 18, \"min\": 10}, \"ไข่ไก่ เบอร์ 2 (แผง 30) / Eggs No.2 tray\": {\"uom\": \"Units\", \"qty\": 50, \"min\": 20}, \"กะหล่ำปลี / Cabbage\": {\"uom\": \"kg\", \"qty\": 70, \"min\": 20}, \"น้ำปลา (ลัง 12) / Fish Sauce case\": {\"uom\": \"Units\", \"qty\": 15, \"min\": 0}};\nfor (const cfg of env.model('x_wholesale_config').search([['id', 'in', records.ids]], { fields: ['x_company_id'] })) {\n  const companyId = idOf(cfg.x_company_id);\n  const [stock] = env.model('x_stock_location').search([['x_usage', '=', 'internal'], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n  const [vendor] = env.model('x_stock_location').search([['x_usage', '=', 'supplier'], ['x_company_id', '=', companyId]], { fields: ['id'], limit: 1 });\n  if (!stock || !vendor) raise('Missing internal or vendor stock location. / ไม่พบคลังสินค้าหรือคลังผู้ขาย');\n  const uomOf = {};\n  for (const u of env.model('x_uom').search([['x_name', 'in', ['kg', 'Units']], ['x_company_id', '=', companyId]], { fields: ['id', 'x_name'] })) uomOf[u.x_name] = u.id;\n  const products = env.model('x_product').search([['x_name', 'in', Object.keys(DEMO)], ['x_company_id', '=', companyId]], { fields: ['id', 'x_name', 'x_uom_id', 'x_template_id'] });\n  for (const p of products) {\n    const uom = uomOf[DEMO[p.x_name].uom];\n    if (uom && !idOf(p.x_uom_id)) {\n      env.model('x_product').write([p.id], { x_uom_id: uom });\n      if (idOf(p.x_template_id)) env.model('x_product_template').write([idOf(p.x_template_id)], { x_uom_id: uom });\n      p.x_uom_id = uom;\n    }\n    const min = DEMO[p.x_name].min;\n    if (min > 0 && !env.model('x_stock_reorder_rule').search([['x_product_id', '=', p.id], ['x_location_id', '=', stock.id]], { fields: ['id'], limit: 1 }).length) {\n      env.model('x_stock_reorder_rule').create({ x_product_id: p.id, x_location_id: stock.id, x_company_id: companyId, x_min_qty: min, x_max_qty: min * 3 });\n    }\n  }\n  const quants = products.length ? env.model('x_stock_quant').search([['x_product_id', 'in', products.map((p) => p.id)], ['x_location_id', '=', stock.id]], { fields: ['x_product_id', 'x_qty'] }) : [];\n  const have = {};\n  for (const q of quants) have[idOf(q.x_product_id)] = (have[idOf(q.x_product_id)] || 0) + Number(q.x_qty || 0);\n  const todo = products.filter((p) => !(have[p.id] > 0));\n  if (!todo.length) continue;\n  const pickingId = env.model('x_stock_picking').create({ x_picking_type: 'incoming', x_location_id: vendor.id, x_location_dest_id: stock.id, x_origin: 'Wholesale demo stock', x_company_id: companyId })[0];\n  for (const p of todo) env.model('x_stock_move').create({ x_picking_id: pickingId, x_name: 'Demo stock ' + p.x_name, x_product_id: p.id, x_uom_id: idOf(p.x_uom_id), x_qty: DEMO[p.x_name].qty, x_price_unit: 0, x_location_id: vendor.id, x_location_dest_id: stock.id, x_company_id: companyId });\n  env.model('x_stock_picking').write([pickingId], { x_validate_requested: true });\n}\nenv.model('x_wholesale_config').write(records.ids, { x_demo_stock_requested: false });\n",
+          "automation_only": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_demo_request_stock",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_wholesale_delivery_demo.load_stock",
+          "name": "Load Demo Stock",
+          "model_name": "x_wholesale_config",
+          "type": "script",
+          "code": "env.model('x_wholesale_config').write(records.ids, { x_demo_stock_requested: true });\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_demo_load_stock",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_wholesale_config\", \"x_product\", \"x_product_template\", \"x_uom\", \"x_stock_location\", \"x_stock_reorder_rule\", \"x_stock_quant\", \"x_stock_picking\", \"x_stock_move\"]",
+          "key": "th_wholesale_delivery_demo.load_stock_run",
+          "name": "Demo: load stock on request",
+          "model_name": "x_wholesale_config",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_demo_stock_requested",
+                "=",
+                true
+              ]
+            ]
+          },
+          "action": "th_wholesale_delivery_demo.load_stock_run"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_demo_load_stock",
+        "model": "ir.button",
+        "values": {
+          "name": "Load Demo Stock",
+          "model_name": "x_wholesale_config",
+          "action": "th_wholesale_delivery_demo.load_stock",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_wholesale_delivery.manager"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_system"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
