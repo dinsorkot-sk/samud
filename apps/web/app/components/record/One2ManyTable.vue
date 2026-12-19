@@ -183,8 +183,9 @@ async function loadMetadataAndRows(): Promise<void> {
   }
 }
 
+// a string key: the parent passes a fresh array on every render, which must not reload (and drop unsaved lines)
 watch(
-  () => [props.comodel, props.recordIds.join(',')] as const,
+  () => `${props.comodel}|${props.recordIds.join(',')}`,
   () => {
     void loadMetadataAndRows();
   },

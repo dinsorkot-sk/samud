@@ -396,6 +396,14 @@ async function loadForm(): Promise<void> {
         return;
       }
       formValues.value = { ...rec };
+      // totals the form view does not show as fields (e.g. VAT) still belong in the summary under the lines
+      const extra = summaryFieldNames.value.map((f) => f.name).filter((f) => !(f in rec));
+      if (extra.length) {
+        const totals = await api.post<{ records: Array<Record<string, unknown>> }>(
+          `/model/${action.model}/read`, { ids: [numericId.value], fields: extra },
+        ).catch(() => null);
+        previewValues.value = totals?.records[0] ?? {};
+      }
     }
   } catch (err: unknown) {
     if (isPermissionDeniedError(err)) {
