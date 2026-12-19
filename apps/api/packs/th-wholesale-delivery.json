@@ -873,6 +873,101 @@
     },
     {
       "model": {
+        "name": "x_wholesale_config",
+        "description": "Wholesale Delivery Settings"
+      }
+    },
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_name",
+        "type": "char",
+        "label": "Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_promptpay_id",
+        "type": "char",
+        "label": "PromptPay ID (mobile or Tax ID)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_dead_stock_days",
+        "type": "integer",
+        "label": "Dead Stock After (days)",
+        "default": 30
+      }
+    },
+    {
+      "field": {
+        "model": "x_wholesale_config",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_wholesale_config",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_wholesale_config",
+        "field": "x_active"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_promptpay_payload",
+        "type": "char",
+        "label": "PromptPay QR Payload"
+      }
+    },
+    {
+      "field": {
+        "model": "x_sale_order",
+        "name": "x_wd_confirm_requested",
+        "type": "boolean",
+        "label": "Wholesale: Confirm Requested"
+      }
+    },
+    {
+      "field": {
+        "model": "x_sale_delivery",
+        "name": "x_wd_validate_requested",
+        "type": "boolean",
+        "label": "Wholesale: Validate Requested"
+      }
+    },
+    {
+      "field": {
+        "model": "x_sale_invoice",
+        "name": "x_wd_post_requested",
+        "type": "boolean",
+        "label": "Wholesale: Post Requested"
+      }
+    },
+    {
+      "model": {
         "name": "x_stock_alert",
         "description": "Low Stock & Dead Stock Alerts"
       }
@@ -1465,6 +1560,233 @@
     },
     {
       "record": {
+        "id": "action_prep_order_bill_post",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_wholesale_delivery.prep_order_bill_post",
+          "name": "Bill prep order: sales order, stock deduction, posted invoice, PromptPay QR",
+          "model_name": "x_prep_order",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\nconst r2 = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst tlv = (tag, value) => tag + String(value.length).padStart(2, '0') + value;\nconst crc16 = (s) => {\n  let crc = 0xffff;\n  for (let i = 0; i < s.length; i += 1) {\n    crc ^= (s.charCodeAt(i) & 0xff) << 8;\n    for (let b = 0; b < 8; b += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;\n  }\n  return crc.toString(16).toUpperCase().padStart(4, '0');\n};\nconst promptpay = (target, amount) => {\n  const digits = String(target || '').replace(/[^0-9]/g, '');\n  let sub = null;\n  let id = null;\n  if (/^0\\d{9}$/.test(digits)) { sub = '01'; id = '0066' + digits.slice(1); }\n  else if (/^66\\d{9}$/.test(digits)) { sub = '01'; id = '00' + digits; }\n  else if (/^0066\\d{9}$/.test(digits)) { sub = '01'; id = digits; }\n  else if (/^\\d{13}$/.test(digits)) { sub = '02'; id = digits; }\n  else raise('Invalid PromptPay ID in Wholesale Delivery Settings: use a 10-digit mobile or 13-digit Tax ID. / รหัสพร้อมเพย์ในการตั้งค่าไม่ถูกต้อง');\n  const body = tlv('00', '01') + tlv('01', '12') + tlv('29', tlv('00', 'A000000677010111') + tlv(sub, id)) + tlv('53', '764') + tlv('54', r2(amount).toFixed(2)) + tlv('58', 'TH') + '6304';\n  return body + crc16(body);\n};\nconst orders = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_state', 'x_invoice_id', 'x_sale_order_id', 'x_customer_profile_id', 'x_company_id'] });\nfor (const prep of orders) {\n  if (prep.x_state !== 'billed' || idOf(prep.x_invoice_id)) continue;\n  const companyId = idOf(prep.x_company_id);\n  const [profile] = env.model('x_customer_profile').search([['id', '=', idOf(prep.x_customer_profile_id)]], { fields: ['x_partner_id'], limit: 1, activeTest: false });\n  const partnerId = profile ? idOf(profile.x_partner_id) : false;\n  if (!partnerId) raise('Customer profile has no customer. / โปรไฟล์ลูกค้าไม่มีข้อมูลลูกค้า');\n  const lines = env.model('x_prep_order_line').search([['x_prep_order_id', '=', prep.id]], { fields: ['x_product_id', 'x_uom_id', 'x_qty_ordered', 'x_actual_weight_kg', 'x_pricing_mode', 'x_price_unit', 'x_spec'], order: 'id' });\n  const productIds = lines.map((l) => idOf(l.x_product_id));\n  const names = {};\n  for (const p of env.model('x_product').search([['id', 'in', productIds]], { fields: ['id', 'x_name'], activeTest: false })) names[p.id] = p.x_name;\n  // 1. Sales order with the prepared quantities (actual weight or ordered qty) at the agreed prices.\n  const saleId = env.model('x_sale_order').create({\n    x_name: prep.x_name, x_partner_id: partnerId, x_company_id: companyId, x_note: 'Wholesale prep ' + prep.x_name,\n    x_line_ids: lines.map((l) => ({ op: 'create', values: {\n      x_product_id: idOf(l.x_product_id), x_name: names[idOf(l.x_product_id)] || '', x_uom_id: idOf(l.x_uom_id),\n      x_qty: l.x_pricing_mode === 'unit' ? Number(l.x_qty_ordered || 0) : Number(l.x_actual_weight_kg || 0),\n      x_price_unit: Number(l.x_price_unit || 0), x_company_id: companyId,\n    } })),\n  })[0];\n  // 2. Confirm (th_sales creates the delivery), then validate the delivery: stock leaves the warehouse and COGS posts.\n  env.model('x_sale_order').write([saleId], { x_wd_confirm_requested: true });\n  const [so] = env.model('x_sale_order').search([['id', '=', saleId]], { fields: ['x_state', 'x_delivery_id', 'x_currency_id'], limit: 1 });\n  if (!so || so.x_state !== 'sale' || !idOf(so.x_delivery_id)) raise('Could not confirm the sales order. / ไม่สามารถยืนยันใบสั่งขายได้');\n  const deliveryId = idOf(so.x_delivery_id);\n  env.model('x_sale_delivery').write([deliveryId], { x_wd_validate_requested: true });\n  const [dl] = env.model('x_sale_delivery').search([['id', '=', deliveryId]], { fields: ['x_state'], limit: 1 });\n  if (!dl || dl.x_state !== 'done') raise('Could not deduct stock for this bill. / ไม่สามารถตัดสต็อกสำหรับบิลนี้ได้');\n  // 3. Invoice the order and post it (receivable, revenue, VAT).\n  const today = new Date().toISOString().slice(0, 10);\n  let currencyId = idOf(so.x_currency_id);\n  if (!currencyId) { const [co] = env.model('res.company').search([['id', '=', companyId]], { fields: ['currency_id'], limit: 1 }); currencyId = co ? idOf(co.currency_id) : false; }\n  const soLines = env.model('x_sale_order_line').search([['x_order_id', '=', saleId]], { fields: ['id', 'x_product_id', 'x_name', 'x_qty', 'x_price_unit', 'x_discount', 'x_tax_rate', 'x_tax_price_include'], order: 'id' });\n  const invoiceId = env.model('x_sale_invoice').create({ x_name: 'INV/' + prep.x_name, x_date: today, x_order_id: saleId, x_partner_id: partnerId, x_company_id: companyId, x_currency_id: currencyId, x_state: 'draft' })[0];\n  for (const l of soLines) {\n    env.model('x_sale_invoice_line').create({ x_invoice_id: invoiceId, x_order_line_id: l.id, x_product_id: idOf(l.x_product_id), x_name: l.x_name, x_qty: l.x_qty, x_price_unit: l.x_price_unit, x_discount: l.x_discount, x_tax_rate: l.x_tax_rate, x_price_include: !!l.x_tax_price_include, x_company_id: companyId });\n  }\n  env.model('x_sale_order').write([saleId], { x_invoice_id: invoiceId });\n  env.model('x_sale_invoice').write([invoiceId], { x_wd_post_requested: true });\n  const [inv] = env.model('x_sale_invoice').search([['id', '=', invoiceId]], { fields: ['x_state', 'x_number', 'x_name', 'x_amount_total'], limit: 1 });\n  if (!inv || inv.x_state !== 'posted') raise('Could not post the invoice. / ไม่สามารถผ่านรายการใบแจ้งหนี้ได้');\n  // 4. PromptPay QR with the exact amount due.\n  const [cfg] = env.model('x_wholesale_config').search([['x_company_id', '=', companyId]], { fields: ['x_promptpay_id'], limit: 1 });\n  const total = r2(inv.x_amount_total);\n  const payload = cfg && cfg.x_promptpay_id && total > 0 ? promptpay(cfg.x_promptpay_id, total) : false;\n  env.model('x_prep_order').write([prep.id], { x_sale_order_id: saleId, x_invoice_id: invoiceId, x_billed_amount: total, x_promptpay_qr_ref: inv.x_number || inv.x_name, x_promptpay_payload: payload });\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_prep_order_bill_post",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_prep_order\", \"x_prep_order_line\", \"x_customer_profile\", \"x_product\", \"x_wholesale_config\", \"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_wholesale_delivery.prep_order_bill_post",
+          "name": "Billed prep order: create invoice, deduct stock, PromptPay QR",
+          "model_name": "x_prep_order",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_state",
+                "=",
+                "billed"
+              ],
+              [
+                "x_invoice_id",
+                "=",
+                false
+              ]
+            ]
+          },
+          "action": "th_wholesale_delivery.prep_order_bill_post"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_wd_sale_confirm",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_wholesale_delivery.sale_confirm",
+          "name": "Wholesale: confirm requested sales order",
+          "model_name": "x_sale_order",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_wd_confirm_requested",
+                "=",
+                true
+              ],
+              [
+                "x_state",
+                "in",
+                [
+                  "draft",
+                  "sent"
+                ]
+              ]
+            ]
+          },
+          "action": "th_sales.confirm"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_wd_delivery_validate",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_wholesale_delivery.delivery_validate",
+          "name": "Wholesale: validate requested delivery",
+          "model_name": "x_sale_delivery",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_wd_validate_requested",
+                "=",
+                true
+              ],
+              [
+                "x_state",
+                "=",
+                "draft"
+              ]
+            ]
+          },
+          "action": "th_sales.delivery_validate"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_wd_invoice_post",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "key": "th_wholesale_delivery.invoice_post",
+          "name": "Wholesale: post requested invoice",
+          "model_name": "x_sale_invoice",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_wd_post_requested",
+                "=",
+                true
+              ],
+              [
+                "x_state",
+                "=",
+                "draft"
+              ]
+            ]
+          },
+          "action": "th_sales.invoice_post"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config prep",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_accounting",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config accounting",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_accounting"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config driver",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config manager",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_wholesale_config_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_wholesale_config system",
+          "model_name": "x_wholesale_config",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
         "id": "lifecycle_prep_order",
         "model": "ir.lifecycle",
         "values": {
@@ -1480,7 +1802,9 @@
                 "x_billed_amount",
                 "x_promptpay_qr_ref",
                 "x_invoice_id",
-                "x_delivery_sequence"
+                "x_delivery_sequence",
+                "x_sale_order_id",
+                "x_promptpay_payload"
               ],
               "unlink": false,
               "frozen_children": [
@@ -1495,7 +1819,9 @@
                 "x_billed_amount",
                 "x_promptpay_qr_ref",
                 "x_invoice_id",
-                "x_delivery_sequence"
+                "x_delivery_sequence",
+                "x_sale_order_id",
+                "x_promptpay_payload"
               ],
               "unlink": false,
               "frozen_children": [
@@ -1968,6 +2294,17 @@
       }
     },
     {
+      "record": {
+        "id": "report_prep_order_bill",
+        "model": "ir.actions.report",
+        "values": {
+          "name": "ใบส่งของ/ใบแจ้งหนี้ / Delivery Bill",
+          "model_name": "x_prep_order",
+          "body_html": "<h1>ใบส่งของ / ใบแจ้งหนี้ — Delivery Bill</h1><p><strong>{{ x_company_id.name }}</strong></p><p>เลขที่ / No.: <strong>{{ x_promptpay_qr_ref or x_name }}</strong><br>ใบจัดเตรียม / Prep: {{ x_name }}<br>ลูกค้า / Customer: <strong>{{ x_customer_profile_id.x_partner_id.name }}</strong> ({{ x_customer_profile_id.x_name }})<br>โทร / Phone: {{ x_customer_profile_id.x_contact_phone }}<br>ลำดับส่ง / Stop: {{ x_delivery_sequence }}<br>จุดวางของ / Drop-off: {{ x_customer_profile_id.x_drop_off_note }}<br>วิธีชำระ / Billing: {{ x_customer_profile_id.x_billing_method }}</p><table><thead><tr><th>รายการ / Item</th><th>สั่ง / Ordered</th><th>น้ำหนักจริง (กก.) / Actual kg</th><th>ราคา / Price</th><th>รวม / Subtotal</th></tr></thead><tbody>{% for line in x_line_ids %}<tr><td>{{ line.x_product_id.x_name }}{% if line.x_spec %}<br><small>{{ line.x_spec }}</small>{% endif %}</td><td>{{ line.x_qty_ordered }}</td><td>{{ line.x_actual_weight_kg }}</td><td>{{ line.x_price_unit }}</td><td>{{ line.x_subtotal }}</td></tr>{% endfor %}</tbody></table><p>น้ำหนักรวม / Total weight: {{ x_total_weight_kg }} kg</p><p><strong>ยอดชำระ / Amount Due (THB): {{ x_billed_amount }}</strong></p>{% if x_promptpay_payload %}<p>PromptPay QR payload (สแกนจ่ายตามยอด):<br><small>{{ x_promptpay_payload }}</small></p>{% endif %}"
+        }
+      }
+    },
+    {
       "menu": {
         "id": "wholesale_root",
         "name": "Wholesale Delivery",
@@ -2024,6 +2361,22 @@
         "sequence": 30,
         "groups": [
           "th_wholesale_delivery.prep"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "wholesale_settings",
+        "name": "Settings",
+        "parent": "wholesale_root",
+        "model": "x_wholesale_config",
+        "sequence": 90,
+        "groups": [
+          "th_wholesale_delivery.manager"
         ],
         "viewTypes": [
           "list",
@@ -2450,6 +2803,18 @@
                       "attrs": {
                         "name": "x_invoice_id"
                       }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_sale_order_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_promptpay_payload"
+                      }
                     }
                   ]
                 }
@@ -2692,6 +3057,94 @@
               "attrs": {
                 "name": "x_note"
               }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "wholesale_config_list",
+        "model": "x_wholesale_config",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_company_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_promptpay_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_dead_stock_days"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "wholesale_config_form",
+        "model": "x_wholesale_config",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_promptpay_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_dead_stock_days"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
