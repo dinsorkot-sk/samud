@@ -347,6 +347,68 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(await stateOf(id)).toBe('billed');
   });
 
+  const scan = async () => {
+    const su = handle.env({ uid: 1 });
+    const cron = await su.model('ir.cron').search([['key', '=', 'th_wholesale_delivery.cron_stock_alert_scan']]);
+    expect(cron.ids).toHaveLength(1);
+    const [result] = (await cron.call('run_now')) as Array<{ ok: boolean; error: string | null }>;
+    expect(result?.error ?? null).toBeNull();
+    expect(result?.ok).toBe(true);
+  };
+  const alertsOf = async (product: number, type: string) =>
+    handle.env({ uid: 1 }).model('x_stock_alert').searchRead(
+      [['x_product_id', '=', product], ['x_alert_type', '=', type]],
+      ['x_state', 'x_qty_on_hand', 'x_min_qty', 'x_days_inactive'],
+    );
+
+  it('opens a low stock alert right after billing, without duplicates, and resolves it when restocked', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.low', 'th_wholesale_delivery.accounting');
+    const duck = await makeStockedProduct('Duck (low)', 50);
+    const [stock] = (await su.model('x_stock_location').search([['x_company_id', '=', mainCompanyId], ['x_usage', '=', 'internal']], { limit: 1 })).ids;
+    await su.model('x_stock_reorder_rule').create({ x_product_id: duck, x_location_id: stock, x_company_id: mainCompanyId, x_min_qty: 45, x_max_qty: 100 });
+    const shop = await makeProfile('Low Shop', { x_billing_method: 'transfer' });
+    const id = await readyOrder('PREP-LOW', duck, 10.5, shop);
+    await press(acct, id, 'bill');
+
+    let alerts = await alertsOf(duck, 'low_stock');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ x_state: 'open', x_qty_on_hand: 39.5, x_min_qty: 45 });
+
+    await scan();
+    expect(await alertsOf(duck, 'low_stock')).toHaveLength(1);
+
+    const more = await makeStockedProduct('Duck restock helper', 0);
+    expect(more).toBeGreaterThan(0);
+    const locs = await su.model('x_stock_location').searchRead([['x_company_id', '=', mainCompanyId]], ['id', 'x_usage']);
+    const vendor = locs.find((l) => l.x_usage === 'supplier')!.id as number;
+    const [picking] = (await su.model('x_stock_picking').create({ x_picking_type: 'incoming', x_location_id: vendor, x_location_dest_id: stock, x_company_id: mainCompanyId })).ids;
+    await su.model('x_stock_move').create({ x_picking_id: picking, x_name: 'Restock', x_product_id: duck, x_qty: 20, x_price_unit: 80, x_location_id: vendor, x_location_dest_id: stock, x_company_id: mainCompanyId });
+    await new ServerActionService(su).run('th_inventory.picking_validate', { model: 'x_stock_picking', ids: [picking!] });
+
+    await scan();
+    alerts = await alertsOf(duck, 'low_stock');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ x_state: 'resolved', x_qty_on_hand: 59.5 });
+  });
+
+  it('flags dead stock after the configured idle days and resolves it when the threshold changes', async () => {
+    const su = handle.env({ uid: 1 });
+    const salt = await makeStockedProduct('Salt (idle)', 30);
+    const [cfg] = (await su.model('x_wholesale_config').search([['x_company_id', '=', mainCompanyId]], { limit: 1 })).ids;
+    await su.model('x_wholesale_config').browse([cfg!]).write({ x_dead_stock_days: 0 });
+    await scan();
+    let alerts = await alertsOf(salt, 'dead_stock');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ x_state: 'open', x_qty_on_hand: 30, x_days_inactive: 0 });
+
+    await su.model('x_wholesale_config').browse([cfg!]).write({ x_dead_stock_days: 30 });
+    await scan();
+    alerts = await alertsOf(salt, 'dead_stock');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.x_state).toBe('resolved');
+  });
+
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {
     const env = handle.env({ uid: 1 });
     const unitProduct = await env.model('x_product').create({
