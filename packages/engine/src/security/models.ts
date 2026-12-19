@@ -21,6 +21,7 @@ export const securityModels: ModelDef[] = [
     fields: {
       name: { type: 'char', required: true },
       code: { type: 'char', required: true, unique: true },
+      home_action: { type: 'char', string: 'Home Screen', help: 'Window action (xml id) members open after signing in, e.g. their work queue' },
       implied_ids: {
         type: 'many2many', comodel: 'res.groups', string: 'Inherits',
         relationTable: 'res_groups_implied_rel', column1: 'gid', column2: 'hid',

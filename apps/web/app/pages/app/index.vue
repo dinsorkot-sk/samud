@@ -88,6 +88,22 @@ function flattenMenus(nodes: MenuNode[], parentPath: string[] = []): FlatMenuRow
   return rows;
 }
 
+// Role home: people whose role has a home screen (ir: res.groups.home_action) land on their work queue once per
+// session; administrators keep this page and get a shortcut instead.
+const homeAction = computed(() => auth.me.value?.homeAction ?? null);
+const homeRedirected = useState<boolean>('nexa_home_redirected', () => false);
+if (import.meta.client) {
+  watch(
+    () => [homeAction.value, auth.isAdmin.value] as const,
+    ([action, admin]) => {
+      if (!action || admin || homeRedirected.value) return;
+      homeRedirected.value = true;
+      void navigateTo(`/app/${action}`, { replace: true });
+    },
+    { immediate: true },
+  );
+}
+
 const flatMenus = computed<FlatMenuRow[]>(() => flattenMenus(visibleMenus(auth.menus.value)));
 const tabs = computed(() => {
   const apps = [...new Set(flatMenus.value.map((r) => r.app))];
@@ -161,15 +177,25 @@ async function refreshWorkspace(): Promise<void> {
         </p>
       </div>
 
-      <UButton
-        :label="t('common.refresh')"
-        icon="i-lucide-refresh-cw"
-        color="neutral"
-        variant="ghost"
-        size="sm"
-        :loading="pending"
-        @click="refreshWorkspace"
-      />
+      <div class="flex items-center gap-2">
+        <UButton
+          v-if="homeAction"
+          :label="th ? 'ไปที่งานของฉัน' : 'Go to my work'"
+          icon="i-lucide-briefcase"
+          :to="`/app/${homeAction}`"
+          color="primary"
+          size="sm"
+        />
+        <UButton
+          :label="t('common.refresh')"
+          icon="i-lucide-refresh-cw"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :loading="pending"
+          @click="refreshWorkspace"
+        />
+      </div>
     </div>
 
     <UAlert

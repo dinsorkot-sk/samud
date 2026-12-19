@@ -59,7 +59,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_queue_to_pack"
         }
       }
     },
@@ -88,7 +89,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_queue_to_deliver"
         }
       }
     },
@@ -141,7 +143,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_queue_ready_to_bill"
         }
       }
     },
@@ -182,7 +185,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_prep_orders"
         }
       }
     },
@@ -223,7 +227,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_stock_alerts"
         }
       }
     },
@@ -252,7 +257,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_prep_orders"
         }
       }
     },
@@ -296,7 +302,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "home_action": "pack_th_wholesale_delivery.action_prep_orders"
         }
       }
     },
@@ -3129,6 +3136,7 @@
         ],
         "viewTypes": [
           "list",
+          "kanban",
           "form"
         ]
       }
@@ -3146,6 +3154,7 @@
           "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
+          "kanban",
           "list",
           "form"
         ],
@@ -3175,6 +3184,7 @@
           "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
+          "kanban",
           "list",
           "form"
         ],
@@ -3203,6 +3213,7 @@
           "th_wholesale_delivery.owner"
         ],
         "viewTypes": [
+          "kanban",
           "list",
           "form"
         ],

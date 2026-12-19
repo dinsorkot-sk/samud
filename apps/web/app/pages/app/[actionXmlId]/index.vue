@@ -20,6 +20,9 @@ interface ActionResponse {
   model?: string;
   domain?: unknown[];
   context?: Record<string, unknown>;
+  viewTypes?: string[];
+  /** lifecycle state field: Kanban groups by it and cards move through the record's buttons only */
+  stateField?: string;
 }
 
 interface SavedFilterItem {
@@ -275,6 +278,9 @@ async function initializeWorkspace(): Promise<void> {
       api.post<{ fields: Record<string, FieldMeta> }>(`/model/${action.model}/fields_get`, {}),
       api.post<{ filters: SavedFilterItem[] }>(`/model/${action.model}/filters/list`, {}),
     ]);
+
+    // an action that lists kanban first opens as a board (work queues)
+    if (action.viewTypes?.[0] === 'kanban') activeView.value = 'kanban';
 
     const mergedFields: Record<string, FieldMeta> = { ...fieldsRes.fields, ...viewRes.fields };
     fieldsMeta.value = mergedFields;
@@ -633,6 +639,7 @@ const showingRange = computed(() => {
       :records="records"
       :m2o-labels="m2oLabels"
       :loading="loading || recordsLoading"
+      :state-field="actionMeta?.stateField"
       @updated="fetchRecords"
     />
 

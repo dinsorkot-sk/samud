@@ -5,7 +5,8 @@ import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
 import { ReportService, ServerActionService, getMenus, type MenuNode } from '@nexa/engine';
-import { uiButtons } from '../src/engine/ui-buttons';
+import { authMe, uiButtons } from '../src/engine/ui-buttons';
+import { getAction } from '@nexa/engine';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -430,6 +431,21 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(byAction['th_wholesale_delivery.prep_order_cancel']).toMatchObject({ kind: 'danger' });
     expect(byAction['th_wholesale_delivery.prep_order_cancel']!.confirm).toMatch(/ยกเลิก.* \/ Cancel/);
     expect(byAction['th_wholesale_delivery.prep_order_bill']).toMatchObject({ kind: 'primary' });
+  });
+
+  it('lands each role on its own work queue and opens queues as a lifecycle board', async () => {
+    const A = (m: string) => `pack_th_wholesale_delivery.action_${m}`;
+    const home = async (code: string) => (await authMe(await makeUser(`wd.home.${code.split('.')[1]}`, code))).homeAction;
+    expect(await home('th_wholesale_delivery.prep')).toBe(A('queue_to_pack'));
+    expect(await home('th_wholesale_delivery.accounting')).toBe(A('queue_ready_to_bill'));
+    expect(await home('th_wholesale_delivery.driver')).toBe(A('queue_to_deliver'));
+    // a manager implies the prep team but lands on the manager's home
+    expect(await home('th_wholesale_delivery.manager')).toBe(A('prep_orders'));
+
+    const queue = await getAction(handle.env({ uid: 1 }), A('queue_to_pack'));
+    expect(queue.viewTypes?.[0]).toBe('kanban');
+    expect(queue.stateField).toBe('x_state');
+    expect((await getAction(handle.env({ uid: 1 }), A('customer_profiles'))).stateField).toBeUndefined();
   });
 
   it('separates order admin, stock keeper and read-only owner roles', async () => {
