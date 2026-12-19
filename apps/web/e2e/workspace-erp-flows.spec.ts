@@ -141,7 +141,8 @@ test.describe('1. App Shell & UX (Real API)', () => {
       const cookies = await page.context().cookies(BASE_URL);
       return cookies.find((c) => c.name === 'nexa_company_id')?.value;
     }).toBe(String(secondCompanyId));
-    await expect(page.getByText(`Active company #${secondCompanyId}`)).toBeVisible();
+    // the home card names the company (Sprint 1) instead of its id
+    await expect(page.getByText('Active company: Nexa Branch Co., Ltd.', { exact: false })).toBeVisible();
 
     // Switch back to primary company
     const switchedTrigger = page.locator('button').filter({ hasText: /Nexa Branch Co\., Ltd\./i }).first();
