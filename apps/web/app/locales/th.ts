@@ -58,7 +58,7 @@ export const thMessages = {
     activeMenusDescUser: 'โมดูลและทางลัดที่พร้อมใช้งานในพื้นที่ทำงาน',
     openViews: 'เปิด Views',
     companyTitle: 'บริษัทและแพ็กเกจเริ่มต้น',
-    companyDescActive: 'บริษัทที่ใช้งานอยู่ #{id} · พร้อมใช้แพ็กไทย v1',
+    companyDescActive: 'บริษัทที่ใช้งานอยู่: {name} · พร้อมใช้แพ็กไทย v1',
     companyDescDefault: 'ตั้งค่าข้อมูลบริษัทและติดตั้งแพ็กเกจเริ่มต้น',
     setup: 'ตั้งค่า',
     quickLaunch: 'ทางลัดเมนู (Quick Launch)',

@@ -29,6 +29,12 @@ interface FlatMenuRow {
 const api = useApi();
 const auth = useAuthStore();
 const { t } = useI18n();
+const { devMode } = useDevMode();
+const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
+const activeCompanyName = computed(() => {
+  const id = auth.activeCompany.value;
+  return id === null ? '' : companyNames.value[id] || t('appShell.companyFallback', { id });
+});
 
 const {
   data: modelsData,
@@ -83,11 +89,17 @@ const fetchError = computed(() => {
   return null;
 });
 
+// Action XML ids are technical: shown only in Developer Mode (otherwise as a tooltip on the name).
 const columns = computed<TableColumn<FlatMenuRow>[]>(() => [
   { accessorKey: 'name', header: t('workspaceHome.colName') },
-  { accessorKey: 'action', header: t('workspaceHome.colActionXmlId') },
+  ...(devMode.value ? [{ accessorKey: 'action', header: t('workspaceHome.colActionXmlId') } as TableColumn<FlatMenuRow>] : []),
   { id: 'open', header: () => null },
 ]);
+
+/** The whole row opens the menu (the arrow stays as a visual cue and keyboard target). */
+function openRow(_e: Event, row: { original: FlatMenuRow }): void {
+  void navigateTo(`/app/${row.original.action}`);
+}
 
 async function refreshWorkspace(): Promise<void> {
   menusError.value = null;
@@ -161,8 +173,8 @@ async function refreshWorkspace(): Promise<void> {
             :label="t('workspaceHome.openModels')"
             to="/studio/models"
             trailing-icon="i-lucide-arrow-right"
-            color="primary"
-            variant="subtle"
+            color="neutral"
+            variant="outline"
             size="sm"
           />
         </template>
@@ -183,7 +195,7 @@ async function refreshWorkspace(): Promise<void> {
             to="/studio/views"
             trailing-icon="i-lucide-arrow-right"
             color="neutral"
-            variant="subtle"
+            variant="outline"
             size="sm"
           />
         </template>
@@ -193,7 +205,7 @@ async function refreshWorkspace(): Promise<void> {
         :title="t('workspaceHome.companyTitle')"
         :description="
           auth.activeCompany.value !== null
-            ? t('workspaceHome.companyDescActive', { id: auth.activeCompany.value })
+            ? t('workspaceHome.companyDescActive', { name: activeCompanyName })
             : t('workspaceHome.companyDescDefault')
         "
         icon="i-lucide-building-2"
@@ -204,7 +216,7 @@ async function refreshWorkspace(): Promise<void> {
             to="/admin/company"
             trailing-icon="i-lucide-arrow-right"
             color="neutral"
-            variant="subtle"
+            variant="outline"
             size="sm"
           />
         </template>
@@ -254,9 +266,15 @@ async function refreshWorkspace(): Promise<void> {
 
       <template v-else>
         <div class="hidden sm:block">
-          <UTable :data="flatMenus" :columns="columns" :loading="pending">
+          <UTable
+            :data="flatMenus"
+            :columns="columns"
+            :loading="pending"
+            :on-select="openRow"
+            :ui="{ tr: 'cursor-pointer hover:bg-elevated/50' }"
+          >
             <template #name-cell="{ row }">
-              <div>
+              <div :title="row.original.action">
                 <p class="font-medium text-sm">
                   {{ row.original.name }}
                 </p>
@@ -273,12 +291,13 @@ async function refreshWorkspace(): Promise<void> {
             <template #open-cell="{ row }">
               <div class="flex justify-end">
                 <UButton
-                  :label="t('common.open')"
                   :to="`/app/${row.original.action}`"
-                  trailing-icon="i-lucide-arrow-right"
-                  color="primary"
-                  variant="subtle"
+                  :aria-label="t('common.open')"
+                  icon="i-lucide-arrow-right"
+                  color="neutral"
+                  variant="ghost"
                   size="xs"
+                  @click.stop
                 />
               </div>
             </template>
@@ -286,8 +305,9 @@ async function refreshWorkspace(): Promise<void> {
         </div>
 
         <div class="flex flex-col gap-2 sm:hidden">
-          <UCard v-for="item in flatMenus" :key="item.xmlId">
-            <div class="flex flex-col gap-3">
+          <NuxtLink v-for="item in flatMenus" :key="item.xmlId" :to="`/app/${item.action}`" class="block">
+            <UCard class="hover:bg-elevated/50">
+              <div class="flex items-center justify-between gap-3">
               <div>
                 <p class="font-medium text-sm">
                   {{ item.name }}
@@ -295,20 +315,12 @@ async function refreshWorkspace(): Promise<void> {
                 <p v-if="item.group" class="text-xs text-muted">
                   {{ item.group }}
                 </p>
-                <code class="text-xs text-muted">{{ item.action }}</code>
+                <code v-if="devMode" class="text-xs text-muted">{{ item.action }}</code>
               </div>
-
-              <UButton
-                :label="t('common.open')"
-                :to="`/app/${item.action}`"
-                trailing-icon="i-lucide-arrow-right"
-                color="primary"
-                variant="subtle"
-                size="xs"
-                block
-              />
-            </div>
-          </UCard>
+              <UIcon name="i-lucide-chevron-right" class="size-4 text-muted shrink-0" />
+              </div>
+            </UCard>
+          </NuxtLink>
         </div>
       </template>
     </UCard>

@@ -16,6 +16,7 @@ interface PlatformTenantResponse {
 
 const api = useApi();
 const auth = useAuthStore();
+const { devMode, toggleDevMode } = useDevMode();
 const bus = useBus();
 const toast = useToast();
 const { tenant } = useTenantResolver();
@@ -29,7 +30,8 @@ useHead({
 
 const sidebarOpen = ref(false);
 const commandPaletteOpen = ref(false);
-const companyNames = ref<Record<number, string>>({});
+// shared with pages (e.g. the home card) so they show company names, not ids
+const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
 const tenantPlan = ref<string | null>(null);
 let unsubscribeBus: (() => void) | null = null;
 
@@ -340,6 +342,17 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
             class="truncate"
           />
           <div class="flex items-center gap-1">
+            <UTooltip :text="devMode ? 'Developer Mode: on' : 'Developer Mode: off'">
+              <UButton
+                icon="i-lucide-code-xml"
+                :color="devMode ? 'primary' : 'neutral'"
+                :variant="devMode ? 'soft' : 'ghost'"
+                size="xs"
+                :aria-pressed="devMode"
+                aria-label="Developer Mode"
+                @click="toggleDevMode"
+              />
+            </UTooltip>
             <LocaleSwitcher size="xs" />
             <UColorModeButton size="xs" />
           </div>
