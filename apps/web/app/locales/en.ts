@@ -352,6 +352,23 @@ export const enMessages = {
     securitySettings: 'Security Settings',
     signOut: 'Sign out',
   },
+  // line entry + form validation
+  lines: {
+    addLine: 'Add Line',
+    empty: 'No lines added yet.',
+    loadFailed: 'Failed to load lines',
+    delete: 'Delete line',
+    tabHint: 'Tip: press Tab on the last cell to add a new line',
+    totalsPending: 'Totals update once the line is complete',
+    untaxed: 'Untaxed amount',
+    tax: 'VAT',
+    total: 'Total',
+  },
+  form: {
+    fieldRequired: 'Required',
+    requiredMissing: 'Please fill in: {fields}',
+    linesIncomplete: 'Some lines are missing required values',
+  },
 } as const;
 
 export type I18nMessages = typeof enMessages;

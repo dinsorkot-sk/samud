@@ -61,7 +61,7 @@ const auth = useAuthStore();
 const toast = useToast();
 const config = useRuntimeConfig();
 const { tenant } = useTenantResolver();
-const { formatDate } = useFormatters();
+const { formatDate, formatMoney } = useFormatters();
 const { t, locale } = useI18n();
 const { setArchived } = useArchive();
 const { canCancelPostedInvoice, canViewPaymentDetails } = useStaffRole();
@@ -90,6 +90,16 @@ const fieldsMeta = ref<Record<string, FieldMeta>>({});
 const formValues = ref<Record<string, unknown>>({});
 const o2mCommands = ref<Record<string, One2ManyCommand[]>>({});
 const buttons = ref<ButtonInfo[]>([]);
+// errors shown under each field; the first one gets the focus
+const fieldErrors = ref<Record<string, string>>({});
+// server-computed totals of the unsaved form (declared before the immediate loadForm watcher uses them)
+const previewValues = ref<Record<string, unknown>>({});
+const summaryStale = ref(false);
+const o2mTables = new Map<string, { validate: () => boolean }>();
+function setO2mTable(name: string, el: unknown): void {
+  if (el && typeof (el as { validate?: unknown }).validate === 'function') o2mTables.set(name, el as { validate: () => boolean });
+  else o2mTables.delete(name);
+}
 
 // Archive: the flag field is only known for a model that opted in (fields_get marks it). It is never part of a save; the
 // Archive / Unarchive button is the only way to change it from this page.
@@ -312,6 +322,9 @@ async function loadButtons(): Promise<void> {
 
 async function loadForm(): Promise<void> {
   if (!actionXmlId.value) return;
+  previewValues.value = {};
+  summaryStale.value = false;
+  fieldErrors.value = {};
   if (!isNew.value && numericId.value === null) {
     loadError.value = `Invalid record ID '${rawId.value}'.`;
     loading.value = false;
@@ -383,6 +396,14 @@ async function loadForm(): Promise<void> {
         return;
       }
       formValues.value = { ...rec };
+      // totals the form view does not show as fields (e.g. VAT) still belong in the summary under the lines
+      const extra = summaryFieldNames.value.map((f) => f.name).filter((f) => !(f in rec));
+      if (extra.length) {
+        const totals = await api.post<{ records: Array<Record<string, unknown>> }>(
+          `/model/${action.model}/read`, { ids: [numericId.value], fields: extra },
+        ).catch(() => null);
+        previewValues.value = totals?.records[0] ?? {};
+      }
     }
   } catch (err: unknown) {
     if (isPermissionDeniedError(err)) {
@@ -402,6 +423,11 @@ watch([actionXmlId, rawId], () => {
 
 async function handleFieldChange(fieldName: string, nextVal: unknown): Promise<void> {
   formDirty.value = true;
+  if (fieldErrors.value[fieldName]) {
+    const { [fieldName]: _cleared, ...rest } = fieldErrors.value;
+    fieldErrors.value = rest;
+  }
+  if (Object.keys(o2mCommands.value).length) schedulePreview();
   formValues.value = { ...formValues.value, [fieldName]: nextVal };
   if (!modelName.value) return;
 
@@ -420,6 +446,78 @@ async function handleFieldChange(fieldName: string, nextVal: unknown): Promise<v
 
 function handleO2mChange(fieldName: string, commands: One2ManyCommand[]): void {
   o2mCommands.value = { ...o2mCommands.value, [fieldName]: commands };
+  schedulePreview();
+}
+
+// ---- Totals under the lines: the server computes them for the unsaved form (same code as saving, nothing is stored)
+const SUMMARY_FIELDS: Array<{ names: string[]; key: 'untaxed' | 'tax' | 'total' }> = [
+  { names: ['x_amount_untaxed'], key: 'untaxed' },
+  { names: ['x_amount_tax', 'x_amount_vat'], key: 'tax' },
+  { names: ['x_amount_total'], key: 'total' },
+];
+const summaryFieldNames = computed(() => SUMMARY_FIELDS
+  .map(({ names, key }) => ({ name: names.find((n) => ['monetary', 'float'].includes(fieldsMeta.value[n]?.type ?? '')), key }))
+  .filter((f): f is { name: string; key: 'untaxed' | 'tax' | 'total' } => Boolean(f.name)));
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+let previewSeq = 0;
+
+function schedulePreview(): void {
+  if (!summaryFieldNames.value.length || !modelName.value) return;
+  summaryStale.value = true;
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => { void runPreview(); }, 400);
+}
+
+async function runPreview(): Promise<void> {
+  const seq = ++previewSeq;
+  try {
+    const res = await api.post<{ values: Record<string, unknown> }>(`/model/${modelName.value}/preview`, {
+      ...(numericId.value !== null && !isNew.value ? { id: numericId.value } : {}),
+      values: buildWritePayload(),
+      fields: summaryFieldNames.value.map((f) => f.name),
+    });
+    if (seq !== previewSeq) return;
+    previewValues.value = res.values ?? {};
+    summaryStale.value = false;
+  } catch {
+    // incomplete line (no product yet…): keep the last totals, marked as pending
+  }
+}
+
+onBeforeUnmount(() => { if (previewTimer) clearTimeout(previewTimer); });
+
+const currencyCode = computed(() => {
+  const cur = formValues.value.x_currency_id;
+  return Array.isArray(cur) && typeof cur[1] === 'string' ? cur[1] : 'THB';
+});
+const linesSummary = computed(() => summaryFieldNames.value.map(({ name, key }) => {
+  const value = name in previewValues.value ? previewValues.value[name] : formValues.value[name];
+  return { name, label: t(`lines.${key}`), value: formatMoney(value as number | null, currencyCode.value), strong: key === 'total' };
+}));
+// totals sit under the first line table of the form
+const firstO2mField = computed(() => Object.keys(fieldsMeta.value).length
+  ? [...mainSections.value, ...notebookTabs.value.flatMap((tab) => tab.sections)]
+    .flatMap((section) => section.fields).find((f) => fieldsMeta.value[f.name]?.type === 'one2many')?.name ?? null
+  : null);
+
+/** Required fields first (under each field, focus on the first), then required line cells. */
+function validateBeforeSave(): boolean {
+  const items = [...mainSections.value, ...notebookTabs.value.flatMap((tab) => tab.sections)].flatMap((section) => section.fields);
+  const editable = new Set(items.filter((i) => !i.readonly && i.name !== archiveField.value).map((i) => i.name));
+  const missing = missingRequired(items.map((i) => i.name), fieldsMeta.value, formValues.value, (n) => editable.has(n));
+  fieldErrors.value = Object.fromEntries(missing.map((n) => [n, t('form.fieldRequired')]));
+  if (missing.length) {
+    formError.value = t('form.requiredMissing', { fields: missing.map((n) => fieldsMeta.value[n]?.string || n).join(', ') });
+    void nextTick(() => focusField(document, `[data-field="${missing[0]}"]`));
+    return false;
+  }
+  for (const table of o2mTables.values()) {
+    if (!table.validate()) {
+      formError.value = t('form.linesIncomplete');
+      return false;
+    }
+  }
+  return true;
 }
 
 function buildWritePayload(): Record<string, unknown> {
@@ -428,8 +526,9 @@ function buildWritePayload(): Record<string, unknown> {
 
 async function handleSave(): Promise<void> {
   if (!modelName.value) return;
-  saving.value = true;
   formError.value = null;
+  if (!validateBeforeSave()) return;
+  saving.value = true;
   try {
     const values = buildWritePayload();
     if (isNew.value) {
@@ -450,6 +549,11 @@ async function handleSave(): Promise<void> {
   } catch (err: unknown) {
     // Preserve all unsaved formValues & o2mCommands on 422 / validation errors
     formError.value = err instanceof Error ? err.message : 'Unable to save record.';
+    const field = err instanceof Error ? fieldFromServerError(err.message, fieldsMeta.value) : null;
+    if (field) {
+      fieldErrors.value = { ...fieldErrors.value, [field]: localizeMessage(formError.value, locale.value) };
+      void nextTick(() => focusField(document, `[data-field="${field}"]`));
+    }
   } finally {
     saving.value = false;
   }
@@ -815,6 +919,10 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                     :label="fieldsMeta[item.name]?.string || item.name"
                     :record-ids="Array.isArray(formValues[item.name]) ? (formValues[item.name] as number[]) : []"
                     :readonly="Boolean(item.readonly || fieldsMeta[item.name]?.readonly)"
+                    :ref="(el: unknown) => setO2mTable(item.name, el)"
+                    :summary="item.name === firstO2mField ? linesSummary : []"
+                    :summary-stale="summaryStale"
+                    :parent-model="modelName"
                     @change="handleO2mChange"
                   />
                 </div>
@@ -825,6 +933,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                   :field-meta="fieldsMeta[item.name]!"
                   :model-value="formValues[item.name]"
                   :disabled="Boolean(item.readonly) || item.name === archiveField || (item.name === 'x_cancel_requested' && !canCancelPostedInvoice)"
+                  :error="fieldErrors[item.name]"
                   :node-groups="item.groups"
                   @change="handleFieldChange"
                 />
@@ -855,6 +964,10 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                           :label="fieldsMeta[item.name]?.string || item.name"
                           :record-ids="Array.isArray(formValues[item.name]) ? (formValues[item.name] as number[]) : []"
                           :readonly="Boolean(item.readonly || fieldsMeta[item.name]?.readonly)"
+                          :ref="(el: unknown) => setO2mTable(item.name, el)"
+                          :summary="item.name === firstO2mField ? linesSummary : []"
+                          :summary-stale="summaryStale"
+                          :parent-model="modelName"
                           @change="handleO2mChange"
                         />
                       </div>
@@ -865,6 +978,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                         :field-meta="fieldsMeta[item.name]!"
                         :model-value="formValues[item.name]"
                         :disabled="Boolean(item.readonly) || item.name === archiveField"
+                        :error="fieldErrors[item.name]"
                         :node-groups="item.groups"
                         @change="handleFieldChange"
                       />

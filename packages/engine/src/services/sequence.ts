@@ -1,6 +1,6 @@
 import { AccessError, ValidationError, type Env, type Recordset, type SqlDriver } from '../contracts/index.js';
 import { userSecurity } from '../security/access.js';
-import type { EnvImpl } from '../orm/env.js';
+import { inPreview, type EnvImpl } from '../orm/env.js';
 import { registerExpressionHelper } from '../orm/expr-helpers.js';
 import { ensureServiceTables, nonNegativeInt, positiveInt, requireKey, tenantDriver } from './common.js';
 
@@ -135,6 +135,8 @@ export async function nextFromRecord(env: Env, code: string, options: SequenceOp
     if (!env.su && !(await allowedCompanies(env)).includes(companyId)) throw new AccessError('Company is not allowed');
   } else companyId = await currentCompany(env);
   if (options.strictCompany && companyId === null) throw new ValidationError('A strict sequence requires a company');
+  // a preview is rolled back, but PostgreSQL sequences are not: never burn a number for it
+  if (inPreview()) return '/';
   const companyMatch = options.strictCompany ? 'company_id = $2::bigint' : '(company_id IS NULL OR company_id = $2::bigint)';
   const tz = typeof env.context.tz === 'string' && env.context.tz ? env.context.tz : 'UTC';
   const issued = options.date === undefined ? localParts(new Date(), tz)

@@ -30,11 +30,19 @@ const props = withDefaults(
     recordIds: number[];
     commands?: One2ManyCommand[];
     readonly?: boolean;
+    /** totals shown under the lines (computed by the server for the unsaved form) */
+    summary?: Array<{ name: string; label: string; value: string; strong?: boolean }>;
+    summaryStale?: boolean;
+    /** model of the form: the line's link back to it is filled on save, never by the user */
+    parentModel?: string;
   }>(),
   {
     label: undefined,
     commands: () => [],
     readonly: false,
+    summary: () => [],
+    summaryStale: false,
+    parentModel: undefined,
   },
 );
 
@@ -44,6 +52,10 @@ const emit = defineEmits<{
 }>();
 
 const api = useApi();
+const { t } = useI18n();
+const root = ref<HTMLElement | null>(null);
+// errors under line cells, keyed `${row._key}:${col}`
+const cellErrors = ref<Record<string, string>>({});
 
 const loading = ref(false);
 const addingLine = ref(false);
@@ -171,8 +183,9 @@ async function loadMetadataAndRows(): Promise<void> {
   }
 }
 
+// a string key: the parent passes a fresh array on every render, which must not reload (and drop unsaved lines)
 watch(
-  () => [props.comodel, props.recordIds.join(',')] as const,
+  () => `${props.comodel}|${props.recordIds.join(',')}`,
   () => {
     void loadMetadataAndRows();
   },
@@ -224,10 +237,63 @@ async function addLine(): Promise<void> {
 }
 
 function updateCell(row: LineRow, col: string, value: unknown): void {
+  const key = `${row._key}:${col}`;
+  if (cellErrors.value[key]) {
+    const { [key]: _cleared, ...rest } = cellErrors.value;
+    cellErrors.value = rest;
+  }
   row.values[col] = value;
   row.dirty.add(col);
   emitCommands();
 }
+
+const editableColumns = computed(() => columnNames.value.filter((c) => !cellDisabled(c)));
+
+async function focusCell(row: LineRow, col: string): Promise<void> {
+  await nextTick();
+  focusField(root.value, `[data-cell="${row._key}:${col}"]`);
+}
+
+async function addLineAndFocus(): Promise<void> {
+  await addLine();
+  const row = visibleRows.value[visibleRows.value.length - 1];
+  const first = editableColumns.value[0];
+  if (row && first) await focusCell(row, first);
+}
+
+// Keyboard entry: Tab walks the cells (delete buttons are skipped); Tab on the last cell of the last line adds a line.
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || event.shiftKey || props.readonly) return;
+  const cell = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-cell]');
+  if (!cell) return;
+  const last = visibleRows.value[visibleRows.value.length - 1];
+  const lastCol = editableColumns.value[editableColumns.value.length - 1];
+  if (!last || !lastCol || cell.dataset.cell !== `${last._key}:${lastCol}`) return;
+  event.preventDefault();
+  void addLineAndFocus();
+}
+
+/** Checks required cells of new and edited lines; marks them, focuses the first and returns false when one is empty. */
+function validate(): boolean {
+  const errors: Record<string, string> = {};
+  let first: { row: LineRow; col: string } | null = null;
+  for (const row of visibleRows.value) {
+    if (row.id !== null && row.dirty.size === 0) continue;
+    const isParentLink = (c: string): boolean => {
+      const meta = fieldsMeta.value[c];
+      return meta?.type === 'many2one' && Boolean(props.parentModel) && (meta.comodel || meta.relation) === props.parentModel;
+    };
+    for (const col of missingRequired(columnNames.value, fieldsMeta.value, row.values, (c) => !cellDisabled(c) && !isParentLink(c))) {
+      errors[`${row._key}:${col}`] = t('form.fieldRequired');
+      first ??= { row, col };
+    }
+  }
+  cellErrors.value = errors;
+  if (first) void focusCell(first.row, first.col);
+  return first === null;
+}
+
+defineExpose({ validate });
 
 function removeLine(row: LineRow): void {
   if (row.id === null) {
@@ -240,20 +306,20 @@ function removeLine(row: LineRow): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div ref="root" class="flex flex-col gap-3" @keydown="onKeydown">
     <div class="flex items-center justify-between gap-2">
       <h3 class="text-sm font-semibold">
         {{ label || fieldName }}
       </h3>
       <UButton
         v-if="!readonly"
-        label="Add Line"
+        :label="t('lines.addLine')"
         icon="i-lucide-plus"
         size="xs"
         color="primary"
         variant="subtle"
         :loading="addingLine"
-        @click="addLine"
+        @click="addLineAndFocus"
       />
     </div>
 
@@ -262,24 +328,25 @@ function removeLine(row: LineRow): void {
       color="error"
       variant="subtle"
       icon="i-lucide-alert-circle"
-      title="Failed to load lines"
+      :title="t('lines.loadFailed')"
       :description="loadError"
     />
 
     <div v-else-if="visibleRows.length === 0 && !loading" class="text-xs text-muted border border-dashed border-default rounded-lg p-4 text-center">
-      No lines added yet.
+      {{ t('lines.empty') }}
     </div>
 
     <template v-else>
       <div class="hidden md:block overflow-x-auto">
         <UTable :data="visibleRows" :columns="tableColumns" :loading="loading">
           <template v-for="col in columnNames" :key="col" #[`${col}-cell`]="{ row }">
-            <div class="min-w-28">
+            <div class="min-w-28" :data-cell="`${row.original._key}:${col}`">
               <FieldInput
                 :field-name="col"
                 :field-meta="fieldsMeta[col] ?? { type: 'char', string: col }"
                 :model-value="row.original.values[col]"
                 :disabled="cellDisabled(col)"
+                :error="cellErrors[`${row.original._key}:${col}`]"
                 hide-label
                 @update:model-value="(val: unknown) => updateCell(row.original, col, val)"
               />
@@ -290,7 +357,8 @@ function removeLine(row: LineRow): void {
             <div class="flex justify-end">
               <UButton
                 icon="i-lucide-trash-2"
-                aria-label="Delete line"
+                :aria-label="t('lines.delete')"
+                tabindex="-1"
                 size="xs"
                 color="error"
                 variant="ghost"
@@ -307,16 +375,18 @@ function removeLine(row: LineRow): void {
             <FieldInput
               v-for="col in columnNames"
               :key="col"
+              :data-cell="`${row._key}:${col}`"
               :field-name="col"
               :field-meta="fieldsMeta[col] ?? { type: 'char', string: col }"
               :model-value="row.values[col]"
               :disabled="cellDisabled(col)"
+              :error="cellErrors[`${row._key}:${col}`]"
               @update:model-value="(val: unknown) => updateCell(row, col, val)"
             />
 
             <div v-if="!readonly" class="flex justify-end">
               <UButton
-                label="Delete"
+                :label="t('lines.delete')"
                 icon="i-lucide-trash-2"
                 size="xs"
                 color="error"
@@ -327,6 +397,25 @@ function removeLine(row: LineRow): void {
           </div>
         </UCard>
       </div>
+      <p v-if="!readonly" class="hidden md:block text-xs text-dimmed">
+        {{ t('lines.tabHint') }}
+      </p>
     </template>
+
+    <div
+      v-if="summary.length"
+      data-testid="lines-summary"
+      class="ml-auto w-full sm:w-80 flex flex-col gap-1 border-t border-default pt-2 text-sm"
+      :class="summaryStale ? 'opacity-60' : ''"
+      aria-live="polite"
+    >
+      <div v-for="item in summary" :key="item.name" class="flex justify-between gap-4" :class="item.strong ? 'font-semibold text-base' : 'text-muted'">
+        <span>{{ item.label }}</span>
+        <span class="tabular-nums" :data-total="item.name">{{ item.value }}</span>
+      </div>
+      <p v-if="summaryStale" class="text-xs text-dimmed text-right">
+        {{ t('lines.totalsPending') }}
+      </p>
+    </div>
   </div>
 </template>

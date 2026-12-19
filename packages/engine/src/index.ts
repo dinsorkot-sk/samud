@@ -17,7 +17,7 @@ export {
 export { ensureSecurityTables, writeModuleSecurity, removeModuleSecurity } from './security/tables.js';
 export { securityModels, ACCESS_MANAGER } from './security/models.js';
 export { checkModelAccess, checkRecordRules, ruleDomain, combine as combineDomains, userSecurity } from './security/access.js';
-export { SUPERUSER_ID } from './orm/env.js';
+export { SUPERUSER_ID, inPreview, runPreview } from './orm/env.js';
 export * from './modules/index.js';
 export { ensureUiTables, writeModuleUi, removeModuleUi, assertSlug, menuSlug, SLUG_RE } from './ui-meta/tables.js';
 export { applyPatches, parseSelector, filterArch } from './ui-meta/arch.js';
