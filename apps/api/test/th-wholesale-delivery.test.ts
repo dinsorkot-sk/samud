@@ -3,6 +3,8 @@ import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
+import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
+import { ReportService, ServerActionService } from '@nexa/engine';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -195,6 +197,98 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(row?.x_amount_total).toBe(1575);
     expect(row?.x_total_weight_kg).toBe(10.5);
     await expect(press(su, prepId!, 'cancel')).rejects.toThrow();
+  });
+
+  const idOf = (v: unknown) => (Array.isArray(v) ? (v[0] as number) : (v as number));
+  const onHand = async (product: number) => {
+    const su = handle.env({ uid: 1 });
+    const locs = await su.model('x_stock_location').searchRead([['x_company_id', '=', mainCompanyId], ['x_usage', '=', 'internal']], ['id']);
+    const quants = await su.model('x_stock_quant').searchRead(
+      [['x_product_id', '=', product], ['x_location_id', 'in', locs.map((l) => l.id as number)]],
+      ['x_qty'],
+    );
+    return quants.reduce((t, q) => t + Number(q.x_qty || 0), 0);
+  };
+  const makeStockedProduct = async (name: string, qty: number) => {
+    const su = handle.env({ uid: 1 });
+    const [unit] = (await su.model('x_uom').search([['x_company_id', '=', mainCompanyId], ['x_name', '=', 'Units']])).ids;
+    const [template] = (await su.model('x_product_template').create({ x_name: name, x_type: 'product', x_company_id: mainCompanyId })).ids;
+    const [product] = (await su.model('x_product').create({
+      x_name: name, x_template_id: template, x_list_price: 120, x_uom_id: unit, x_company_id: mainCompanyId,
+    })).ids;
+    if (qty > 0) {
+      const locs = await su.model('x_stock_location').searchRead([['x_company_id', '=', mainCompanyId]], ['id', 'x_usage']);
+      const stock = locs.find((l) => l.x_usage === 'internal')!.id as number;
+      const vendor = locs.find((l) => l.x_usage === 'supplier')!.id as number;
+      const [picking] = (await su.model('x_stock_picking').create({
+        x_picking_type: 'incoming', x_location_id: vendor, x_location_dest_id: stock, x_company_id: mainCompanyId,
+      })).ids;
+      await su.model('x_stock_move').create({
+        x_picking_id: picking, x_name: 'Receive', x_product_id: product, x_uom_id: unit, x_qty: qty, x_price_unit: 80,
+        x_location_id: vendor, x_location_dest_id: stock, x_company_id: mainCompanyId,
+      });
+      await new ServerActionService(su).run('th_inventory.picking_validate', { model: 'x_stock_picking', ids: [picking!] });
+    }
+    return product!;
+  };
+  const readyOrder = async (name: string, product: number, weight: number) => {
+    const su = handle.env({ uid: 1 });
+    const prep = await makeUser(`wd.prep.${name}`, 'th_wholesale_delivery.prep');
+    const [id] = (await su.model('x_prep_order').create({ x_name: name, x_company_id: mainCompanyId, x_customer_profile_id: profileId })).ids;
+    await press(prep, id!, 'start_packing');
+    await su.model('x_prep_order_line').create({
+      x_prep_order_id: id!, x_product_id: product, x_qty_ordered: 10, x_pricing_mode: 'weight', x_price_unit: 150, x_actual_weight_kg: weight,
+    });
+    await press(prep, id!, 'ready');
+    return id!;
+  };
+
+  it('bills in one click: posted invoice, stock deducted, PromptPay QR for the exact amount', async () => {
+    const su = handle.env({ uid: 1 });
+    await su.model('x_wholesale_config').create({ x_name: 'Main', x_company_id: mainCompanyId, x_promptpay_id: '081-234-5678' });
+    const pork = await makeStockedProduct('Pork Belly (stock)', 50);
+    expect(await onHand(pork)).toBe(50);
+    const acct = await makeUser('wd.acct.bill', 'th_wholesale_delivery.accounting');
+    const id = await readyOrder('PREP-BILL-1', pork, 10.5);
+
+    await press(acct, id, 'bill');
+
+    const [prep] = await su.model('x_prep_order').searchRead([['id', '=', id]], [
+      'x_state', 'x_sale_order_id', 'x_invoice_id', 'x_billed_amount', 'x_promptpay_qr_ref', 'x_promptpay_payload',
+    ]);
+    expect(prep?.x_state).toBe('billed');
+    expect(prep?.x_billed_amount).toBe(1575);
+    expect(prep?.x_promptpay_qr_ref).toBeTruthy();
+    expect(prep?.x_promptpay_payload).toBe(generatePromptPayPayload({ target: '0812345678', amount: 1575 }).payload);
+
+    const [so] = await su.model('x_sale_order').browse(idOf(prep!.x_sale_order_id)).read(['x_state', 'x_delivery_id']);
+    expect(so?.x_state).toBe('sale');
+    const [dl] = await su.model('x_sale_delivery').browse(idOf(so!.x_delivery_id)).read(['x_state']);
+    expect(dl?.x_state).toBe('done');
+    const [inv] = await su.model('x_sale_invoice').browse(idOf(prep!.x_invoice_id)).read(['x_state', 'x_amount_total', 'x_move_id']);
+    expect(inv?.x_state).toBe('posted');
+    expect(inv?.x_amount_total).toBe(1575);
+    expect(idOf(inv!.x_move_id)).toBeGreaterThan(0);
+
+    expect(await onHand(pork)).toBeCloseTo(39.5, 6);
+
+    const [report] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']], { limit: 1 })).ids;
+    const [file] = await new ReportService(su).render(report!, [id], 'html');
+    expect(file!.content).toContain('Delivery Bill');
+    expect(file!.content).toContain('Pork Belly (stock)');
+    expect(file!.content).toContain(String(prep!.x_promptpay_payload));
+    expect(file!.content).toContain('blue cooler');
+  });
+
+  it('rolls the bill back when stock is short, leaving the order ready for billing', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.short', 'th_wholesale_delivery.accounting');
+    const chicken = await makeStockedProduct('Chicken Thigh (stock)', 2);
+    const id = await readyOrder('PREP-SHORT', chicken, 5);
+    await expect(press(acct, id, 'bill')).rejects.toThrow(/stock|สต็อก|insufficient|negative/i);
+    expect(await stateOf(id)).toBe('ready_for_billing');
+    expect(await onHand(chicken)).toBe(2);
+    expect(await su.model('x_sale_order').search([['x_name', '=', 'PREP-SHORT']])).toHaveProperty('ids', []);
   });
 
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {
