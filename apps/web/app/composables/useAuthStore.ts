@@ -7,6 +7,8 @@ export interface MeResponse {
   plan?: string;
   /** Workspace (tenant) the session belongs to. */
   tenant?: string;
+  /** window action opened after sign-in (role home), null for the default home */
+  homeAction?: string | null;
 }
 
 export interface MenuNode {

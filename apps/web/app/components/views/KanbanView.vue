@@ -9,6 +9,8 @@ const props = defineProps<{
   records: Array<Record<string, unknown>>;
   m2oLabels: Record<string, Record<number, string>>;
   loading?: boolean;
+  /** lifecycle state field of the model: the default grouping, and cards in it move only through the record's buttons */
+  stateField?: string;
 }>();
 
 const emit = defineEmits<{
@@ -18,7 +20,7 @@ const emit = defineEmits<{
 const api = useApi();
 const toast = useToast();
 const { formatMoney, formatDate, formatNumber } = useFormatters();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 // The list page reads the flag with its rows when the toggle is on, so an archived card can carry the same mark as a list row
 const archiveField = computed(() => archiveFieldOf(props.fieldsMeta));
@@ -39,6 +41,8 @@ const groupableFields = computed(() => {
 });
 
 const groupByField = ref<string>('');
+// a lifecycle state changes only through transitions (checks, numbering, stock...): no drag / "move to" for it
+const moveLocked = computed(() => Boolean(props.stateField) && groupByField.value === props.stateField);
 const movingRecordId = ref<number | null>(null);
 const moveError = ref<string | null>(null);
 const m2oOptions = ref<Array<{ id: number; display_name: string }>>([]);
@@ -51,7 +55,8 @@ watch(
       return;
     }
     const preferred =
-      fields.find((f) => f.type === 'selection' && (f.name === 'state' || f.name === 'status'))
+      (props.stateField ? fields.find((f) => f.name === props.stateField) : undefined)
+      ?? fields.find((f) => f.type === 'selection' && ['state', 'status', 'x_state', 'x_status'].includes(f.name))
       ?? fields.find((f) => f.type === 'selection' && props.listFields.includes(f.name))
       ?? fields.find((f) => f.type === 'selection')
       ?? fields.find((f) => f.type === 'many2one' && !['company_id', 'create_uid', 'write_uid'].includes(f.name))
@@ -268,6 +273,10 @@ async function moveRecord(row: Record<string, unknown>, targetKey: string): Prom
           :disabled="groupFieldOptions.length === 0"
         />
       </div>
+      <span v-if="moveLocked" class="text-xs text-muted flex items-center gap-1">
+        <UIcon name="i-lucide-info" class="size-3.5" />
+        {{ locale === 'th' ? 'เปลี่ยนสถานะด้วยปุ่มในเอกสาร' : 'Change the status with the buttons on the record' }}
+      </span>
       <span class="text-xs text-muted">
         {{ columns.length }} {{ columns.length === 1 ? 'column' : 'columns' }} · {{ records.length }} {{ records.length === 1 ? 'record' : 'records' }}
       </span>
@@ -299,12 +308,12 @@ async function moveRecord(row: Record<string, unknown>, targetKey: string): Prom
 
     <div
       v-else
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start overflow-x-auto pb-2"
+      class="flex gap-4 items-start overflow-x-auto pb-2 snap-x"
     >
       <div
         v-for="col in columns"
         :key="col.key"
-        class="flex flex-col gap-3 rounded-lg border border-default bg-elevated/40 p-3 min-w-[260px]"
+        class="flex flex-col gap-3 rounded-lg border border-default bg-elevated/40 p-3 min-w-[260px] w-[280px] shrink-0 snap-start"
       >
         <div class="flex items-center justify-between gap-2 px-1">
           <h3 class="text-sm font-semibold truncate">
@@ -364,7 +373,7 @@ async function moveRecord(row: Record<string, unknown>, targetKey: string): Prom
                 </div>
               </div>
 
-              <div class="pt-2 border-t border-default/60 flex items-center justify-between gap-2">
+              <div v-if="!moveLocked" class="pt-2 border-t border-default/60 flex items-center justify-between gap-2">
                 <span class="text-[11px] text-muted shrink-0">Move to</span>
                 <USelect
                   :model-value="col.key"

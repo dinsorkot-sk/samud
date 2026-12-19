@@ -1,5 +1,5 @@
 import { BadRequestException, Logger, RequestTimeoutException } from '@nestjs/common';
-import { AccessError, ButtonService, EngineError, UserError, userSecurity, ValidationError, type Env, type EnvImpl, type PdfRenderer } from '@nexa/engine';
+import { AccessError, ButtonService, EngineError, getAction, UserError, userSecurity, ValidationError, type Env, type EnvImpl, type PdfRenderer } from '@nexa/engine';
 import { buttonCompanyContextSchema } from '@nexa/shared';
 import { z } from 'zod';
 
@@ -26,6 +26,8 @@ export interface MeResponse {
   companyIds: number[];
   /** Tenant (workspace) of the session. */
   tenant: string;
+  /** Window action to open after signing in (from the user's groups), or null for the default home */
+  homeAction: string | null;
 }
 
 /**
@@ -33,9 +35,9 @@ export interface MeResponse {
  * every right is enforced by the engine again on each call. Carries no password hash, key or token.
  */
 export async function authMe(env: Env): Promise<MeResponse> {
-  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [], tenant: env.tenant };
+  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [], tenant: env.tenant, homeAction: null };
   const security = await userSecurity(env as EnvImpl);
-  const [user] = await env.sudo().withContext({ activeTest: false }).model('res.users').browse([env.uid]).read(['name']);
+  const [user] = await env.sudo().withContext({ activeTest: false }).model('res.users').browse([env.uid]).read(['name', 'group_ids']);
   return {
     uid: env.uid,
     name: typeof user?.name === 'string' ? user.name : '',
@@ -44,7 +46,30 @@ export async function authMe(env: Env): Promise<MeResponse> {
     // Companies this user may select in request context.
     companyIds: [...security.allowedCompanyIds].sort((a, b) => a - b),
     tenant: env.tenant,
+    homeAction: await homeActionOf(env, user?.group_ids, security.groups),
   };
+}
+
+/**
+ * The home screen of a user: a group the user is directly in wins over one reached through `implied_ids` (a manager
+ * implies the prep team, but lands on the manager's home); ties go to the oldest group. Only an action the user may open
+ * is returned, so a stale setting falls back to the default home.
+ */
+async function homeActionOf(env: Env, direct: unknown, all: ReadonlySet<string>): Promise<string | null> {
+  const directIds = new Set(Array.isArray(direct) ? direct.map((g) => (Array.isArray(g) ? Number(g[0]) : Number(g))) : []);
+  const rows = await env.sudo().model('res.groups').search([['code', 'in', [...all]], ['home_action', '!=', false]], { order: 'id' })
+    .then((g) => g.read(['id', 'home_action']));
+  const ranked = [...rows].sort((a, b) => Number(directIds.has(Number(b.id))) - Number(directIds.has(Number(a.id))));
+  for (const row of ranked) {
+    const xmlId = String(row.home_action);
+    try {
+      await getAction(env, xmlId);
+      return xmlId;
+    } catch {
+      // not readable / not found: try the next one
+    }
+  }
+  return null;
 }
 
 export interface ButtonState {
