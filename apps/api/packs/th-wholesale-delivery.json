@@ -298,7 +298,67 @@
         "model": "x_customer_profile",
         "name": "x_credit_blocked",
         "type": "boolean",
-        "label": "Credit Blocked"
+        "label": "Manual Credit Hold"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_days",
+        "type": "integer",
+        "label": "Credit Term (days)",
+        "default": 30
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_outstanding_amount",
+        "type": "float",
+        "label": "Outstanding Amount"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_status",
+        "type": "selection",
+        "label": "Credit Status",
+        "selection": [
+          [
+            "ok",
+            "OK"
+          ],
+          [
+            "over_limit",
+            "Over Limit"
+          ],
+          [
+            "overdue",
+            "Overdue"
+          ],
+          [
+            "hold",
+            "On Hold"
+          ]
+        ],
+        "default": "ok"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_checked_at",
+        "type": "datetime",
+        "label": "Credit Checked At"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_refresh_requested",
+        "type": "boolean",
+        "label": "Credit Refresh Requested"
       }
     },
     {
@@ -543,10 +603,10 @@
         "values": {
           "automation_only": true,
           "key": "th_wholesale_delivery.prep_order_check_credit",
-          "name": "Block Prep Order for Credit-Blocked Customers",
+          "name": "Credit check on new prep order (block on hold, warn on overdue/limit)",
           "model_name": "x_prep_order",
           "type": "script",
-          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst rows = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_customer_profile_id'] });\nfor (const order of rows) {\n  const profileId = idOf(order.x_customer_profile_id);\n  if (!profileId) continue;\n  const [profile] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['id', 'x_name', 'x_credit_blocked'], limit: 1 });\n  if (profile && profile.x_credit_blocked) {\n    raise('Customer ' + (profile.x_name || ('#' + profile.id)) + ' is credit-blocked. Clear overdue balance before creating a prep order.');\n  }\n}\n"
+          "code": "const creditOf = (profileId, extra) => {\n  const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\n  const [pf] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['id', 'x_partner_id', 'x_company_id', 'x_billing_method', 'x_credit_limit', 'x_credit_days', 'x_credit_blocked'], limit: 1, activeTest: false });\n  if (!pf) return null;\n  const today = new Date().toISOString().slice(0, 10);\n  const days = pf.x_credit_days === null || pf.x_credit_days === undefined ? 30 : Number(pf.x_credit_days);\n  const domain = [['x_partner_id', '=', idOf(pf.x_partner_id)], ['x_state', '=', 'posted']];\n  if (idOf(pf.x_company_id)) domain.push(['x_company_id', '=', idOf(pf.x_company_id)]);\n  const invoices = env.model('x_sale_invoice').search(domain, { fields: ['x_date', 'x_move_id'], limit: 500 });\n  const moveIds = invoices.map((i) => idOf(i.x_move_id)).filter(Boolean);\n  const residualOf = {};\n  for (const m of moveIds.length ? env.model('x_move').search([['id', 'in', moveIds]], { fields: ['id', 'x_residual'] }) : []) residualOf[m.id] = Math.abs(Number(m.x_residual || 0));\n  let outstanding = 0;\n  let overdue = 0;\n  for (const inv of invoices) {\n    const due = residualOf[idOf(inv.x_move_id)] || 0;\n    if (due <= 0.004) continue;\n    outstanding += due;\n    if (inv.x_date) {\n      const d = new Date(inv.x_date + 'T00:00:00Z');\n      d.setUTCDate(d.getUTCDate() + days);\n      if (d.toISOString().slice(0, 10) < today) overdue += due;\n    }\n  }\n  outstanding = Math.round(outstanding * 100) / 100;\n  overdue = Math.round(overdue * 100) / 100;\n  const credit = pf.x_billing_method === 'credit';\n  const limit = Number(pf.x_credit_limit || 0);\n  let status = 'ok';\n  if (pf.x_credit_blocked) status = 'hold';\n  else if (credit && overdue > 0) status = 'overdue';\n  else if (credit && limit > 0 && outstanding + Number(extra || 0) > limit + 0.004) status = 'over_limit';\n  env.model('x_customer_profile').write([pf.id], { x_outstanding_amount: outstanding, x_overdue_amount: overdue, x_credit_status: status, x_credit_checked_at: new Date().toISOString().slice(0, 19).replace('T', ' ') });\n  const fmt = (n) => Number(n).toFixed(2);\n  let message = '';\n  if (status === 'hold') message = 'Customer is on manual credit hold. / ลูกค้าถูกระงับเครดิต';\n  else if (status === 'overdue') message = 'Overdue balance ' + fmt(overdue) + ' THB. / มียอดค้างชำระเกินกำหนด ' + fmt(overdue) + ' บาท';\n  else if (status === 'over_limit') message = 'Credit limit ' + fmt(limit) + ' THB exceeded: outstanding ' + fmt(outstanding) + ' + this bill ' + fmt(extra) + '. / เกินวงเงินเครดิต ' + fmt(limit) + ' บาท (ค้าง ' + fmt(outstanding) + ' + บิลนี้ ' + fmt(extra) + ')';\n  return { status, outstanding, overdue, limit, message };\n};\nconst rows = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_customer_profile_id'] });\nfor (const order of rows) {\n  const profileId = Array.isArray(order.x_customer_profile_id) ? order.x_customer_profile_id[0] : order.x_customer_profile_id;\n  if (!profileId) continue;\n  const c = creditOf(profileId, 0);\n  if (!c) continue;\n  if (c.status === 'hold') {\n    const [pf] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['x_name'], limit: 1, activeTest: false });\n    raise('Customer ' + ((pf && pf.x_name) || ('#' + profileId)) + ' is credit-blocked. Clear overdue balance before creating a prep order. / ลูกค้าถูกระงับเครดิต');\n  }\n  env.model('x_prep_order').write([order.id], { x_credit_warning: c.message || false });\n}\n"
         }
       }
     },
@@ -556,7 +616,7 @@
         "model": "ir.automation",
         "values": {
           "run_as": "system",
-          "elevated_models": "[\"x_prep_order\", \"x_customer_profile\"]",
+          "elevated_models": "[\"x_prep_order\", \"x_customer_profile\", \"x_sale_invoice\", \"x_move\", \"x_move_line\"]",
           "key": "th_wholesale_delivery.prep_order_check_credit",
           "name": "Block prep order creation when customer is credit-blocked",
           "model_name": "x_prep_order",
@@ -964,6 +1024,55 @@
         "name": "x_wd_post_requested",
         "type": "boolean",
         "label": "Wholesale: Post Requested"
+      }
+    },
+    {
+      "model": {
+        "name": "x_credit_override",
+        "description": "Credit Override Approval"
+      }
+    },
+    {
+      "field": {
+        "model": "x_credit_override",
+        "name": "x_name",
+        "type": "char",
+        "label": "Reason",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_credit_override",
+        "name": "x_prep_order_id",
+        "type": "many2one",
+        "label": "Prep Order",
+        "comodel": "x_prep_order",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_credit_override",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "recName": {
+        "model": "x_credit_override",
+        "field": "x_name"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_credit_warning",
+        "type": "char",
+        "label": "Credit Warning"
       }
     },
     {
@@ -1568,7 +1677,7 @@
           "name": "Bill prep order: sales order, stock deduction, posted invoice, PromptPay QR",
           "model_name": "x_prep_order",
           "type": "script",
-          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\nconst r2 = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst tlv = (tag, value) => tag + String(value.length).padStart(2, '0') + value;\nconst crc16 = (s) => {\n  let crc = 0xffff;\n  for (let i = 0; i < s.length; i += 1) {\n    crc ^= (s.charCodeAt(i) & 0xff) << 8;\n    for (let b = 0; b < 8; b += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;\n  }\n  return crc.toString(16).toUpperCase().padStart(4, '0');\n};\nconst promptpay = (target, amount) => {\n  const digits = String(target || '').replace(/[^0-9]/g, '');\n  let sub = null;\n  let id = null;\n  if (/^0\\d{9}$/.test(digits)) { sub = '01'; id = '0066' + digits.slice(1); }\n  else if (/^66\\d{9}$/.test(digits)) { sub = '01'; id = '00' + digits; }\n  else if (/^0066\\d{9}$/.test(digits)) { sub = '01'; id = digits; }\n  else if (/^\\d{13}$/.test(digits)) { sub = '02'; id = digits; }\n  else raise('Invalid PromptPay ID in Wholesale Delivery Settings: use a 10-digit mobile or 13-digit Tax ID. / รหัสพร้อมเพย์ในการตั้งค่าไม่ถูกต้อง');\n  const body = tlv('00', '01') + tlv('01', '12') + tlv('29', tlv('00', 'A000000677010111') + tlv(sub, id)) + tlv('53', '764') + tlv('54', r2(amount).toFixed(2)) + tlv('58', 'TH') + '6304';\n  return body + crc16(body);\n};\nconst orders = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_state', 'x_invoice_id', 'x_sale_order_id', 'x_customer_profile_id', 'x_company_id'] });\nfor (const prep of orders) {\n  if (prep.x_state !== 'billed' || idOf(prep.x_invoice_id)) continue;\n  const companyId = idOf(prep.x_company_id);\n  const [profile] = env.model('x_customer_profile').search([['id', '=', idOf(prep.x_customer_profile_id)]], { fields: ['x_partner_id'], limit: 1, activeTest: false });\n  const partnerId = profile ? idOf(profile.x_partner_id) : false;\n  if (!partnerId) raise('Customer profile has no customer. / โปรไฟล์ลูกค้าไม่มีข้อมูลลูกค้า');\n  const lines = env.model('x_prep_order_line').search([['x_prep_order_id', '=', prep.id]], { fields: ['x_product_id', 'x_uom_id', 'x_qty_ordered', 'x_actual_weight_kg', 'x_pricing_mode', 'x_price_unit', 'x_spec'], order: 'id' });\n  const productIds = lines.map((l) => idOf(l.x_product_id));\n  const names = {};\n  for (const p of env.model('x_product').search([['id', 'in', productIds]], { fields: ['id', 'x_name'], activeTest: false })) names[p.id] = p.x_name;\n  // 1. Sales order with the prepared quantities (actual weight or ordered qty) at the agreed prices.\n  const saleId = env.model('x_sale_order').create({\n    x_name: prep.x_name, x_partner_id: partnerId, x_company_id: companyId, x_note: 'Wholesale prep ' + prep.x_name,\n    x_line_ids: lines.map((l) => ({ op: 'create', values: {\n      x_product_id: idOf(l.x_product_id), x_name: names[idOf(l.x_product_id)] || '', x_uom_id: idOf(l.x_uom_id),\n      x_qty: l.x_pricing_mode === 'unit' ? Number(l.x_qty_ordered || 0) : Number(l.x_actual_weight_kg || 0),\n      x_price_unit: Number(l.x_price_unit || 0), x_company_id: companyId,\n    } })),\n  })[0];\n  // 2. Confirm (th_sales creates the delivery), then validate the delivery: stock leaves the warehouse and COGS posts.\n  env.model('x_sale_order').write([saleId], { x_wd_confirm_requested: true });\n  const [so] = env.model('x_sale_order').search([['id', '=', saleId]], { fields: ['x_state', 'x_delivery_id', 'x_currency_id'], limit: 1 });\n  if (!so || so.x_state !== 'sale' || !idOf(so.x_delivery_id)) raise('Could not confirm the sales order. / ไม่สามารถยืนยันใบสั่งขายได้');\n  const deliveryId = idOf(so.x_delivery_id);\n  env.model('x_sale_delivery').write([deliveryId], { x_wd_validate_requested: true });\n  const [dl] = env.model('x_sale_delivery').search([['id', '=', deliveryId]], { fields: ['x_state'], limit: 1 });\n  if (!dl || dl.x_state !== 'done') raise('Could not deduct stock for this bill. / ไม่สามารถตัดสต็อกสำหรับบิลนี้ได้');\n  // 3. Invoice the order and post it (receivable, revenue, VAT).\n  const today = new Date().toISOString().slice(0, 10);\n  let currencyId = idOf(so.x_currency_id);\n  if (!currencyId) { const [co] = env.model('res.company').search([['id', '=', companyId]], { fields: ['currency_id'], limit: 1 }); currencyId = co ? idOf(co.currency_id) : false; }\n  const soLines = env.model('x_sale_order_line').search([['x_order_id', '=', saleId]], { fields: ['id', 'x_product_id', 'x_name', 'x_qty', 'x_price_unit', 'x_discount', 'x_tax_rate', 'x_tax_price_include'], order: 'id' });\n  const invoiceId = env.model('x_sale_invoice').create({ x_name: 'INV/' + prep.x_name, x_date: today, x_order_id: saleId, x_partner_id: partnerId, x_company_id: companyId, x_currency_id: currencyId, x_state: 'draft' })[0];\n  for (const l of soLines) {\n    env.model('x_sale_invoice_line').create({ x_invoice_id: invoiceId, x_order_line_id: l.id, x_product_id: idOf(l.x_product_id), x_name: l.x_name, x_qty: l.x_qty, x_price_unit: l.x_price_unit, x_discount: l.x_discount, x_tax_rate: l.x_tax_rate, x_price_include: !!l.x_tax_price_include, x_company_id: companyId });\n  }\n  env.model('x_sale_order').write([saleId], { x_invoice_id: invoiceId });\n  env.model('x_sale_invoice').write([invoiceId], { x_wd_post_requested: true });\n  const [inv] = env.model('x_sale_invoice').search([['id', '=', invoiceId]], { fields: ['x_state', 'x_number', 'x_name', 'x_amount_total'], limit: 1 });\n  if (!inv || inv.x_state !== 'posted') raise('Could not post the invoice. / ไม่สามารถผ่านรายการใบแจ้งหนี้ได้');\n  // 4. PromptPay QR with the exact amount due.\n  const [cfg] = env.model('x_wholesale_config').search([['x_company_id', '=', companyId]], { fields: ['x_promptpay_id'], limit: 1 });\n  const total = r2(inv.x_amount_total);\n  const payload = cfg && cfg.x_promptpay_id && total > 0 ? promptpay(cfg.x_promptpay_id, total) : false;\n  env.model('x_prep_order').write([prep.id], { x_sale_order_id: saleId, x_invoice_id: invoiceId, x_billed_amount: total, x_promptpay_qr_ref: inv.x_number || inv.x_name, x_promptpay_payload: payload });\n}\n"
+          "code": "const creditOf = (profileId, extra) => {\n  const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\n  const [pf] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['id', 'x_partner_id', 'x_company_id', 'x_billing_method', 'x_credit_limit', 'x_credit_days', 'x_credit_blocked'], limit: 1, activeTest: false });\n  if (!pf) return null;\n  const today = new Date().toISOString().slice(0, 10);\n  const days = pf.x_credit_days === null || pf.x_credit_days === undefined ? 30 : Number(pf.x_credit_days);\n  const domain = [['x_partner_id', '=', idOf(pf.x_partner_id)], ['x_state', '=', 'posted']];\n  if (idOf(pf.x_company_id)) domain.push(['x_company_id', '=', idOf(pf.x_company_id)]);\n  const invoices = env.model('x_sale_invoice').search(domain, { fields: ['x_date', 'x_move_id'], limit: 500 });\n  const moveIds = invoices.map((i) => idOf(i.x_move_id)).filter(Boolean);\n  const residualOf = {};\n  for (const m of moveIds.length ? env.model('x_move').search([['id', 'in', moveIds]], { fields: ['id', 'x_residual'] }) : []) residualOf[m.id] = Math.abs(Number(m.x_residual || 0));\n  let outstanding = 0;\n  let overdue = 0;\n  for (const inv of invoices) {\n    const due = residualOf[idOf(inv.x_move_id)] || 0;\n    if (due <= 0.004) continue;\n    outstanding += due;\n    if (inv.x_date) {\n      const d = new Date(inv.x_date + 'T00:00:00Z');\n      d.setUTCDate(d.getUTCDate() + days);\n      if (d.toISOString().slice(0, 10) < today) overdue += due;\n    }\n  }\n  outstanding = Math.round(outstanding * 100) / 100;\n  overdue = Math.round(overdue * 100) / 100;\n  const credit = pf.x_billing_method === 'credit';\n  const limit = Number(pf.x_credit_limit || 0);\n  let status = 'ok';\n  if (pf.x_credit_blocked) status = 'hold';\n  else if (credit && overdue > 0) status = 'overdue';\n  else if (credit && limit > 0 && outstanding + Number(extra || 0) > limit + 0.004) status = 'over_limit';\n  env.model('x_customer_profile').write([pf.id], { x_outstanding_amount: outstanding, x_overdue_amount: overdue, x_credit_status: status, x_credit_checked_at: new Date().toISOString().slice(0, 19).replace('T', ' ') });\n  const fmt = (n) => Number(n).toFixed(2);\n  let message = '';\n  if (status === 'hold') message = 'Customer is on manual credit hold. / ลูกค้าถูกระงับเครดิต';\n  else if (status === 'overdue') message = 'Overdue balance ' + fmt(overdue) + ' THB. / มียอดค้างชำระเกินกำหนด ' + fmt(overdue) + ' บาท';\n  else if (status === 'over_limit') message = 'Credit limit ' + fmt(limit) + ' THB exceeded: outstanding ' + fmt(outstanding) + ' + this bill ' + fmt(extra) + '. / เกินวงเงินเครดิต ' + fmt(limit) + ' บาท (ค้าง ' + fmt(outstanding) + ' + บิลนี้ ' + fmt(extra) + ')';\n  return { status, outstanding, overdue, limit, message };\n};\nconst idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\nconst r2 = (n) => Math.round(Number(n || 0) * 100) / 100;\nconst tlv = (tag, value) => tag + String(value.length).padStart(2, '0') + value;\nconst crc16 = (s) => {\n  let crc = 0xffff;\n  for (let i = 0; i < s.length; i += 1) {\n    crc ^= (s.charCodeAt(i) & 0xff) << 8;\n    for (let b = 0; b < 8; b += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;\n  }\n  return crc.toString(16).toUpperCase().padStart(4, '0');\n};\nconst promptpay = (target, amount) => {\n  const digits = String(target || '').replace(/[^0-9]/g, '');\n  let sub = null;\n  let id = null;\n  if (/^0\\d{9}$/.test(digits)) { sub = '01'; id = '0066' + digits.slice(1); }\n  else if (/^66\\d{9}$/.test(digits)) { sub = '01'; id = '00' + digits; }\n  else if (/^0066\\d{9}$/.test(digits)) { sub = '01'; id = digits; }\n  else if (/^\\d{13}$/.test(digits)) { sub = '02'; id = digits; }\n  else raise('Invalid PromptPay ID in Wholesale Delivery Settings: use a 10-digit mobile or 13-digit Tax ID. / รหัสพร้อมเพย์ในการตั้งค่าไม่ถูกต้อง');\n  const body = tlv('00', '01') + tlv('01', '12') + tlv('29', tlv('00', 'A000000677010111') + tlv(sub, id)) + tlv('53', '764') + tlv('54', r2(amount).toFixed(2)) + tlv('58', 'TH') + '6304';\n  return body + crc16(body);\n};\nconst orders = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_name', 'x_state', 'x_invoice_id', 'x_sale_order_id', 'x_customer_profile_id', 'x_company_id'] });\nfor (const prep of orders) {\n  if (prep.x_state !== 'billed' || idOf(prep.x_invoice_id)) continue;\n  const companyId = idOf(prep.x_company_id);\n  // Credit control: block when on hold, overdue, or this bill pushes a credit customer over the limit, unless a manager approved an override.\n  const [amt] = env.model('x_prep_order').search([['id', '=', prep.id]], { fields: ['x_amount_total'], limit: 1 });\n  const credit = creditOf(idOf(prep.x_customer_profile_id), amt ? Number(amt.x_amount_total || 0) : 0);\n  if (credit && credit.status !== 'ok') {\n    const approved = env.model('x_credit_override').search([['x_prep_order_id', '=', prep.id]], { fields: ['id'], limit: 1 });\n    if (!approved.length) raise('Credit check failed: ' + credit.message + ' A manager can approve a credit override with a reason. / ผู้จัดการสามารถอนุมัติข้ามการตรวจเครดิตโดยระบุเหตุผล');\n  }\n  const [profile] = env.model('x_customer_profile').search([['id', '=', idOf(prep.x_customer_profile_id)]], { fields: ['x_partner_id'], limit: 1, activeTest: false });\n  const partnerId = profile ? idOf(profile.x_partner_id) : false;\n  if (!partnerId) raise('Customer profile has no customer. / โปรไฟล์ลูกค้าไม่มีข้อมูลลูกค้า');\n  const lines = env.model('x_prep_order_line').search([['x_prep_order_id', '=', prep.id]], { fields: ['x_product_id', 'x_uom_id', 'x_qty_ordered', 'x_actual_weight_kg', 'x_pricing_mode', 'x_price_unit', 'x_spec'], order: 'id' });\n  const productIds = lines.map((l) => idOf(l.x_product_id));\n  const names = {};\n  for (const p of env.model('x_product').search([['id', 'in', productIds]], { fields: ['id', 'x_name'], activeTest: false })) names[p.id] = p.x_name;\n  // 1. Sales order with the prepared quantities (actual weight or ordered qty) at the agreed prices.\n  const saleId = env.model('x_sale_order').create({\n    x_name: prep.x_name, x_partner_id: partnerId, x_company_id: companyId, x_note: 'Wholesale prep ' + prep.x_name,\n    x_line_ids: lines.map((l) => ({ op: 'create', values: {\n      x_product_id: idOf(l.x_product_id), x_name: names[idOf(l.x_product_id)] || '', x_uom_id: idOf(l.x_uom_id),\n      x_qty: l.x_pricing_mode === 'unit' ? Number(l.x_qty_ordered || 0) : Number(l.x_actual_weight_kg || 0),\n      x_price_unit: Number(l.x_price_unit || 0), x_company_id: companyId,\n    } })),\n  })[0];\n  // 2. Confirm (th_sales creates the delivery), then validate the delivery: stock leaves the warehouse and COGS posts.\n  env.model('x_sale_order').write([saleId], { x_wd_confirm_requested: true });\n  const [so] = env.model('x_sale_order').search([['id', '=', saleId]], { fields: ['x_state', 'x_delivery_id', 'x_currency_id'], limit: 1 });\n  if (!so || so.x_state !== 'sale' || !idOf(so.x_delivery_id)) raise('Could not confirm the sales order. / ไม่สามารถยืนยันใบสั่งขายได้');\n  const deliveryId = idOf(so.x_delivery_id);\n  env.model('x_sale_delivery').write([deliveryId], { x_wd_validate_requested: true });\n  const [dl] = env.model('x_sale_delivery').search([['id', '=', deliveryId]], { fields: ['x_state'], limit: 1 });\n  if (!dl || dl.x_state !== 'done') raise('Could not deduct stock for this bill. / ไม่สามารถตัดสต็อกสำหรับบิลนี้ได้');\n  // 3. Invoice the order and post it (receivable, revenue, VAT).\n  const today = new Date().toISOString().slice(0, 10);\n  let currencyId = idOf(so.x_currency_id);\n  if (!currencyId) { const [co] = env.model('res.company').search([['id', '=', companyId]], { fields: ['currency_id'], limit: 1 }); currencyId = co ? idOf(co.currency_id) : false; }\n  const soLines = env.model('x_sale_order_line').search([['x_order_id', '=', saleId]], { fields: ['id', 'x_product_id', 'x_name', 'x_qty', 'x_price_unit', 'x_discount', 'x_tax_rate', 'x_tax_price_include'], order: 'id' });\n  const invoiceId = env.model('x_sale_invoice').create({ x_name: 'INV/' + prep.x_name, x_date: today, x_order_id: saleId, x_partner_id: partnerId, x_company_id: companyId, x_currency_id: currencyId, x_state: 'draft' })[0];\n  for (const l of soLines) {\n    env.model('x_sale_invoice_line').create({ x_invoice_id: invoiceId, x_order_line_id: l.id, x_product_id: idOf(l.x_product_id), x_name: l.x_name, x_qty: l.x_qty, x_price_unit: l.x_price_unit, x_discount: l.x_discount, x_tax_rate: l.x_tax_rate, x_price_include: !!l.x_tax_price_include, x_company_id: companyId });\n  }\n  env.model('x_sale_order').write([saleId], { x_invoice_id: invoiceId });\n  env.model('x_sale_invoice').write([invoiceId], { x_wd_post_requested: true });\n  const [inv] = env.model('x_sale_invoice').search([['id', '=', invoiceId]], { fields: ['x_state', 'x_number', 'x_name', 'x_amount_total'], limit: 1 });\n  if (!inv || inv.x_state !== 'posted') raise('Could not post the invoice. / ไม่สามารถผ่านรายการใบแจ้งหนี้ได้');\n  // 4. PromptPay QR with the exact amount due.\n  const [cfg] = env.model('x_wholesale_config').search([['x_company_id', '=', companyId]], { fields: ['x_promptpay_id'], limit: 1 });\n  const total = r2(inv.x_amount_total);\n  const payload = cfg && cfg.x_promptpay_id && total > 0 ? promptpay(cfg.x_promptpay_id, total) : false;\n  env.model('x_prep_order').write([prep.id], { x_sale_order_id: saleId, x_invoice_id: invoiceId, x_billed_amount: total, x_promptpay_qr_ref: inv.x_number || inv.x_name, x_promptpay_payload: payload });\n  creditOf(idOf(prep.x_customer_profile_id), 0);\n}\n"
         }
       }
     },
@@ -1578,7 +1687,7 @@
         "model": "ir.automation",
         "values": {
           "run_as": "system",
-          "elevated_models": "[\"x_prep_order\", \"x_prep_order_line\", \"x_customer_profile\", \"x_product\", \"x_wholesale_config\", \"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\"]",
+          "elevated_models": "[\"x_prep_order\", \"x_prep_order_line\", \"x_customer_profile\", \"x_product\", \"x_wholesale_config\", \"x_sale_order\", \"x_sale_order_line\", \"x_sale_delivery\", \"x_sale_delivery_line\", \"x_sale_invoice\", \"x_sale_invoice_line\", \"x_stock_picking\", \"x_stock_move\", \"x_stock_quant\", \"x_stock_location\", \"x_move\", \"x_move_line\", \"x_account\", \"x_journal\", \"x_credit_override\"]",
           "key": "th_wholesale_delivery.prep_order_bill_post",
           "name": "Billed prep order: create invoice, deduct stock, PromptPay QR",
           "model_name": "x_prep_order",
@@ -1782,6 +1891,153 @@
           "perm_write": true,
           "perm_create": true,
           "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_credit_override_accounting",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_credit_override accounting",
+          "model_name": "x_credit_override",
+          "group_id": {
+            "$ref": "group_wd_accounting"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_credit_override_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_credit_override manager",
+          "model_name": "x_credit_override",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_credit_override_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_credit_override system",
+          "model_name": "x_credit_override",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_profile_credit_refresh",
+        "model": "ir.actions.server",
+        "values": {
+          "key": "th_wholesale_delivery.profile_credit_refresh",
+          "name": "Refresh Credit",
+          "model_name": "x_customer_profile",
+          "type": "script",
+          "code": "env.model('x_customer_profile').write(records.ids, { x_credit_refresh_requested: true });\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "button_profile_credit_refresh",
+        "model": "ir.button",
+        "values": {
+          "name": "Refresh Credit",
+          "model_name": "x_customer_profile",
+          "action": "th_wholesale_delivery.profile_credit_refresh",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_accounting"
+                },
+                {
+                  "$ref": "group_wd_manager"
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_system"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "action_profile_credit_recompute",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_wholesale_delivery.profile_credit_recompute",
+          "name": "Recompute customer credit from posted invoices",
+          "model_name": "x_customer_profile",
+          "type": "script",
+          "code": "const creditOf = (profileId, extra) => {\n  const idOf = (v) => (Array.isArray(v) ? v[0] : v || false);\n  const [pf] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['id', 'x_partner_id', 'x_company_id', 'x_billing_method', 'x_credit_limit', 'x_credit_days', 'x_credit_blocked'], limit: 1, activeTest: false });\n  if (!pf) return null;\n  const today = new Date().toISOString().slice(0, 10);\n  const days = pf.x_credit_days === null || pf.x_credit_days === undefined ? 30 : Number(pf.x_credit_days);\n  const domain = [['x_partner_id', '=', idOf(pf.x_partner_id)], ['x_state', '=', 'posted']];\n  if (idOf(pf.x_company_id)) domain.push(['x_company_id', '=', idOf(pf.x_company_id)]);\n  const invoices = env.model('x_sale_invoice').search(domain, { fields: ['x_date', 'x_move_id'], limit: 500 });\n  const moveIds = invoices.map((i) => idOf(i.x_move_id)).filter(Boolean);\n  const residualOf = {};\n  for (const m of moveIds.length ? env.model('x_move').search([['id', 'in', moveIds]], { fields: ['id', 'x_residual'] }) : []) residualOf[m.id] = Math.abs(Number(m.x_residual || 0));\n  let outstanding = 0;\n  let overdue = 0;\n  for (const inv of invoices) {\n    const due = residualOf[idOf(inv.x_move_id)] || 0;\n    if (due <= 0.004) continue;\n    outstanding += due;\n    if (inv.x_date) {\n      const d = new Date(inv.x_date + 'T00:00:00Z');\n      d.setUTCDate(d.getUTCDate() + days);\n      if (d.toISOString().slice(0, 10) < today) overdue += due;\n    }\n  }\n  outstanding = Math.round(outstanding * 100) / 100;\n  overdue = Math.round(overdue * 100) / 100;\n  const credit = pf.x_billing_method === 'credit';\n  const limit = Number(pf.x_credit_limit || 0);\n  let status = 'ok';\n  if (pf.x_credit_blocked) status = 'hold';\n  else if (credit && overdue > 0) status = 'overdue';\n  else if (credit && limit > 0 && outstanding + Number(extra || 0) > limit + 0.004) status = 'over_limit';\n  env.model('x_customer_profile').write([pf.id], { x_outstanding_amount: outstanding, x_overdue_amount: overdue, x_credit_status: status, x_credit_checked_at: new Date().toISOString().slice(0, 19).replace('T', ' ') });\n  const fmt = (n) => Number(n).toFixed(2);\n  let message = '';\n  if (status === 'hold') message = 'Customer is on manual credit hold. / ลูกค้าถูกระงับเครดิต';\n  else if (status === 'overdue') message = 'Overdue balance ' + fmt(overdue) + ' THB. / มียอดค้างชำระเกินกำหนด ' + fmt(overdue) + ' บาท';\n  else if (status === 'over_limit') message = 'Credit limit ' + fmt(limit) + ' THB exceeded: outstanding ' + fmt(outstanding) + ' + this bill ' + fmt(extra) + '. / เกินวงเงินเครดิต ' + fmt(limit) + ' บาท (ค้าง ' + fmt(outstanding) + ' + บิลนี้ ' + fmt(extra) + ')';\n  return { status, outstanding, overdue, limit, message };\n};\nfor (const id of records.ids) creditOf(id, 0);\nenv.model('x_customer_profile').write(records.ids, { x_credit_refresh_requested: false });\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_profile_credit_recompute",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_customer_profile\", \"x_sale_invoice\", \"x_move\", \"x_move_line\"]",
+          "key": "th_wholesale_delivery.profile_credit_recompute",
+          "name": "Customer profile: recompute credit on request",
+          "model_name": "x_customer_profile",
+          "trigger": "on_write",
+          "filter_domain": {
+            "$jsonText": [
+              [
+                "x_credit_refresh_requested",
+                "=",
+                true
+              ]
+            ]
+          },
+          "action": "th_wholesale_delivery.profile_credit_recompute"
         }
       }
     },
@@ -2370,6 +2626,23 @@
     },
     {
       "menu": {
+        "id": "credit_overrides",
+        "name": "Credit Overrides",
+        "parent": "wholesale_root",
+        "model": "x_credit_override",
+        "sequence": 40,
+        "groups": [
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.manager"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
         "id": "wholesale_settings",
         "name": "Settings",
         "parent": "wholesale_root",
@@ -2437,7 +2710,13 @@
             {
               "tag": "field",
               "attrs": {
-                "name": "x_credit_blocked"
+                "name": "x_outstanding_amount"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_credit_status"
               }
             }
           ]
@@ -2569,7 +2848,31 @@
                     {
                       "tag": "field",
                       "attrs": {
+                        "name": "x_credit_days"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_credit_status"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_outstanding_amount"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
                         "name": "x_overdue_amount"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_credit_checked_at"
                       }
                     },
                     {
@@ -2688,6 +2991,12 @@
                       "tag": "field",
                       "attrs": {
                         "name": "x_customer_profile_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_credit_warning"
                       }
                     },
                     {
@@ -3140,6 +3449,82 @@
                       "tag": "field",
                       "attrs": {
                         "name": "x_active"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "credit_override_list",
+        "model": "x_credit_override",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_prep_order_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "create_uid"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "create_date"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "credit_override_form",
+        "model": "x_credit_override",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_prep_order_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
                       }
                     }
                   ]

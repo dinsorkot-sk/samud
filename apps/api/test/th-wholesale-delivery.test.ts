@@ -231,10 +231,10 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     }
     return product!;
   };
-  const readyOrder = async (name: string, product: number, weight: number) => {
+  const readyOrder = async (name: string, product: number, weight: number, profile = profileId) => {
     const su = handle.env({ uid: 1 });
     const prep = await makeUser(`wd.prep.${name}`, 'th_wholesale_delivery.prep');
-    const [id] = (await su.model('x_prep_order').create({ x_name: name, x_company_id: mainCompanyId, x_customer_profile_id: profileId })).ids;
+    const [id] = (await su.model('x_prep_order').create({ x_name: name, x_company_id: mainCompanyId, x_customer_profile_id: profile })).ids;
     await press(prep, id!, 'start_packing');
     await su.model('x_prep_order_line').create({
       x_prep_order_id: id!, x_product_id: product, x_qty_ordered: 10, x_pricing_mode: 'weight', x_price_unit: 150, x_actual_weight_kg: weight,
@@ -289,6 +289,62 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(await stateOf(id)).toBe('ready_for_billing');
     expect(await onHand(chicken)).toBe(2);
     expect(await su.model('x_sale_order').search([['x_name', '=', 'PREP-SHORT']])).toHaveProperty('ids', []);
+  });
+
+  const makeProfile = async (name: string, values: Record<string, unknown>) => {
+    const su = handle.env({ uid: 1 });
+    const [partner] = (await su.model('res.partner').create({ name })).ids;
+    return (await su.model('x_customer_profile').create({ x_name: name, x_partner_id: partner, x_company_id: mainCompanyId, ...values })).ids[0]!;
+  };
+
+  it('blocks a bill over the credit limit until a manager approves an override', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.limit', 'th_wholesale_delivery.accounting');
+    const mgr = await makeUser('wd.mgr.limit', 'th_wholesale_delivery.manager');
+    const shop = await makeProfile('Limit Shop', { x_billing_method: 'credit', x_credit_limit: 1000 });
+    const beef = await makeStockedProduct('Beef (limit)', 50);
+    const id = await readyOrder('PREP-LIMIT', beef, 10.5, shop);
+
+    await expect(press(acct, id, 'bill')).rejects.toThrow(/Credit limit 1000\.00 THB exceeded/);
+    expect(await stateOf(id)).toBe('ready_for_billing');
+
+    await expect(acct.model('x_credit_override').create({ x_name: 'trusted', x_prep_order_id: id })).rejects.toThrow();
+    await mgr.model('x_credit_override').create({ x_name: 'Long-time customer, pays Friday', x_prep_order_id: id });
+    await press(acct, id, 'bill');
+    expect(await stateOf(id)).toBe('billed');
+
+    const [pf] = await su.model('x_customer_profile').searchRead([['id', '=', shop]], ['x_outstanding_amount', 'x_credit_status']);
+    expect(pf?.x_outstanding_amount).toBe(1575);
+  });
+
+  it('warns on a new order and blocks billing when a credit customer has an overdue invoice', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.overdue', 'th_wholesale_delivery.accounting');
+    const shop = await makeProfile('Overdue Shop', { x_billing_method: 'credit', x_credit_limit: 0, x_credit_days: 30 });
+    const fish = await makeStockedProduct('Fish (overdue)', 50);
+    const first = await readyOrder('PREP-OD-1', fish, 2, shop);
+    await press(acct, first, 'bill');
+
+    // The first bill falls past its term.
+    await su.model('x_customer_profile').browse([shop]).write({ x_credit_days: -1 });
+    await new ButtonService(acct).execute('x_customer_profile', [shop], { action: 'th_wholesale_delivery.profile_credit_refresh' });
+    const [pf] = await su.model('x_customer_profile').searchRead([['id', '=', shop]], ['x_overdue_amount', 'x_credit_status']);
+    expect(pf?.x_overdue_amount).toBe(300);
+    expect(pf?.x_credit_status).toBe('overdue');
+
+    const second = await readyOrder('PREP-OD-2', fish, 1, shop);
+    const [warn] = await su.model('x_prep_order').searchRead([['id', '=', second]], ['x_credit_warning']);
+    expect(warn?.x_credit_warning).toMatch(/Overdue balance 300\.00 THB/);
+    await expect(press(acct, second, 'bill')).rejects.toThrow(/Overdue balance 300\.00/);
+  });
+
+  it('does not apply the credit limit to transfer/cash customers', async () => {
+    const acct = await makeUser('wd.acct.cash', 'th_wholesale_delivery.accounting');
+    const shop = await makeProfile('Cash Shop', { x_billing_method: 'transfer', x_credit_limit: 10 });
+    const veg = await makeStockedProduct('Veg (cash)', 50);
+    const id = await readyOrder('PREP-CASH', veg, 3, shop);
+    await press(acct, id, 'bill');
+    expect(await stateOf(id)).toBe('billed');
   });
 
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {
