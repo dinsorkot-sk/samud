@@ -1,0 +1,2051 @@
+{
+  "name": "th_wholesale_delivery",
+  "version": "1.0.0",
+  "freshFrom": "1.0.0",
+  "title": "Thailand Wholesale & Daily Delivery",
+  "description": "Customer spec and delivery profiles, daily order preparation and weighing queue with photo attachments, PromptPay QR billing reference, credit hold enforcement, and low/dead stock alerts.",
+  "modules": [
+    "base"
+  ],
+  "requires": {
+    "packs": [
+      "th_accounting",
+      "th_product",
+      "th_inventory",
+      "th_sales"
+    ]
+  },
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "steps": [
+    {
+      "record": {
+        "id": "group_wd_prep",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Prep Team",
+          "code": "th_wholesale_delivery.prep",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_sales.user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_wd_driver",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Driver",
+          "code": "th_wholesale_delivery.driver",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_wd_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Wholesale Delivery / Manager",
+          "code": "th_wholesale_delivery.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_prep"
+                },
+                {
+                  "$ref": "group_wd_driver"
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "th_sales.manager"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "model": {
+        "name": "x_customer_profile",
+        "description": "Customer Spec & Delivery Profile"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_name",
+        "type": "char",
+        "label": "Profile Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "comodel": "res.partner",
+        "label": "Customer",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_product_spec",
+        "type": "text",
+        "label": "Customer Product Spec"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_location_url",
+        "type": "char",
+        "label": "Location / Google Maps URL"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_shop_photo_url",
+        "type": "char",
+        "label": "Shop Photo URL"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_contact_phone",
+        "type": "char",
+        "label": "Contact Phone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_delivery_window",
+        "type": "char",
+        "label": "Delivery Window"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_drop_off_note",
+        "type": "text",
+        "label": "Drop-off Note"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_billing_method",
+        "type": "selection",
+        "label": "Billing Method",
+        "selection": [
+          [
+            "cash",
+            "Cash"
+          ],
+          [
+            "transfer",
+            "Bank Transfer"
+          ],
+          [
+            "credit",
+            "Credit"
+          ]
+        ],
+        "default": "transfer"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_limit",
+        "type": "float",
+        "label": "Credit Limit"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_overdue_amount",
+        "type": "float",
+        "label": "Overdue Amount"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_credit_blocked",
+        "type": "boolean",
+        "label": "Credit Blocked"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_route_zone",
+        "type": "char",
+        "label": "Route Zone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_customer_profile",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_customer_profile",
+        "field": "x_active"
+      }
+    },
+    {
+      "model": {
+        "name": "x_prep_order",
+        "description": "Preparation & Weighing Queue"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_name",
+        "type": "char",
+        "label": "Prep Order No.",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_sale_order_id",
+        "type": "many2one",
+        "comodel": "x_sale_order",
+        "label": "Sale Order"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_customer_profile_id",
+        "type": "many2one",
+        "comodel": "x_customer_profile",
+        "label": "Customer Profile",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_order_source",
+        "type": "selection",
+        "label": "Order Source",
+        "selection": [
+          [
+            "line_oa",
+            "LINE OA"
+          ],
+          [
+            "line_group",
+            "LINE Group"
+          ],
+          [
+            "portal",
+            "Customer Portal"
+          ],
+          [
+            "phone",
+            "Phone"
+          ]
+        ],
+        "default": "line_oa"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          [
+            "pending",
+            "Pending"
+          ],
+          [
+            "packing",
+            "Packing"
+          ],
+          [
+            "ready_for_billing",
+            "Ready for Billing"
+          ],
+          [
+            "billed",
+            "Billed"
+          ],
+          [
+            "cancelled",
+            "Cancelled"
+          ]
+        ],
+        "default": "pending"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_spec_snapshot",
+        "type": "text",
+        "label": "Spec Snapshot"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_items_note",
+        "type": "text",
+        "label": "Items & Packing Note"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_actual_weight_kg",
+        "type": "float",
+        "label": "Actual Weight (kg)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_photo_url",
+        "type": "char",
+        "label": "Packing Photo URL"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_billed_amount",
+        "type": "float",
+        "label": "Billed Amount"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_promptpay_qr_ref",
+        "type": "char",
+        "label": "PromptPay QR Ref"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_invoice_id",
+        "type": "many2one",
+        "comodel": "x_sale_invoice",
+        "label": "Sale Invoice"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_delivery_sequence",
+        "type": "integer",
+        "label": "Delivery Sequence"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_prep_order",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_prep_order",
+        "field": "x_active"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_prep_order",
+        "constraints": [
+          {
+            "name": "x_weight_non_negative",
+            "expression": "not x_actual_weight_kg or x_actual_weight_kg >= 0",
+            "fields": [
+              "x_actual_weight_kg"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record": {
+        "id": "action_prep_order_check_credit",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_wholesale_delivery.prep_order_check_credit",
+          "name": "Block Prep Order for Credit-Blocked Customers",
+          "model_name": "x_prep_order",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst rows = env.model('x_prep_order').search([['id', 'in', records.ids]], { fields: ['id', 'x_customer_profile_id'] });\nfor (const order of rows) {\n  const profileId = idOf(order.x_customer_profile_id);\n  if (!profileId) continue;\n  const [profile] = env.model('x_customer_profile').search([['id', '=', profileId]], { fields: ['id', 'x_name', 'x_credit_blocked'], limit: 1 });\n  if (profile && profile.x_credit_blocked) {\n    raise('Customer ' + (profile.x_name || ('#' + profile.id)) + ' is credit-blocked. Clear overdue balance before creating a prep order.');\n  }\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_prep_order_check_credit",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_prep_order\", \"x_customer_profile\"]",
+          "key": "th_wholesale_delivery.prep_order_check_credit",
+          "name": "Block prep order creation when customer is credit-blocked",
+          "model_name": "x_prep_order",
+          "trigger": "on_create",
+          "action": "th_wholesale_delivery.prep_order_check_credit"
+        }
+      }
+    },
+    {
+      "model": {
+        "name": "x_customer_spec_line",
+        "description": "Customer Product Spec"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_spec_line",
+        "name": "x_profile_id",
+        "type": "many2one",
+        "label": "Customer Profile",
+        "comodel": "x_customer_profile",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_spec_line",
+        "name": "x_product_id",
+        "type": "many2one",
+        "label": "Product",
+        "comodel": "x_product",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_spec_line",
+        "name": "x_spec",
+        "type": "text",
+        "label": "Spec",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_spec_line",
+        "name": "x_pricing_mode",
+        "type": "selection",
+        "label": "Priced By",
+        "selection": [
+          [
+            "weight",
+            "Actual Weight (kg)"
+          ],
+          [
+            "unit",
+            "Ordered Quantity"
+          ]
+        ],
+        "default": "weight"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_spec_line",
+        "name": "x_price_unit",
+        "type": "float",
+        "label": "Agreed Price"
+      }
+    },
+    {
+      "field": {
+        "model": "x_customer_profile",
+        "name": "x_spec_line_ids",
+        "type": "one2many",
+        "label": "Product Specs",
+        "comodel": "x_customer_spec_line",
+        "inverseName": "x_profile_id"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_customer_spec_line",
+        "constraints": [
+          {
+            "name": "x_spec_price_non_negative",
+            "expression": "not x_price_unit or x_price_unit >= 0",
+            "fields": [
+              "x_price_unit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "model": {
+        "name": "x_prep_order_line",
+        "description": "Prep Order Line"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_prep_order_id",
+        "type": "many2one",
+        "label": "Prep Order",
+        "comodel": "x_prep_order",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_product_id",
+        "type": "many2one",
+        "label": "Product",
+        "comodel": "x_product",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_qty_ordered",
+        "type": "float",
+        "label": "Ordered Qty",
+        "default": 1
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_uom_id",
+        "type": "many2one",
+        "label": "Unit",
+        "comodel": "x_uom"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_pricing_mode",
+        "type": "selection",
+        "label": "Priced By",
+        "selection": [
+          [
+            "weight",
+            "Actual Weight (kg)"
+          ],
+          [
+            "unit",
+            "Ordered Quantity"
+          ]
+        ],
+        "default": "weight"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_actual_weight_kg",
+        "type": "float",
+        "label": "Actual Weight (kg)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_price_unit",
+        "type": "float",
+        "label": "Unit Price"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_weight_counted",
+        "type": "float",
+        "label": "Weight Counted (kg)",
+        "store": true,
+        "computeExpr": "round(x_actual_weight_kg or 0, 3)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_subtotal",
+        "type": "float",
+        "label": "Subtotal",
+        "store": true,
+        "computeExpr": "round((x_pricing_mode == 'unit' ? (x_qty_ordered or 0) : (x_actual_weight_kg or 0)) * (x_price_unit or 0), 2)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_spec",
+        "type": "text",
+        "label": "Customer Spec"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_note",
+        "type": "char",
+        "label": "Packing Note"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order_line",
+        "name": "x_defaults_applied",
+        "type": "boolean",
+        "label": "Defaults Applied"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_line_ids",
+        "type": "one2many",
+        "label": "Items",
+        "comodel": "x_prep_order_line",
+        "inverseName": "x_prep_order_id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_amount_total",
+        "type": "float",
+        "label": "Amount Total",
+        "store": true,
+        "computeExpr": "round(x_line_ids.sum('x_subtotal'), 2)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_total_weight_kg",
+        "type": "float",
+        "label": "Total Actual Weight (kg)",
+        "store": true,
+        "computeExpr": "round(x_line_ids.sum('x_weight_counted'), 3)"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_prep_order_line",
+        "constraints": [
+          {
+            "name": "x_line_weight_non_negative",
+            "expression": "not x_actual_weight_kg or x_actual_weight_kg >= 0",
+            "fields": [
+              "x_actual_weight_kg"
+            ]
+          },
+          {
+            "name": "x_line_qty_non_negative",
+            "expression": "not x_qty_ordered or x_qty_ordered >= 0",
+            "fields": [
+              "x_qty_ordered"
+            ]
+          },
+          {
+            "name": "x_line_price_non_negative",
+            "expression": "not x_price_unit or x_price_unit >= 0",
+            "fields": [
+              "x_price_unit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "record": {
+        "id": "action_prep_line_defaults",
+        "model": "ir.actions.server",
+        "values": {
+          "automation_only": true,
+          "key": "th_wholesale_delivery.prep_line_defaults",
+          "name": "Copy customer spec and agreed price to prep lines",
+          "model_name": "x_prep_order_line",
+          "type": "script",
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v || null);\nconst rows = env.model('x_prep_order_line').search([['id', 'in', records.ids], ['x_defaults_applied', '=', false]], { fields: ['id', 'x_prep_order_id', 'x_product_id', 'x_uom_id', 'x_spec', 'x_price_unit'] });\nconst orderIds = [...new Set(rows.map((r) => idOf(r.x_prep_order_id)).filter(Boolean))];\nconst orders = orderIds.length ? env.model('x_prep_order').search([['id', 'in', orderIds]], { fields: ['id', 'x_customer_profile_id'] }) : [];\nconst profileOf = {};\nfor (const o of orders) profileOf[o.id] = idOf(o.x_customer_profile_id);\nconst productIds = [...new Set(rows.map((r) => idOf(r.x_product_id)).filter(Boolean))];\nconst profileIds = [...new Set(Object.values(profileOf).filter(Boolean))];\nconst specs = profileIds.length && productIds.length ? env.model('x_customer_spec_line').search([['x_profile_id', 'in', profileIds], ['x_product_id', 'in', productIds]], { fields: ['x_profile_id', 'x_product_id', 'x_spec', 'x_pricing_mode', 'x_price_unit'] }) : [];\nconst specOf = {};\nfor (const s of specs) specOf[idOf(s.x_profile_id) + ':' + idOf(s.x_product_id)] = s;\nconst products = productIds.length ? env.model('x_product').search([['id', 'in', productIds]], { fields: ['id', 'x_effective_price', 'x_uom_id'], activeTest: false }) : [];\nconst productOf = {};\nfor (const p of products) productOf[p.id] = p;\nfor (const line of rows) {\n  const productId = idOf(line.x_product_id);\n  const spec = specOf[profileOf[idOf(line.x_prep_order_id)] + ':' + productId];\n  const product = productOf[productId];\n  const vals = { x_defaults_applied: true };\n  if (spec) {\n    if (!line.x_spec) vals.x_spec = spec.x_spec;\n    vals.x_pricing_mode = spec.x_pricing_mode || 'weight';\n  }\n  if (!line.x_price_unit) {\n    if (spec && spec.x_price_unit) vals.x_price_unit = spec.x_price_unit;\n    else if (product && product.x_effective_price) vals.x_price_unit = product.x_effective_price;\n  }\n  if (!line.x_uom_id && product && product.x_uom_id) vals.x_uom_id = idOf(product.x_uom_id);\n  env.model('x_prep_order_line').write([line.id], vals);\n}\n"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "automation_prep_line_defaults",
+        "model": "ir.automation",
+        "values": {
+          "run_as": "system",
+          "elevated_models": "[\"x_prep_order_line\", \"x_prep_order\", \"x_customer_spec_line\", \"x_product\"]",
+          "key": "th_wholesale_delivery.prep_line_defaults",
+          "name": "Prep line: customer spec & price defaults",
+          "model_name": "x_prep_order_line",
+          "trigger": "on_create",
+          "action": "th_wholesale_delivery.prep_line_defaults"
+        }
+      }
+    },
+    {
+      "model": {
+        "name": "x_stock_alert",
+        "description": "Low Stock & Dead Stock Alerts"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_name",
+        "type": "char",
+        "label": "Alert Title",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_company_id",
+        "type": "many2one",
+        "comodel": "res.company",
+        "label": "Company",
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_product_id",
+        "type": "many2one",
+        "comodel": "x_product",
+        "label": "Product",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_alert_type",
+        "type": "selection",
+        "label": "Alert Type",
+        "selection": [
+          [
+            "low_stock",
+            "Low Stock"
+          ],
+          [
+            "dead_stock",
+            "Dead Stock"
+          ]
+        ],
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_qty_on_hand",
+        "type": "float",
+        "label": "Qty On Hand"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_min_qty",
+        "type": "float",
+        "label": "Min Qty"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_days_inactive",
+        "type": "integer",
+        "label": "Days Inactive"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          [
+            "open",
+            "Open"
+          ],
+          [
+            "acknowledged",
+            "Acknowledged"
+          ],
+          [
+            "resolved",
+            "Resolved"
+          ]
+        ],
+        "default": "open"
+      }
+    },
+    {
+      "field": {
+        "model": "x_stock_alert",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_stock_alert",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_stock_alert",
+        "field": "x_active"
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile prep",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile driver",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile manager",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_profile_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_profile system",
+          "model_name": "x_customer_profile",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order prep",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order driver",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order manager",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order system",
+          "model_name": "x_prep_order",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert prep",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert driver",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert manager",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_stock_alert_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_stock_alert system",
+          "model_name": "x_stock_alert",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line prep",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line driver",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line manager",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_customer_spec_line_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_customer_spec_line system",
+          "model_name": "x_customer_spec_line",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_prep",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line prep",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_prep"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line driver",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line manager",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$ref": "group_wd_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_prep_order_line_system",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_prep_order_line system",
+          "model_name": "x_prep_order_line",
+          "group_id": {
+            "$search": {
+              "model": "res.groups",
+              "domain": [
+                [
+                  "code",
+                  "=",
+                  "base.group_system"
+                ]
+              ]
+            }
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "wholesale_root",
+        "name": "Wholesale Delivery",
+        "sequence": 48,
+        "groups": [
+          "th_wholesale_delivery.prep",
+          "th_wholesale_delivery.driver"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "customer_profiles",
+        "name": "Customer Profiles",
+        "parent": "wholesale_root",
+        "model": "x_customer_profile",
+        "sequence": 10,
+        "groups": [
+          "th_wholesale_delivery.prep",
+          "th_wholesale_delivery.driver"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "prep_orders",
+        "name": "Prep & Weighing Queue",
+        "parent": "wholesale_root",
+        "model": "x_prep_order",
+        "sequence": 20,
+        "groups": [
+          "th_wholesale_delivery.prep",
+          "th_wholesale_delivery.driver"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "stock_alerts",
+        "name": "Stock Alerts",
+        "parent": "wholesale_root",
+        "model": "x_stock_alert",
+        "sequence": 30,
+        "groups": [
+          "th_wholesale_delivery.prep"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "view": {
+        "id": "customer_profile_list",
+        "model": "x_customer_profile",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_partner_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_contact_phone"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_route_zone"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_billing_method"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_credit_limit"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_overdue_amount"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_credit_blocked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "customer_profile_form",
+        "model": "x_customer_profile",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_partner_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_contact_phone"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_route_zone"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_delivery_window"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_location_url"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_shop_photo_url"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Spec & Drop-off"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_product_spec"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_drop_off_note"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Product Specs"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_spec_line_ids"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Billing & Credit Control"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_billing_method"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_credit_limit"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_overdue_amount"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_credit_blocked"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "prep_order_list",
+        "model": "x_prep_order",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_customer_profile_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_order_source"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_actual_weight_kg"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_total_weight_kg"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_amount_total"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_billed_amount"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_delivery_sequence"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_state"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "prep_order_form",
+        "model": "x_prep_order",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                {
+                  "tag": "field",
+                  "attrs": {
+                    "name": "x_state",
+                    "widget": "statusbar"
+                  }
+                }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_customer_profile_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_sale_order_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_order_source"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_delivery_sequence"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Items"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_line_ids"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Preparation & Weighing"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_spec_snapshot"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_items_note"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_actual_weight_kg"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_total_weight_kg"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_photo_url"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Billing & PromptPay QR"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_amount_total"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_billed_amount"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_promptpay_qr_ref"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_invoice_id"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "stock_alert_list",
+        "model": "x_stock_alert",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_product_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_alert_type"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_qty_on_hand"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_min_qty"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_days_inactive"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_state"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "stock_alert_form",
+        "model": "x_stock_alert",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "header",
+              "children": [
+                {
+                  "tag": "field",
+                  "attrs": {
+                    "name": "x_state",
+                    "widget": "statusbar"
+                  }
+                }
+              ]
+            },
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_product_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_alert_type"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_qty_on_hand"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_min_qty"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_days_inactive"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "customer_spec_line_list",
+        "model": "x_customer_spec_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_product_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_spec"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_pricing_mode"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_price_unit"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "prep_order_line_list",
+        "model": "x_prep_order_line",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_product_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_spec"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_qty_ordered"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_uom_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_actual_weight_kg"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_pricing_mode"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_price_unit"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_subtotal"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_note"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
