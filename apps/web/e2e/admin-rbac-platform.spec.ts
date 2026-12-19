@@ -408,7 +408,8 @@ test.describe('Admin Console, RBAC & Platform Control Plane', () => {
     // Verify plan badge, active status, and workspace slug
     await expect(page.getByText('Pro Plan')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(tenant.slug)).toBeVisible();
+    // the sidebar workspace badge shows the slug too: check the one on the billing page
+    await expect(page.locator('span.font-mono', { hasText: tenant.slug })).toBeVisible();
 
     // Verify Users & Companies usage meters (UProgress renders role="progressbar" with % label)
     await expect(page.getByText('Users', { exact: true })).toBeVisible();
