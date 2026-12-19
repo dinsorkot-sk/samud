@@ -21,6 +21,33 @@
       "label": "Company"
     }
   },
+  "checklist": [
+    {
+      "title": "Assign roles to your team (Order Admin, Prep, Accounting, Driver, Stock, Owner)",
+      "title_th": "กำหนด role ให้ทีม (Order Admin, จัดเตรียม, บัญชี, คนขับ, สต็อก, เจ้าของ)",
+      "to": "/admin/users"
+    },
+    {
+      "title": "Set your PromptPay ID and dead-stock days",
+      "title_th": "ตั้งเลข PromptPay และจำนวนวันของ Dead Stock",
+      "to": "/app/pack_th_wholesale_delivery.action_wholesale_settings"
+    },
+    {
+      "title": "Add customers: location, shop photo, drop-off note, billing method, credit limit",
+      "title_th": "เพิ่มข้อมูลลูกค้า: โลเคชัน รูปร้าน จุดวางของ วิธีชำระ วงเงิน",
+      "to": "/app/pack_th_wholesale_delivery.action_customer_profiles"
+    },
+    {
+      "title": "Set reorder minimums so low-stock alerts work",
+      "title_th": "ตั้งจำนวนขั้นต่ำของสินค้า เพื่อให้แจ้งเตือนสินค้าใกล้หมดทำงาน",
+      "to": "/app/pack_th_inventory.action_reorder_rules"
+    },
+    {
+      "title": "Optional: install the demo data pack to try the full flow",
+      "title_th": "ทางเลือก: ติดตั้ง pack ข้อมูลตัวอย่างเพื่อทดลองทั้ง flow",
+      "to": "/studio/marketplace"
+    }
+  ],
   "steps": [
     {
       "record": {

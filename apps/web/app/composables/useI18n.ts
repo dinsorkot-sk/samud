@@ -47,6 +47,8 @@ export function useI18n() {
 
   function setLocale(next: SupportedLocale): void {
     locale.value = next;
+    // an explicit choice overrides the company's default language from now on
+    useCookie<boolean>('nexa_locale_chosen', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 }).value = true;
   }
 
   function toggleLocale(): void {

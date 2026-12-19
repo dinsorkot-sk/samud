@@ -9,6 +9,8 @@ export interface MeResponse {
   tenant?: string;
   /** window action opened after sign-in (role home), null for the default home */
   homeAction?: string | null;
+  /** language of the active company (e.g. th_TH): the default until the user picks a language */
+  companyLang?: string | null;
 }
 
 export interface MenuNode {
@@ -76,6 +78,13 @@ export function useAuthStore() {
     const profile = await api.get<MeResponse>('/auth/me');
     me.value = profile;
     suspended.value = false;
+
+    // the company's language is the default; a language the user picked (LocaleSwitcher) always wins
+    const chosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+    if (!chosen.value && profile.companyLang) {
+      const lang = profile.companyLang.toLowerCase().startsWith('th') ? 'th' : 'en';
+      useCookie<string>('nexa_locale', { sameSite: 'lax' }).value = lang;
+    }
 
     if (
       companyId.value === null

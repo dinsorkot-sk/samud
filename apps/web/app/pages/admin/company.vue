@@ -49,8 +49,16 @@ const vatFieldName = ref<string | null>(null);
 const softLockFieldName = ref<string | null>(null);
 const hardLockFieldName = ref<string | null>(null);
 
+// default screen language of the company (its partner's lang); users can still switch for themselves
+const companyPartnerId = ref<number | null>(null);
+const LANG_OPTIONS = [
+  { label: 'ไทย (TH)', value: 'th_TH' },
+  { label: 'English (EN)', value: 'en_US' },
+];
+
 const companyForm = reactive({
   name: '',
+  lang: 'en_US',
   vat: '',
   softLockCurrent: '',
   hardLockCurrent: '',
@@ -115,7 +123,7 @@ async function loadCompany() {
     softLockFieldName.value = pickExistingField(available, ['x_soft_lock_date', 'soft_lock_date']);
     hardLockFieldName.value = pickExistingField(available, ['x_hard_lock_date', 'hard_lock_date']);
 
-    const readFields = ['id', 'name'];
+    const readFields = ['id', 'name', 'partner_id'];
     if (vatFieldName.value) readFields.push(vatFieldName.value);
     if (softLockFieldName.value) readFields.push(softLockFieldName.value);
     if (hardLockFieldName.value) readFields.push(hardLockFieldName.value);
@@ -127,6 +135,15 @@ async function loadCompany() {
     const record = readRes.records?.[0];
     if (record) {
       companyForm.name = typeof record.name === 'string' ? record.name : '';
+      const partner = record.partner_id;
+      companyPartnerId.value = Array.isArray(partner) ? Number(partner[0]) : typeof partner === 'number' ? partner : null;
+      if (companyPartnerId.value) {
+        const partnerRes = await api.post<{ records: Record<string, unknown>[] }>('/model/res.partner/read', {
+          ids: [companyPartnerId.value], fields: ['lang'],
+        });
+        const lang = partnerRes.records?.[0]?.lang;
+        companyForm.lang = typeof lang === 'string' && lang ? lang : 'en_US';
+      }
       companyForm.vat = vatFieldName.value && typeof record[vatFieldName.value] === 'string'
         ? String(record[vatFieldName.value])
         : '';
@@ -203,6 +220,15 @@ async function onSaveCompany() {
       ids: [cid],
       values,
     });
+    if (companyPartnerId.value) {
+      // languages other than en_US ship inactive: activate the chosen one first
+      const langs = await api.post<{ records: Array<{ id: number; active: boolean }> }>('/model/res.lang/search_read', {
+        domain: [['code', '=', companyForm.lang], ['active', 'in', [true, false]]], fields: ['id', 'active'], limit: 1,
+      });
+      const lang = langs.records?.[0];
+      if (lang && !lang.active) await api.post('/model/res.lang/call/action_activate', { ids: [lang.id] });
+      await api.post('/model/res.partner/write', { ids: [companyPartnerId.value], values: { lang: companyForm.lang } });
+    }
 
     toast.add({
       title: 'Company saved',
@@ -335,6 +361,21 @@ async function confirmApplyPack() {
                   v-model="companyForm.name"
                   placeholder="Acme Thailand Co., Ltd."
                   :disabled="loadingCompany"
+                  class="w-full"
+                />
+              </UFormField>
+
+              <UFormField
+                name="lang"
+                label="Default language / ภาษาเริ่มต้น"
+                hint="Used until each user picks a language"
+              >
+                <USelect
+                  v-model="companyForm.lang"
+                  :items="LANG_OPTIONS"
+                  value-key="value"
+                  label-key="label"
+                  :disabled="loadingCompany || !companyPartnerId"
                   class="w-full"
                 />
               </UFormField>

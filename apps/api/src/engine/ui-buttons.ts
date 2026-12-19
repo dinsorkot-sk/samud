@@ -28,6 +28,8 @@ export interface MeResponse {
   tenant: string;
   /** Window action to open after signing in (from the user's groups), or null for the default home */
   homeAction: string | null;
+  /** language of the active company (its partner), e.g. th_TH: the screen's default until the user picks one */
+  companyLang: string | null;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface MeResponse {
  * every right is enforced by the engine again on each call. Carries no password hash, key or token.
  */
 export async function authMe(env: Env): Promise<MeResponse> {
-  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [], tenant: env.tenant, homeAction: null };
+  if (env.su) return { uid: env.uid, name: 'Superuser', groups: [], companyId: null, companyIds: [], tenant: env.tenant, homeAction: null, companyLang: null };
   const security = await userSecurity(env as EnvImpl);
   const [user] = await env.sudo().withContext({ activeTest: false }).model('res.users').browse([env.uid]).read(['name', 'group_ids']);
   return {
@@ -47,6 +49,7 @@ export async function authMe(env: Env): Promise<MeResponse> {
     companyIds: [...security.allowedCompanyIds].sort((a, b) => a - b),
     tenant: env.tenant,
     homeAction: await homeActionOf(env, user?.group_ids, security.groups),
+    companyLang: await companyLangOf(env, security.companyId),
   };
 }
 
@@ -55,6 +58,15 @@ export async function authMe(env: Env): Promise<MeResponse> {
  * implies the prep team, but lands on the manager's home); ties go to the oldest group. Only an action the user may open
  * is returned, so a stale setting falls back to the default home.
  */
+async function companyLangOf(env: Env, companyId: number | null): Promise<string | null> {
+  if (!companyId) return null;
+  const [company] = await env.sudo().model('res.company').browse([companyId]).read(['partner_id']);
+  const partnerId = Array.isArray(company?.partner_id) ? Number(company.partner_id[0]) : Number(company?.partner_id ?? 0);
+  if (!partnerId) return null;
+  const [partner] = await env.sudo().model('res.partner').browse([partnerId]).read(['lang']);
+  return typeof partner?.lang === 'string' && partner.lang ? partner.lang : null;
+}
+
 async function homeActionOf(env: Env, direct: unknown, all: ReadonlySet<string>): Promise<string | null> {
   const directIds = new Set(Array.isArray(direct) ? direct.map((g) => (Array.isArray(g) ? Number(g[0]) : Number(g))) : []);
   const rows = await env.sudo().model('res.groups').search([['code', 'in', [...all]], ['home_action', '!=', false]], { order: 'id' })

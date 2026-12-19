@@ -448,6 +448,24 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect((await getAction(handle.env({ uid: 1 }), A('customer_profiles'))).stateField).toBeUndefined();
   });
 
+  it('lists its prerequisites, install state and post-install checklist for the Marketplace', async () => {
+    const listed = (await packs.list()).find((p) => p.name === 'th_wholesale_delivery')!;
+    expect(listed.requires).toEqual(['th_accounting', 'th_product', 'th_inventory', 'th_sales']);
+    expect(listed.checklist.length).toBeGreaterThanOrEqual(4);
+    expect(listed.checklist.every((c) => c.to.startsWith('/') && c.title_th)).toBe(true);
+    const installed = await packs.installedVersions(handle.env({ uid: 1 }), ['th_wholesale_delivery', 'th_pos']);
+    expect(installed).toEqual({ th_wholesale_delivery: listed.version });
+    // company language is the screen default (company partner lang)
+    const su = handle.env({ uid: 1 });
+    const [company] = await su.model('res.company').browse([mainCompanyId]).read(['partner_id']);
+    const partnerId = Array.isArray(company!.partner_id) ? Number(company!.partner_id[0]) : Number(company!.partner_id);
+    await (await su.model('res.lang').search([['code', '=', 'th_TH'], ['active', 'in', [true, false]]])).write({ active: true });
+    await su.model('res.partner').browse([partnerId]).write({ lang: 'th_TH' });
+    const me = await authMe(await makeUser('wd.lang', 'th_wholesale_delivery.prep'));
+    expect(me.companyLang).toBe('th_TH');
+    await su.model('res.partner').browse([partnerId]).write({ lang: 'en_US' });
+  });
+
   it('separates order admin, stock keeper and read-only owner roles', async () => {
     const admin = await makeUser('wd.order.admin', 'th_wholesale_delivery.order_admin');
     const stock = await makeUser('wd.stock', 'th_wholesale_delivery.stock');

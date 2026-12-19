@@ -603,8 +603,10 @@ export class EngineController {
   /** Built-in starter packs (Settings administrators). */
   @Get('packs')
   async listPacks(@CallerParam() c: Caller) {
-    await this.studio(c);
-    return { packs: await this.packs.list() };
+    const { env } = await this.studio(c);
+    const packs = await this.packs.list();
+    const installed = await this.packs.installedVersions(env, packs.map((p) => p.name));
+    return { packs: packs.map((p) => ({ ...p, installedVersion: installed[p.name] ?? null })) };
   }
 
   /** Export the tenant's custom Studio models, fields, recName, activeField, and custom views as a Starter Pack JSON. */

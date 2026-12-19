@@ -230,6 +230,12 @@ const packSchema = z.strictObject({
     currency: z.string().regex(/^[A-Z][A-Z0-9]{0,7}$/).optional(),
     packs: z.array(requiredPack).max(50).optional(),
   }).optional(),
+  /** what to do after installing (shown by the Marketplace): a title per language and an app path */
+  checklist: z.array(z.strictObject({
+    title: z.string().trim().min(1).max(160),
+    title_th: z.string().trim().min(1).max(160).optional(),
+    to: z.string().regex(/^\/[A-Za-z0-9/_.?=&-]{0,300}$/),
+  })).max(12).optional(),
   steps: z.array(step).max(MAX_STEPS),
 }).refine(
   (pack) => !(pack.requires?.packs ?? []).some((dep) => requiredPackSpec(dep).name === pack.name),
@@ -241,7 +247,12 @@ export const applyPackRequest = z.strictObject({
   params: z.record(z.string(), z.number().int().positive().max(2_147_483_647)).default({}),
 });
 
-export interface PackSummary { name: string; version: string; title: string; description: string; modules: string[]; params: StarterPack['params'] }
+export interface PackSummary {
+  name: string; version: string; title: string; description: string; modules: string[]; params: StarterPack['params'];
+  /** names of the packs that must be applied first */
+  requires: string[];
+  checklist: NonNullable<StarterPack['checklist']>;
+}
 export interface PackResult {
   pack: string; version: string;
   created: { models: number; fields: number; records: number; menus: number; views: number };
@@ -342,7 +353,22 @@ export class PacksService {
   async list(): Promise<PackSummary[]> {
     const files = (await packFiles()).filter((f) => f.endsWith('.json')).sort();
     const packs = await Promise.all(files.map(async (f) => this.parse(await readFile(join(PACK_DIR, f), 'utf8'), f)));
-    return packs.map(({ name, version, title, description, modules, params }) => ({ name, version, title, description, modules, params }));
+    return packs.map(({ name, version, title, description, modules, params, requires, checklist }) => ({
+      name, version, title, description, modules, params,
+      requires: (requires?.packs ?? []).map((p) => requiredPackSpec(p).name),
+      checklist: checklist ?? [],
+    }));
+  }
+
+  /** Version of each pack applied in the tenant (tenant-wide, like `requires.packs`). */
+  async installedVersions(env: Env, names: readonly string[]): Promise<Record<string, string>> {
+    const config = new ConfigParameterService(env.sudo());
+    const out: Record<string, string> = {};
+    for (const name of names) {
+      const v = await config.get(`pack.${name}.version`);
+      if (v !== null) out[name] = v;
+    }
+    return out;
   }
 
   async load(name: string): Promise<StarterPack> {
