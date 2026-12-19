@@ -332,7 +332,7 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
         <div class="flex items-center justify-between gap-2 w-full">
           <UButton
             v-if="!collapsed"
-            :label="tenant || 'default'"
+            :label="auth.me.value?.tenant || tenant || 'default'"
             icon="i-lucide-globe"
             color="neutral"
             variant="ghost"

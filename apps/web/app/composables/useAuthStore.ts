@@ -5,6 +5,8 @@ export interface MeResponse {
   companyId: number | null;
   companyIds: number[];
   plan?: string;
+  /** Workspace (tenant) the session belongs to. */
+  tenant?: string;
 }
 
 export interface MenuNode {
