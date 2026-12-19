@@ -22,6 +22,11 @@ interface PackSummary {
   description: string;
   modules: string[];
   params?: Record<string, PackParamSpec>;
+  /** packs to apply first */
+  requires?: string[];
+  /** version applied in this tenant, null when not installed */
+  installedVersion?: string | null;
+  checklist?: Array<{ title: string; title_th?: string; to: string }>;
 }
 
 interface PackListResponse {
@@ -54,6 +59,8 @@ interface ExportedPack {
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
+const { locale } = useI18n();
+const th = computed(() => locale.value === 'th');
 
 const packs = ref<PackSummary[]>([]);
 const packsLoading = ref(false);
@@ -181,7 +188,44 @@ async function offerManagerRole(pack: PackSummary): Promise<void> {
   }
 }
 
-async function applyPack(pack: PackSummary): Promise<void> {
+const byName = computed(() => new Map(packs.value.map((p) => [p.name, p])));
+const isInstalled = (name: string) => Boolean(byName.value.get(name)?.installedVersion);
+const isDemo = (pack: PackSummary) => pack.name.endsWith('_demo');
+
+/** Required packs not installed yet, dependencies first (each once). */
+function missingRequirements(pack: PackSummary, seen = new Set<string>()): PackSummary[] {
+  const out: PackSummary[] = [];
+  for (const name of pack.requires ?? []) {
+    if (seen.has(name) || isInstalled(name)) continue;
+    seen.add(name);
+    const dep = byName.value.get(name);
+    if (!dep) continue;
+    out.push(...missingRequirements(dep, seen), dep);
+  }
+  return out;
+}
+
+// After a successful install the pack's checklist stays on screen until dismissed
+const checklistPack = ref<PackSummary | null>(null);
+const checklistDone = useCookie<string[]>('nexa_pack_checklist_done', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+const itemKey = (pack: PackSummary, i: number) => `${pack.name}:${i}`;
+function toggleItem(pack: PackSummary, i: number): void {
+  const key = itemKey(pack, i);
+  checklistDone.value = checklistDone.value.includes(key) ? checklistDone.value.filter((k) => k !== key) : [...checklistDone.value, key];
+}
+
+/** One click: the missing required packs in dependency order, then the pack itself; stops at the first failure. */
+async function installPack(pack: PackSummary): Promise<void> {
+  const chain = [...missingRequirements(pack), pack];
+  for (const step of chain) {
+    if (!(await applyPack(step, step === pack))) return;
+  }
+  await loadPacks();
+  const fresh = byName.value.get(pack.name) ?? pack;
+  if (fresh.checklist?.length) checklistPack.value = fresh;
+}
+
+async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> {
   applyingPackName.value = pack.name;
   try {
     const params: Record<string, number> = {};
@@ -217,13 +261,15 @@ async function applyPack(pack: PackSummary): Promise<void> {
       description: `Created ${createdTotal}, updated ${result.updated}, unchanged ${result.unchanged}.`,
       color: 'success',
     });
-    await offerManagerRole(pack);
+    if (offerRole) await offerManagerRole(pack);
+    return true;
   } catch (err: unknown) {
     toast.add({
       title: `Failed to apply ${pack.title || pack.name}`,
       description: err instanceof ApiError ? err.message : 'Unable to apply starter pack.',
       color: 'error',
     });
+    return false;
   } finally {
     applyingPackName.value = null;
   }
@@ -305,7 +351,38 @@ async function applyPack(pack: PackSummary): Promise<void> {
               description="Built-in starter packs shipped with the API will appear here."
             />
 
-            <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <template v-else>
+            <UAlert
+              v-if="checklistPack"
+              data-testid="pack-checklist"
+              color="success"
+              variant="subtle"
+              icon="i-lucide-list-checks"
+              :title="th ? `ขั้นตอนถัดไปหลังติดตั้ง ${checklistPack.title || checklistPack.name}` : `Next steps for ${checklistPack.title || checklistPack.name}`"
+              :close="{ onClick: () => { checklistPack = null; } }"
+              class="mb-4"
+            >
+              <template #description>
+                <ol class="mt-2 flex flex-col gap-1.5">
+                  <li v-for="(item, i) in checklistPack.checklist" :key="i" class="flex items-start gap-2">
+                    <UCheckbox
+                      :model-value="checklistDone.includes(itemKey(checklistPack, i))"
+                      :aria-label="th ? 'ทำแล้ว' : 'Done'"
+                      @update:model-value="toggleItem(checklistPack!, i)"
+                    />
+                    <NuxtLink
+                      :to="item.to"
+                      class="hover:underline"
+                      :class="checklistDone.includes(itemKey(checklistPack, i)) ? 'line-through text-muted' : ''"
+                    >
+                      {{ th && item.title_th ? item.title_th : item.title }}
+                    </NuxtLink>
+                  </li>
+                </ol>
+              </template>
+            </UAlert>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <UCard
                 v-for="pack in packs"
                 :key="pack.name"
@@ -314,10 +391,14 @@ async function applyPack(pack: PackSummary): Promise<void> {
                 <div class="space-y-2">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                      <h3 class="font-semibold text-sm truncate">{{ pack.title || pack.name }}</h3>
-                      <p class="font-mono text-xs text-muted truncate">{{ pack.name }}</p>
+                      <h3 class="font-semibold text-sm line-clamp-2" :title="pack.title || pack.name">{{ pack.title || pack.name }}</h3>
+                      <p class="font-mono text-xs text-muted break-all">{{ pack.name }}</p>
                     </div>
-                    <UBadge :label="`v${pack.version}`" color="info" variant="subtle" />
+                    <div class="flex flex-col items-end gap-1 shrink-0">
+                      <UBadge :label="`v${pack.version}`" color="info" variant="subtle" />
+                      <UBadge v-if="pack.installedVersion" :label="th ? 'ติดตั้งแล้ว' : 'Installed'" color="success" variant="subtle" size="xs" icon="i-lucide-check" />
+                      <UBadge v-if="isDemo(pack)" :label="th ? 'ข้อมูลตัวอย่าง' : 'Demo data'" color="warning" variant="subtle" size="xs" />
+                    </div>
                   </div>
 
                   <p class="text-xs text-muted line-clamp-3">
@@ -336,19 +417,44 @@ async function applyPack(pack: PackSummary): Promise<void> {
                   </div>
                 </div>
 
-                <div class="mt-4 pt-3 border-t border-default flex justify-end">
+                <div v-if="pack.requires?.length" class="mt-3 text-xs flex flex-wrap items-center gap-1">
+                  <span class="text-muted">{{ th ? 'ต้องมี:' : 'Requires:' }}</span>
+                  <UBadge
+                    v-for="dep in pack.requires"
+                    :key="dep"
+                    :label="dep"
+                    :color="isInstalled(dep) ? 'success' : 'warning'"
+                    :icon="isInstalled(dep) ? 'i-lucide-check' : 'i-lucide-circle-dashed'"
+                    variant="subtle"
+                    size="xs"
+                  />
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-default flex flex-wrap items-center justify-end gap-2">
                   <UButton
-                    label="Apply Pack"
+                    v-if="pack.installedVersion && pack.checklist?.length"
+                    :label="th ? 'ขั้นตอนถัดไป' : 'Next steps'"
+                    icon="i-lucide-list-checks"
+                    size="xs"
+                    color="neutral"
+                    variant="ghost"
+                    @click="checklistPack = pack"
+                  />
+                  <UButton
+                    :label="missingRequirements(pack).length
+                      ? (th ? `ติดตั้งพร้อม pack ที่ต้องมี (${missingRequirements(pack).length})` : `Apply Pack + ${missingRequirements(pack).length} required`)
+                      : 'Apply Pack'"
                     icon="i-lucide-download"
                     size="xs"
                     color="primary"
-                    :loading="applyingPackName === pack.name"
-                    :disabled="applyingPackName !== null && applyingPackName !== pack.name"
-                    @click="applyPack(pack)"
+                    :loading="applyingPackName !== null && (applyingPackName === pack.name || missingRequirements(pack).some((d) => d.name === applyingPackName))"
+                    :disabled="applyingPackName !== null"
+                    @click="installPack(pack)"
                   />
                 </div>
               </UCard>
             </div>
+            </template>
           </div>
         </UCard>
 

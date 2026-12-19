@@ -44,6 +44,8 @@ export function useApi() {
     default: () => null,
     sameSite: 'lax',
   });
+  // read in the setup context (not after an await) to localize error messages
+  const localeCookie = useCookie<string | null>('nexa_locale');
 
   async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     const method = options.method ?? 'GET';
@@ -129,7 +131,7 @@ export function useApi() {
       }
 
       // bilingual server messages: keep the user's language only
-      const lang = useCookie<string | null>('nexa_locale').value === 'th' ? 'th' : 'en';
+      const lang = localeCookie.value === 'th' ? 'th' : 'en';
       throw new ApiError(status, localizeMessage(message, lang), code, fetchError.data);
     }
   }

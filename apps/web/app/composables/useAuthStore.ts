@@ -9,6 +9,8 @@ export interface MeResponse {
   tenant?: string;
   /** window action opened after sign-in (role home), null for the default home */
   homeAction?: string | null;
+  /** language of the active company (e.g. th_TH): the default until the user picks a language */
+  companyLang?: string | null;
 }
 
 export interface MenuNode {
@@ -39,6 +41,9 @@ export function useAuthStore() {
   });
 
   const me = useState<MeResponse | null>('nexa_me', () => null);
+  // created here, in the setup context: composables cannot be called after an await (fetchMe)
+  const localeChosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+  const localeCookie = useCookie<string>('nexa_locale', { default: () => 'en', sameSite: 'lax' });
   const menus = useState<MenuNode[]>('nexa_menus', () => []);
   const suspended = useState<boolean>('nexa_tenant_suspended', () => false);
 
@@ -76,6 +81,11 @@ export function useAuthStore() {
     const profile = await api.get<MeResponse>('/auth/me');
     me.value = profile;
     suspended.value = false;
+
+    // the company's language is the default; a language the user picked (LocaleSwitcher) always wins
+    if (!localeChosen.value && profile.companyLang) {
+      localeCookie.value = profile.companyLang.toLowerCase().startsWith('th') ? 'th' : 'en';
+    }
 
     if (
       companyId.value === null

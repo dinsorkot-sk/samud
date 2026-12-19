@@ -61,7 +61,7 @@ describe('GET /api/auth/me', () => {
   it('describes the caller: uid, name, group codes and companies, nothing else', async () => {
     const res = await me(member);
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual(['companyId', 'companyIds', 'groups', 'homeAction', 'name', 'tenant', 'uid']);
+    expect(Object.keys(res.body).sort()).toEqual(['companyId', 'companyIds', 'companyLang', 'groups', 'homeAction', 'name', 'tenant', 'uid']);
     expect(res.body).toMatchObject({ uid: ids.member, name: 'Mia Member', companyId: ids.company, companyIds: [ids.company], tenant: TENANT });
     expect(res.body.groups).toEqual(['base.group_user']);
     expect(res.headers.get('cache-control')).toBe('no-store');
