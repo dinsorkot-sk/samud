@@ -18,6 +18,7 @@ const api = useApi();
 const auth = useAuthStore();
 const { devMode, toggleDevMode, visibleMenus } = useDevMode();
 const route = useRoute();
+const { menuLabel } = useMenuLabel();
 const bus = useBus();
 const toast = useToast();
 const { tenant } = useTenantResolver();
@@ -137,7 +138,7 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       type: 'label',
     },
     {
-      label: th.value ? 'เครื่องมือสร้างระบบ' : 'Studio Builder',
+      label: th.value ? 'สร้างระบบ' : 'Studio Builder',
       icon: 'i-lucide-hammer',
       value: 'admin-studio',
       children: [
@@ -150,7 +151,7 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       ],
     },
     {
-      label: th.value ? 'ผู้ใช้และความปลอดภัย' : 'Users & Access',
+      label: th.value ? 'ผู้ใช้และสิทธิ์' : 'Users & Access',
       icon: 'i-lucide-shield',
       value: 'admin-access',
       children: [
@@ -159,7 +160,7 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
       ],
     },
     {
-      label: th.value ? 'องค์กรและระบบ' : 'Organization',
+      label: th.value ? 'องค์กร' : 'Organization',
       icon: 'i-lucide-building',
       value: 'admin-org',
       children: [
@@ -195,7 +196,7 @@ const adminOpenModel = computed<string[]>({
 
 function mapMenuNode(node: MenuNode): NavigationMenuItem {
   return {
-    label: node.name,
+    label: menuLabel(node.name),
     to: node.action ? `/app/${node.action}` : undefined,
     children: node.children.length > 0 ? node.children.map(mapMenuNode) : undefined,
   };

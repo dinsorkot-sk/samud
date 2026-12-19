@@ -22,14 +22,26 @@ interface FlatMenuRow {
   xmlId: string;
   name: string;
   group: string | null;
+  app: string;
   action: string;
   sequence: number;
 }
 
 const api = useApi();
 const auth = useAuthStore();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { devMode, visibleMenus } = useDevMode();
+const { menuLabel } = useMenuLabel();
+const th = computed(() => locale.value === 'th');
+
+// Quick Launch: search, tabs (all / pinned / one per top-level app) and pins remembered per browser.
+const search = ref('');
+const activeTab = ref<string>('all');
+const pinned = useCookie<string[]>('nexa_quick_launch_pins', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+const isPinned = (xmlId: string) => pinned.value.includes(xmlId);
+function togglePin(xmlId: string): void {
+  pinned.value = isPinned(xmlId) ? pinned.value.filter((id) => id !== xmlId) : [...pinned.value, xmlId];
+}
 const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
 const activeCompanyName = computed(() => {
   const id = auth.activeCompany.value;
@@ -62,20 +74,38 @@ function flattenMenus(nodes: MenuNode[], parentPath: string[] = []): FlatMenuRow
     if (node.action) {
       rows.push({
         xmlId: node.xmlId,
-        name: node.name,
+        name: menuLabel(node.name),
         group: parentPath.length > 0 ? parentPath.join(' / ') : null,
+        app: parentPath[0] ?? menuLabel(node.name),
         action: node.action,
         sequence: node.sequence,
       });
     }
     if (node.children.length > 0) {
-      rows.push(...flattenMenus(node.children, [...parentPath, node.name]));
+      rows.push(...flattenMenus(node.children, [...parentPath, menuLabel(node.name)]));
     }
   }
   return rows;
 }
 
 const flatMenus = computed<FlatMenuRow[]>(() => flattenMenus(visibleMenus(auth.menus.value)));
+const tabs = computed(() => {
+  const apps = [...new Set(flatMenus.value.map((r) => r.app))];
+  return [
+    { value: 'all', label: th.value ? 'ทั้งหมด' : 'All' },
+    { value: 'pinned', label: `★ ${th.value ? 'ปักหมุด' : 'Pinned'} (${pinned.value.length})` },
+    ...apps.map((a) => ({ value: `app:${a}`, label: a })),
+  ];
+});
+const visibleRows = computed<FlatMenuRow[]>(() => {
+  const q = search.value.trim().toLowerCase();
+  let rows = flatMenus.value;
+  if (activeTab.value === 'pinned') rows = rows.filter((r) => isPinned(r.xmlId));
+  else if (activeTab.value.startsWith('app:')) rows = rows.filter((r) => r.app === activeTab.value.slice(4));
+  if (q) rows = rows.filter((r) => `${r.name} ${r.group ?? ''} ${r.action}`.toLowerCase().includes(q));
+  // pinned first, then menu order
+  return [...rows].sort((a, b) => Number(isPinned(b.xmlId)) - Number(isPinned(a.xmlId)));
+});
 const modelsCount = computed(() => modelsData.value?.models.length ?? 0);
 const pending = computed(() => menusPending.value || (auth.isAdmin.value && modelsPending.value));
 
@@ -91,6 +121,7 @@ const fetchError = computed(() => {
 
 // Action XML ids are technical: shown only in Developer Mode (otherwise as a tooltip on the name).
 const columns = computed<TableColumn<FlatMenuRow>[]>(() => [
+  { id: 'pin', header: () => null, meta: { class: { th: 'w-10', td: 'w-10' } } },
   { accessorKey: 'name', header: t('workspaceHome.colName') },
   ...(devMode.value ? [{ accessorKey: 'action', header: t('workspaceHome.colActionXmlId') } as TableColumn<FlatMenuRow>] : []),
   { id: 'open', header: () => null },
@@ -235,17 +266,34 @@ async function refreshWorkspace(): Promise<void> {
             </p>
           </div>
           <UBadge
-            :label="t('common.items', { count: flatMenus.length })"
+            :label="t('common.items', { count: visibleRows.length })"
             color="neutral"
             variant="subtle"
             size="xs"
             class="font-mono nexa-tabular"
           />
         </div>
+        <div v-if="flatMenus.length > 0" class="mt-3 flex flex-col gap-3">
+          <UInput
+            v-model="search"
+            icon="i-lucide-search"
+            :placeholder="th ? 'ค้นหาเมนู…' : 'Search menus…'"
+            size="sm"
+            class="w-full sm:max-w-xs"
+          />
+          <UTabs v-model="activeTab" :items="tabs" :content="false" size="xs" variant="link" class="overflow-x-auto" />
+        </div>
       </template>
 
       <UEmpty
-        v-if="flatMenus.length === 0 && !pending"
+        v-if="flatMenus.length > 0 && visibleRows.length === 0"
+        icon="i-lucide-search-x"
+        :title="activeTab === 'pinned' && !search ? (th ? 'ยังไม่มีเมนูที่ปักหมุด' : 'No pinned menus yet') : (th ? 'ไม่พบเมนู' : 'No matching menus')"
+        :description="activeTab === 'pinned' && !search ? (th ? 'กด ☆ หน้าชื่อเมนูเพื่อปักหมุดไว้ด้านบน' : 'Click ☆ next to a menu to keep it on top.') : undefined"
+      />
+
+      <UEmpty
+        v-else-if="flatMenus.length === 0 && !pending"
         icon="i-lucide-compass"
         :title="t('workspaceHome.noMenusTitle')"
         :description="
@@ -267,12 +315,25 @@ async function refreshWorkspace(): Promise<void> {
       <template v-else>
         <div class="hidden sm:block">
           <UTable
-            :data="flatMenus"
+            :data="visibleRows"
             :columns="columns"
             :loading="pending"
             :on-select="openRow"
             :ui="{ tr: 'cursor-pointer hover:bg-elevated/50' }"
           >
+            <template #pin-cell="{ row }">
+              <UButton
+                :icon="'i-lucide-star'"
+                :class="isPinned(row.original.xmlId) ? '[&_svg]:fill-current' : 'opacity-40 hover:opacity-100'"
+                :color="isPinned(row.original.xmlId) ? 'warning' : 'neutral'"
+                variant="ghost"
+                size="xs"
+                :aria-label="isPinned(row.original.xmlId) ? (th ? 'เลิกปักหมุด' : 'Unpin') : (th ? 'ปักหมุด' : 'Pin')"
+                :aria-pressed="isPinned(row.original.xmlId)"
+                @click.stop="togglePin(row.original.xmlId)"
+              />
+            </template>
+
             <template #name-cell="{ row }">
               <div :title="row.original.action">
                 <p class="font-medium text-sm">
@@ -305,7 +366,7 @@ async function refreshWorkspace(): Promise<void> {
         </div>
 
         <div class="flex flex-col gap-2 sm:hidden">
-          <NuxtLink v-for="item in flatMenus" :key="item.xmlId" :to="`/app/${item.action}`" class="block">
+          <NuxtLink v-for="item in visibleRows" :key="item.xmlId" :to="`/app/${item.action}`" class="block">
             <UCard class="hover:bg-elevated/50">
               <div class="flex items-center justify-between gap-3">
               <div>
