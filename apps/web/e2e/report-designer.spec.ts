@@ -7,10 +7,9 @@ import { waitForHydration } from './helpers/ui';
 async function openNewReport(page: Page): Promise<void> {
   await page.goto('/studio/reports');
   await waitForHydration(page);
-  await expect(async () => {
-    if (!(await page.getByTestId('report-designer').isVisible())) await page.getByTestId('new-report-btn').click();
-    await expect(page.getByTestId('report-designer')).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  await page.getByTestId('new-report-btn').click();
+  await expect(page).toHaveURL(/\/studio\/reports\/new/);
+  await expect(page.getByTestId('report-designer')).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe('Report Designer layout (DevExpress-style)', () => {
