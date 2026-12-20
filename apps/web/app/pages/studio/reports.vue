@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { TableColumn } from '@nuxt/ui';
 import { ApiError } from '~/composables/useApi';
+import {
+  compileReportDesign,
+  createDefaultDesign,
+  createPresetDesign,
+  getPaperDimensionsMm,
+  isValidReportDesign,
+  renderSamplePreviewHtml,
+  type ReportDesign,
+} from '~/utils/reportDesigner';
 
 definePageMeta({
   layout: 'app',
@@ -36,6 +45,7 @@ interface ReportRecord {
   header_html?: string | null;
   footer_html?: string | null;
   paper_format?: PaperFormatConfig | null;
+  design_json?: ReportDesign | null;
   active?: boolean;
 }
 
@@ -118,6 +128,83 @@ const formBodyHtml = ref(DEFAULT_TEMPLATE);
 const formHeaderHtml = ref('');
 const formFooterHtml = ref('');
 const activeTarget = ref<'body' | 'header' | 'footer'>('body');
+const editorMode = ref<'design' | 'preview' | 'html'>('design');
+const formDesign = ref<ReportDesign>(createDefaultDesign());
+const hasVisualDesign = ref(true);
+const supportsDesignJson = ref(true);
+const convertingAll = ref(false);
+
+const legacyReports = computed(() =>
+  reports.value.filter((r) => !isValidReportDesign(r.design_json)),
+);
+
+async function convertAllLegacyToVisual(): Promise<void> {
+  if (!legacyReports.value.length) return;
+  if (!supportsDesignJson.value) {
+    toast.add({
+      title: 'API restart required',
+      description: 'Restart apps/api once to enable the design_json field before converting.',
+      color: 'warning',
+    });
+    return;
+  }
+
+  convertingAll.value = true;
+  let converted = 0;
+  try {
+    for (const report of legacyReports.value) {
+      const fieldsRes = await api.post<{ fields: Record<string, FieldInfo> }>(
+        `/model/${encodeURIComponent(report.model_name)}/fields_get`,
+        {},
+      ).catch(() => ({ fields: {} as Record<string, FieldInfo> }));
+
+      const fields = Object.entries(fieldsRes.fields ?? {}).map(([name, info]) => ({
+        name,
+        label: info.string || name,
+        type: info.type,
+        comodel: info.comodel || info.relation,
+      }));
+
+      const key = `${report.name} ${report.model_name}`.toLowerCase();
+      let design: ReportDesign;
+      if (/invoice|tax|credit|debit|ใบกำกับ|ใบแจ้งหนี้|ใบลดหนี้|ใบเพิ่มหนี้/.test(key)) {
+        design = createPresetDesign('tax_invoice_th', fields);
+      } else if (/quotation|sale|ใบเสนอราคา/.test(key)) {
+        design = createPresetDesign('quotation_th', fields);
+      } else if (/receipt|pos|ใบเสร็จ/.test(key)) {
+        design = createPresetDesign('receipt_th', fields);
+      } else {
+        design = createDefaultDesign(fields);
+      }
+
+      const compiled = compileReportDesign(design);
+      await api.post('/model/ir.actions.report/write', {
+        ids: [report.id],
+        values: {
+          design_json: design,
+          body_html: compiled.bodyHtml,
+          header_html: compiled.headerHtml.trim() || false,
+          footer_html: compiled.footerHtml.trim() || false,
+        },
+      });
+      converted += 1;
+    }
+
+    await loadInitial();
+    toast.add({
+      title: `Converted ${converted} report${converted === 1 ? '' : 's'} to Visual Designer`,
+      color: 'success',
+    });
+  } catch (err: unknown) {
+    toast.add({
+      title: 'Conversion failed',
+      description: err instanceof ApiError ? err.message : 'Unable to convert all reports.',
+      color: 'error',
+    });
+  } finally {
+    convertingAll.value = false;
+  }
+}
 
 // Field snippet helper state
 const modelFields = ref<Array<{ name: string; label: string; type: string; comodel?: string }>>([]);
@@ -128,6 +215,7 @@ const fieldSearch = ref('');
 const sampleRecords = ref<SampleRecord[]>([]);
 const samplesLoading = ref(false);
 const selectedSampleId = ref<number | undefined>(undefined);
+const creatingSample = ref(false);
 const previewLoading = ref(false);
 const previewHtml = ref<string | null>(null);
 const previewError = ref<string | null>(null);
@@ -186,12 +274,22 @@ async function loadInitial(): Promise<void> {
   listLoading.value = true;
   listError.value = null;
   try {
-    const [modelsRes, reportsRes] = await Promise.all([
-      api.get<{ models: StudioModelSummary[] }>('/studio/models'),
+    const baseFields = ['id', 'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'active'];
+    const fetchReports = (includeDesignJson: boolean) =>
       api.post<{ records: ReportRecord[] }>('/model/ir.actions.report/search_read', {
         domain: [],
-        fields: ['id', 'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'active'],
+        fields: includeDesignJson ? [...baseFields, 'design_json'] : baseFields,
         order: 'name asc, id asc',
+      });
+
+    const [modelsRes, reportsRes] = await Promise.all([
+      api.get<{ models: StudioModelSummary[] }>('/studio/models'),
+      fetchReports(supportsDesignJson.value).catch((err: unknown) => {
+        if (supportsDesignJson.value && err instanceof ApiError && /design_json/i.test(err.message)) {
+          supportsDesignJson.value = false;
+          return fetchReports(false);
+        }
+        throw err;
       }),
     ]);
     models.value = modelsRes.models ?? [];
@@ -254,7 +352,7 @@ watch(formModel, (next) => {
   }
 });
 
-function openCreateEditor(): void {
+async function openCreateEditor(): Promise<void> {
   editingId.value = null;
   formName.value = '';
   formModel.value = models.value[0]?.name ?? '';
@@ -265,14 +363,18 @@ function openCreateEditor(): void {
   formBodyHtml.value = DEFAULT_TEMPLATE;
   formHeaderHtml.value = '';
   formFooterHtml.value = '';
+  hasVisualDesign.value = true;
+  editorMode.value = 'design';
   activeTarget.value = 'body';
   saveError.value = null;
   previewHtml.value = null;
   previewError.value = null;
   editorOpen.value = true;
   if (formModel.value) {
-    void loadModelContext(formModel.value);
+    await loadModelContext(formModel.value);
   }
+  formDesign.value = createDefaultDesign(modelFields.value);
+  syncHtmlFromDesign();
 }
 
 function openEditEditor(report: ReportRecord): void {
@@ -292,6 +394,15 @@ function openEditEditor(report: ReportRecord): void {
   formBodyHtml.value = report.body_html ?? '';
   formHeaderHtml.value = report.header_html ?? pf.headerHtml ?? '';
   formFooterHtml.value = report.footer_html ?? pf.footerHtml ?? '';
+  if (isValidReportDesign(report.design_json)) {
+    formDesign.value = report.design_json;
+    hasVisualDesign.value = true;
+    editorMode.value = 'design';
+  } else {
+    formDesign.value = createDefaultDesign();
+    hasVisualDesign.value = false;
+    editorMode.value = 'html';
+  }
   activeTarget.value = 'body';
   saveError.value = null;
   previewHtml.value = null;
@@ -313,13 +424,43 @@ function clampMargin(val: number): number {
   return Math.max(0, Math.min(40, Math.round(n)));
 }
 
+function syncHtmlFromDesign(): void {
+  const dims = getPaperDimensionsMm(formPaperSize.value, formLandscape.value);
+  const pageMinHeightMm = Math.max(100, dims.heightMm - formMargins.value.top - formMargins.value.bottom - 10);
+  const compiled = compileReportDesign(formDesign.value, pageMinHeightMm);
+  formBodyHtml.value = compiled.bodyHtml;
+  formHeaderHtml.value = compiled.headerHtml;
+  formFooterHtml.value = compiled.footerHtml;
+}
+
+function convertLegacyToVisual(): void {
+  formDesign.value = createDefaultDesign(modelFields.value);
+  hasVisualDesign.value = true;
+  syncHtmlFromDesign();
+  editorMode.value = 'design';
+}
+
+function switchEditorMode(mode: 'design' | 'preview' | 'html'): void {
+  if (editorMode.value === 'design' && hasVisualDesign.value) {
+    syncHtmlFromDesign();
+  }
+  editorMode.value = mode;
+  if (mode === 'preview') {
+    void handlePreviewHtml();
+  }
+}
+
 function buildSaveValues(): Record<string, unknown> {
+  if (hasVisualDesign.value && editorMode.value === 'design') {
+    syncHtmlFromDesign();
+  }
   return {
     name: formName.value.trim(),
     model_name: formModel.value,
     body_html: formBodyHtml.value,
     header_html: formHeaderHtml.value.trim() || false,
     footer_html: formFooterHtml.value.trim() || false,
+    ...(supportsDesignJson.value ? { design_json: hasVisualDesign.value ? formDesign.value : false } : {}),
     active: formActive.value,
     paper_format: {
       size: formPaperSize.value,
@@ -406,25 +547,36 @@ function snippetForField(field: { name: string; type: string }): string {
   return `{{ ${field.name} }}`;
 }
 
-function buildPreviewDocument(bodyHtml: string): string {
-  const headerBlock = formHeaderHtml.value.trim()
-    ? `<header style="font-size:11px;color:#475569;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:12px;">${formHeaderHtml.value}</header>`
+function buildPreviewDocument(bodyHtml: string, mockSample = false): string {
+  const reportFont = (formDesign.value?.fontFamily || 'Sarabun').replace(/[^a-zA-Z0-9\s-]/g, '');
+  const headerRaw = mockSample ? renderSamplePreviewHtml(formHeaderHtml.value) : formHeaderHtml.value;
+  const footerRaw = mockSample ? renderSamplePreviewHtml(formFooterHtml.value) : formFooterHtml.value;
+  const headerBlock = headerRaw.trim()
+    ? `<header style="font-size:11px;color:#475569;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:12px;">${headerRaw}</header>`
     : '';
-  const footerBlock = formFooterHtml.value.trim()
-    ? `<footer style="font-size:11px;color:#475569;border-top:1px solid #e2e8f0;padding-top:6px;margin-top:16px;">${formFooterHtml.value}</footer>`
+  const footerBlock = footerRaw.trim()
+    ? `<footer style="font-size:11px;color:#475569;border-top:1px solid #e2e8f0;padding-top:6px;margin-top:16px;">${footerRaw}</footer>`
     : '';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-    body{font-family:'Sarabun',Arial,sans-serif;line-height:1.5;margin:16px;color:#0f172a;background:#fff}
+  return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,700;1,400&family=Noto+Sans+Thai:wght@400;700&family=Prompt:ital,wght@0,400;0,700;1,400&family=Sarabun:ital,wght@0,400;0,700;1,400&display=swap"><style>
+    body{font-family:'${reportFont}','Sarabun',Arial,sans-serif;line-height:1.5;margin:16px;color:#0f172a;background:#fff}
     table{border-collapse:collapse;width:100%;margin:8px 0}
     th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}
     th{background:#f8fafc}
   </style></head><body>${headerBlock}${bodyHtml}${footerBlock}</body></html>`;
 }
 
+function resolveSampleId(): number | undefined {
+  const raw = selectedSampleId.value as unknown;
+  const val = typeof raw === 'object' && raw !== null ? (raw as { value?: unknown }).value : raw;
+  const num = Number(val);
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
+}
+
 async function handlePreviewHtml(): Promise<void> {
   previewError.value = null;
-  if (!selectedSampleId.value) {
-    previewError.value = 'Select a sample record to render a preview.';
+  const recId = resolveSampleId();
+  if (!recId) {
+    previewHtml.value = buildPreviewDocument(renderSamplePreviewHtml(formBodyHtml.value), true);
     return;
   }
   const reportId = await saveReport(true);
@@ -434,7 +586,7 @@ async function handlePreviewHtml(): Promise<void> {
   try {
     const res = await api.post<{ result: RenderedHtmlItem[] }>('/model/ir.actions.report/call/render_html', {
       ids: [reportId],
-      args: [[selectedSampleId.value]],
+      args: [[recId]],
     });
     const rendered = res.result?.[0];
     if (!rendered) {
@@ -449,10 +601,92 @@ async function handlePreviewHtml(): Promise<void> {
   }
 }
 
+async function createSampleRecord(): Promise<void> {
+  if (!formModel.value) {
+    toast.add({ title: 'Select a target model first', color: 'warning' });
+    return;
+  }
+  creatingSample.value = true;
+  try {
+    const fieldsRes = await api.post<{ fields: Record<string, FieldInfo & { required?: boolean; selection?: Array<[string, string]> | string[]; readonly?: boolean }> }>(
+      `/model/${encodeURIComponent(formModel.value)}/fields_get`,
+      {},
+    );
+    const defs = fieldsRes.fields ?? {};
+    const values: Record<string, unknown> = {};
+    const suffix = Date.now().toString().slice(-4);
+
+    if (defs.name && !defs.name.readonly) values.name = `SAMPLE-${suffix}`;
+
+    for (const [name, info] of Object.entries(defs)) {
+      if (!info.required || info.readonly || name in values || name === 'id') continue;
+      if (info.type === 'char' || info.type === 'text') {
+        values[name] = `SAMPLE-${suffix}`;
+      } else if (info.type === 'integer' || info.type === 'float' || info.type === 'monetary') {
+        values[name] = 1000;
+      } else if (info.type === 'boolean') {
+        values[name] = true;
+      } else if (info.type === 'date') {
+        values[name] = new Date().toISOString().slice(0, 10);
+      } else if (info.type === 'datetime') {
+        values[name] = new Date().toISOString();
+      } else if (info.type === 'selection' && Array.isArray(info.selection) && info.selection.length > 0) {
+        const first = info.selection[0];
+        values[name] = Array.isArray(first) ? first[0] : first;
+      } else if (info.type === 'many2one') {
+        const target = info.comodel || info.relation;
+        if (target) {
+          const found = await api.post<{ records: Array<{ id: number }> }>(
+            `/model/${encodeURIComponent(target)}/search_read`,
+            { domain: [], fields: ['id'], limit: 1 },
+          ).catch(() => ({ records: [] }));
+          if (found.records?.[0]?.id) values[name] = found.records[0].id;
+        }
+      }
+    }
+
+    let res: { ids: number[] } | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        res = await api.post<{ ids: number[] }>(`/model/${encodeURIComponent(formModel.value)}/create`, { values });
+        break;
+      } catch (err: unknown) {
+        const msg = err instanceof ApiError ? err.message : '';
+        const m = /field '([a-zA-Z0-9_]+)' is maintained by the engine/.exec(msg);
+        if (m && m[1] && m[1] in values && attempt < 2) {
+          delete values[m[1]];
+          continue;
+        }
+        throw err;
+      }
+    }
+    const createdId = res?.ids?.[0];
+    await loadModelContext(formModel.value);
+    if (createdId) {
+      selectedSampleId.value = createdId;
+      toast.add({ title: `Sample record #${createdId} created`, color: 'success' });
+      if (editorMode.value === 'preview') {
+        await handlePreviewHtml();
+      }
+    }
+  } catch (err: unknown) {
+    toast.add({
+      title: 'Could not create sample record',
+      description: err instanceof ApiError ? err.message : 'Check required fields or permissions on this model.',
+      color: 'error',
+    });
+  } finally {
+    creatingSample.value = false;
+  }
+}
+
 async function handleDownloadTestPdf(): Promise<void> {
   previewError.value = null;
-  if (!selectedSampleId.value) {
-    previewError.value = 'Select a sample record to generate a test PDF.';
+  const recId = resolveSampleId();
+  if (!recId) {
+    const msg = 'Select a sample record in the toolbar to generate a test PDF.';
+    previewError.value = msg;
+    toast.add({ title: 'Sample record required', description: msg, color: 'warning' });
     return;
   }
   const reportId = await saveReport(true);
@@ -469,19 +703,21 @@ async function handleDownloadTestPdf(): Promise<void> {
       baseURL,
       method: 'POST',
       headers,
-      body: { recordId: selectedSampleId.value },
+      body: { recordId: recId },
       responseType: 'blob',
     });
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `test-report-${reportId}-${selectedSampleId.value}.pdf`;
+    link.download = `test-report-${reportId}-${recId}.pdf`;
     link.click();
     URL.revokeObjectURL(url);
     toast.add({ title: 'Test PDF downloaded', color: 'success' });
   } catch (err: unknown) {
-    previewError.value = err instanceof Error ? err.message : 'Unable to generate test PDF.';
+    const msg = err instanceof Error ? err.message : 'Unable to generate test PDF.';
+    previewError.value = msg;
+    toast.add({ title: 'Test PDF failed', description: msg, color: 'error' });
   } finally {
     pdfLoading.value = false;
   }
@@ -511,9 +747,12 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 p-6 max-w-7xl mx-auto w-full">
-    <!-- Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div
+    class="flex flex-col w-full"
+    :class="editorOpen && editorMode === 'design' ? 'gap-2 p-2 max-w-none' : 'gap-6 p-6 max-w-7xl mx-auto'"
+  >
+    <!-- Header (hidden inside editor since unified top bar is shown) -->
+    <div v-if="!editorOpen" class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">
           Report &amp; Print Designer
@@ -569,9 +808,21 @@ async function confirmDelete(): Promise<void> {
               class="w-full sm:w-72"
               aria-label="Search report templates"
             />
-            <span class="text-xs text-muted">
-              {{ filteredReports.length }} template{{ filteredReports.length === 1 ? '' : 's' }}
-            </span>
+            <div class="flex items-center gap-3">
+              <UButton
+                v-if="legacyReports.length > 0"
+                :label="`Convert All to Visual (${legacyReports.length})`"
+                icon="i-lucide-sparkles"
+                color="primary"
+                variant="soft"
+                size="xs"
+                :loading="convertingAll"
+                @click="convertAllLegacyToVisual"
+              />
+              <span class="text-xs text-muted">
+                {{ filteredReports.length }} template{{ filteredReports.length === 1 ? '' : 's' }}
+              </span>
+            </div>
           </div>
         </template>
 
@@ -597,13 +848,21 @@ async function confirmDelete(): Promise<void> {
 
         <UTable v-else :data="filteredReports" :columns="reportColumns">
           <template #name-cell="{ row }">
-            <button
-              type="button"
-              class="font-medium text-left hover:underline text-primary cursor-pointer"
-              @click="openEditEditor(row.original)"
-            >
-              {{ row.original.name }}
-            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="font-medium text-left hover:underline text-primary cursor-pointer"
+                @click="openEditEditor(row.original)"
+              >
+                {{ row.original.name }}
+              </button>
+              <UBadge
+                :label="isValidReportDesign(row.original.design_json) ? 'Visual' : 'HTML'"
+                :color="isValidReportDesign(row.original.design_json) ? 'primary' : 'neutral'"
+                variant="subtle"
+                size="xs"
+              />
+            </div>
           </template>
 
           <template #model_name-cell="{ row }">
@@ -658,7 +917,202 @@ async function confirmDelete(): Promise<void> {
         :description="saveError"
       />
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Unified Single Top Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-2 min-w-0">
+          <UButton
+            label="Back"
+            icon="i-lucide-arrow-left"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            @click="closeEditor"
+          />
+          <UInput
+            v-model="formName"
+            placeholder="Report name (e.g. Tax Invoice)"
+            size="xs"
+            class="w-56"
+          />
+          <USelect
+            v-model="formModel"
+            :items="modelOptions"
+            value-key="value"
+            label-key="label"
+            placeholder="Select model"
+            size="xs"
+            class="w-48"
+          />
+        </div>
+
+        <div class="inline-flex rounded-md border border-default overflow-hidden">
+          <button
+            type="button"
+            class="px-3 py-1 text-xs font-medium transition-colors"
+            :class="editorMode === 'design' ? 'bg-primary text-white' : 'hover:bg-elevated'"
+            @click="switchEditorMode('design')"
+          >
+            Design
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-xs font-medium transition-colors"
+            :class="editorMode === 'preview' ? 'bg-primary text-white' : 'hover:bg-elevated'"
+            @click="switchEditorMode('preview')"
+          >
+            Preview
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-xs font-medium transition-colors"
+            :class="editorMode === 'html' ? 'bg-primary text-white' : 'hover:bg-elevated'"
+            @click="switchEditorMode('html')"
+          >
+            HTML
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <USwitch v-model="formActive" label="Active" size="xs" />
+          <UButton
+            label="Test PDF"
+            icon="i-lucide-file-down"
+            color="neutral"
+            variant="outline"
+            size="xs"
+            :loading="pdfLoading"
+            @click="handleDownloadTestPdf"
+          />
+          <UButton
+            label="Save"
+            icon="i-lucide-save"
+            color="primary"
+            size="xs"
+            :loading="saving"
+            @click="saveReport(false)"
+          />
+        </div>
+      </div>
+
+      <div
+        v-if="editorMode === 'design' && !hasVisualDesign"
+        class="flex flex-col items-center justify-center gap-3 p-12 rounded-lg border border-default bg-default text-center"
+      >
+        <UIcon name="i-lucide-layout-template" class="w-10 h-10 text-muted" />
+        <h3 class="text-base font-semibold">This is a legacy HTML report</h3>
+        <p class="text-sm text-muted max-w-md">
+          Your existing HTML template is preserved untouched. You can keep editing it in <strong>HTML</strong> mode,
+          or convert it to start using the drag-and-drop Visual Designer (bound to this model's real fields).
+        </p>
+        <div class="flex items-center gap-2">
+          <UButton label="Open HTML Editor" variant="outline" color="neutral" size="sm" @click="switchEditorMode('html')" />
+          <UButton label="Convert to Visual Designer" color="primary" size="sm" @click="convertLegacyToVisual" />
+        </div>
+      </div>
+
+      <StudioReportBandedDesigner
+        v-else-if="editorMode === 'design'"
+        v-model="formDesign"
+        :paper-size="formPaperSize"
+        :landscape="formLandscape"
+        :margins="formMargins"
+        :model-fields="modelFields"
+        :sample-records="sampleRecords"
+        :selected-sample-id="selectedSampleId"
+        :saving="saving"
+        :creating-sample="creatingSample"
+        :preview-loading="previewLoading"
+        :pdf-loading="pdfLoading"
+        @update:paper-size="formPaperSize = $event"
+        @update:landscape="formLandscape = $event"
+        @update:margins="formMargins = $event"
+        @update:selected-sample-id="selectedSampleId = $event"
+        @create-sample="createSampleRecord"
+        @save="saveReport(false)"
+        @preview="switchEditorMode('preview')"
+        @test-pdf="handleDownloadTestPdf"
+        @switch-mode="switchEditorMode"
+      />
+
+      <!-- Dedicated Live Preview Mode -->
+      <div v-else-if="editorMode === 'preview'" class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-default bg-default">
+          <div class="flex items-center gap-2">
+            <USelect
+              v-model="selectedSampleId"
+              :items="sampleRecordOptions"
+              value-key="value"
+              label-key="label"
+              placeholder="Select sample record..."
+              size="sm"
+              class="w-64"
+            />
+            <UButton
+              label="New Sample"
+              icon="i-lucide-plus"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :loading="creatingSample"
+              @click="createSampleRecord"
+            />
+            <UButton
+              label="Refresh Preview"
+              icon="i-lucide-refresh-cw"
+              color="primary"
+              size="sm"
+              :loading="previewLoading"
+              @click="handlePreviewHtml"
+            />
+          </div>
+          <UButton
+            label="Test PDF"
+            icon="i-lucide-file-down"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            :loading="pdfLoading"
+            @click="handleDownloadTestPdf"
+          />
+        </div>
+
+        <UAlert
+          v-if="!selectedSampleId && !previewError"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-info"
+          title="Layout preview (no sample record selected)"
+          description="Showing the compiled template layout. Select a sample record above to populate real data."
+        />
+
+        <UAlert
+          v-if="previewError"
+          color="error"
+          variant="subtle"
+          icon="i-lucide-alert-circle"
+          title="Preview error"
+          :description="previewError"
+        />
+
+        <div class="flex justify-center p-6 rounded-lg border border-default bg-gray-100 dark:bg-gray-950 min-h-[640px]">
+          <div v-if="previewLoading" class="self-center text-sm text-muted">
+            Rendering live preview...
+          </div>
+          <iframe
+            v-else-if="previewHtml"
+            :srcdoc="previewHtml"
+            sandbox=""
+            title="Report live preview"
+            class="w-full max-w-[210mm] min-h-[297mm] bg-white shadow-md rounded border border-gray-300"
+          />
+          <div v-else class="self-center text-sm text-muted text-center space-y-2">
+            <p>Select a sample record above and click <strong>Refresh Preview</strong> to render real data.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- HTML Code Editor Mode -->
+      <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Main Editor Column -->
         <div class="lg:col-span-2 flex flex-col gap-5">
           <UCard>
