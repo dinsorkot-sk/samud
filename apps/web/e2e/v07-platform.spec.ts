@@ -94,14 +94,12 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
 
     await expect(page.getByRole('heading', { name: 'Report & Print Designer' })).toBeVisible({ timeout: 15_000 });
 
-    // Open Create Editor (retry click if Vue <Suspense> finishes attaching listeners a tick after loadInitial)
-    await expect(async () => {
-      const heading = page.getByRole('heading', { name: 'New Report Template' });
-      if (!(await heading.isVisible())) {
-        await page.getByTestId('new-report-btn').click();
-      }
-      await expect(heading).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
+    // Open Create Editor on the dedicated route and switch to HTML mode
+    await page.getByTestId('new-report-btn').click();
+    await expect(page).toHaveURL(/\/studio\/reports\/new/);
+    await page.goto('/studio/reports/new?mode=html');
+    await waitForHydration(page);
+    await expect(page.getByRole('heading', { name: 'New Report Template' })).toBeVisible({ timeout: 15_000 });
 
     // Fill Report Name
     const reportName = 'E2E Partner Summary Report';
@@ -124,10 +122,13 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
 
     // Save template
     await page.getByTestId('save-report-btn').click();
+    await expect(page).toHaveURL(/\/studio\/reports\/\d+/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: /Edit Report #\d+/ })).toBeVisible({ timeout: 15_000 });
 
     // Run Live HTML Preview
-    await previewBtn.click();
+    const savedPreviewBtn = page.getByTestId('preview-html-btn');
+    await expect(savedPreviewBtn).toBeEnabled({ timeout: 15_000 });
+    await savedPreviewBtn.click();
     const previewIframe = page.locator('iframe[title="Rendered report HTML preview"]');
     await expect(previewIframe).toBeVisible({ timeout: 15_000 });
 
@@ -138,7 +139,8 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     expect(srcdoc).toContain('Nexa E2E Footer');
 
     // Return to list view and verify template is listed
-    await page.getByRole('button', { name: 'Back to Templates' }).click();
+    await page.getByRole('link', { name: 'Back' }).first().click();
+    await expect(page).toHaveURL(/\/studio\/reports$/);
     await expect(page.locator('table tbody tr', { hasText: reportName })).toBeVisible({ timeout: 15_000 });
 
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
