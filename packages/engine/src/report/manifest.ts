@@ -57,6 +57,7 @@ export const reportModels: ModelDef[] = [{
     header_html: { type: 'html' as const, string: 'Header HTML' },
     footer_html: { type: 'html' as const, string: 'Footer HTML' },
     paper_format: { type: 'json' as const, string: 'Paper Format' },
+    design_json: { type: 'json' as const, string: 'Visual Layout' },
     active: { type: 'boolean' as const, default: true },
   },
   constraints: [{ name: 'report_template_valid', check: validateReports, fields: ['name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format'] }],

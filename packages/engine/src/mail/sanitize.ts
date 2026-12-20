@@ -86,19 +86,85 @@ export function safeUrl(raw: string, image = false): string | null {
 
 interface Attr { name: string; value: string | null }
 
-function serializeAttrs(tag: string, attrs: Attr[]): string {
+const SAFE_STYLE_PROPS: Record<string, RegExp> = {
+  position: /^(relative|absolute)$/,
+  left: /^-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  top: /^-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  right: /^-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  bottom: /^-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  width: /^(auto|\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  height: /^(auto|\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'min-height': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'max-width': /^(none|\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'box-sizing': /^(border-box|content-box)$/,
+  display: /^(block|inline-block|table|flex)$/,
+  'flex-direction': /^(row|column)$/,
+  overflow: /^(hidden|visible)$/,
+  padding: /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)(\s+\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)){0,3}$/,
+  'padding-top': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'padding-right': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'padding-bottom': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'padding-left': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  margin: /^(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))(\s+(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))){0,3}$/,
+  'margin-top': /^(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'margin-right': /^(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'margin-bottom': /^(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'margin-left': /^(auto|-?\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%))$/,
+  'font-family': /^[a-zA-Z0-9\s,'"-]+$/,
+  'font-size': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'font-weight': /^(normal|bold|400|500|600|700)$/,
+  'font-style': /^(normal|italic)$/,
+  'text-align': /^(left|center|right|justify)$/,
+  'text-decoration': /^(none|underline)$/,
+  'line-height': /^(normal|\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)?)$/,
+  color: /^(transparent|#[0-9a-f]{3}|#[0-9a-f]{6})$/i,
+  'background-color': /^(transparent|#[0-9a-f]{3}|#[0-9a-f]{6})$/i,
+  border: /^(none|0|\d+(?:\.\d+)?px\s+(solid|dashed|dotted|none)\s+(transparent|#[0-9a-f]{3}|#[0-9a-f]{6}))$/i,
+  'border-top': /^(none|0|\d+(?:\.\d+)?px\s+(solid|dashed|dotted|none)\s+(transparent|#[0-9a-f]{3}|#[0-9a-f]{6}))$/i,
+  'border-right': /^(none|0|\d+(?:\.\d+)?px\s+(solid|dashed|dotted|none)\s+(transparent|#[0-9a-f]{3}|#[0-9a-f]{6}))$/i,
+  'border-bottom': /^(none|0|\d+(?:\.\d+)?px\s+(solid|dashed|dotted|none)\s+(transparent|#[0-9a-f]{3}|#[0-9a-f]{6}))$/i,
+  'border-left': /^(none|0|\d+(?:\.\d+)?px\s+(solid|dashed|dotted|none)\s+(transparent|#[0-9a-f]{3}|#[0-9a-f]{6}))$/i,
+  'border-radius': /^\d+(?:\.\d+)?(mm|cm|px|pt|em|rem|%)$/,
+  'border-collapse': /^(collapse|separate)$/,
+  'vertical-align': /^(top|middle|bottom)$/,
+  'white-space': /^(normal|nowrap|pre-wrap)$/,
+};
+
+const UNSAFE_STYLE_RE = /url\s*\(|expression\s*\(|javascript:|import|\/\*|[{}\\]/i;
+
+function sanitizeStyleAttr(raw: string): string {
+  const safe: string[] = [];
+  for (const decl of raw.split(';')) {
+    const colon = decl.indexOf(':');
+    if (colon <= 0) continue;
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const val = decl.slice(colon + 1).trim();
+    if (!prop || !val || UNSAFE_STYLE_RE.test(val)) continue;
+    const pattern = SAFE_STYLE_PROPS[prop];
+    if (!pattern || !pattern.test(val)) continue;
+    safe.push(`${prop}:${val}`);
+  }
+  return safe.join(';');
+}
+
+function serializeAttrs(tag: string, attrs: Attr[], allowSafeStyle = false, allowDataImagesOnly = false): string {
   const allowed = TAG_ATTRS[tag];
   const out: string[] = [];
   const seen = new Set<string>();
   let blank = false;
   for (const attr of attrs) {
     const name = attr.name;
-    if (seen.has(name) || !(GLOBAL_ATTRS.has(name) || allowed?.has(name))) continue;
+    const isSafeStyle = allowSafeStyle && name === 'style';
+    if (seen.has(name) || !(isSafeStyle || GLOBAL_ATTRS.has(name) || allowed?.has(name))) continue;
     seen.add(name);
     let value = attr.value ?? '';
-    if (URL_ATTRS.has(name)) {
+    if (isSafeStyle) {
+      value = sanitizeStyleAttr(decodeEntities(value));
+      if (!value) continue;
+    } else if (URL_ATTRS.has(name)) {
       const url = safeUrl(value, tag === 'img');
       if (url === null) continue;
+      if (allowDataImagesOnly && tag === 'img' && name === 'src' && !/^data:image\/(png|gif|jpeg|webp);base64,/i.test(url)) continue;
       value = decodeEntities(url);
     } else {
       value = decodeEntities(value);
@@ -115,7 +181,7 @@ function serializeAttrs(tag: string, attrs: Attr[]): string {
 }
 
 /** Sanitize an HTML fragment (see module comment). */
-export function sanitizeHtml(input: string, options: { allowImages?: boolean } = {}): string {
+export function sanitizeHtml(input: string, options: { allowImages?: boolean; allowDataImagesOnly?: boolean; allowSafeStyle?: boolean } = {}): string {
   if (typeof input !== 'string') return '';
   if (input.length > MAX_SANITIZE_INPUT) throw new RangeError('HTML is too large to sanitize');
   const src = input.replace(/\u0000/g, '');
@@ -216,8 +282,10 @@ export function sanitizeHtml(input: string, options: { allowImages?: boolean } =
       skip = { tag, depth: 1 };
       continue;
     }
-    if (!(options.allowImages === false ? PORTAL_ALLOWED_TAGS : ALLOWED_TAGS).has(tag)) continue;
-    out.push(`<${tag}${serializeAttrs(tag, attrs)}>`);
+    if (!((options.allowImages === false && !options.allowDataImagesOnly) ? PORTAL_ALLOWED_TAGS : ALLOWED_TAGS).has(tag)) continue;
+    const serialized = serializeAttrs(tag, attrs, options.allowSafeStyle === true, options.allowDataImagesOnly === true);
+    if (options.allowDataImagesOnly && tag === 'img' && !/\ssrc="data:image\//i.test(serialized)) continue;
+    out.push(`<${tag}${serialized}>`);
     if (!VOID_TAGS.has(tag)) {
       if (open.length >= 200) throw new RangeError('HTML nesting is too deep');
       open.push(tag);

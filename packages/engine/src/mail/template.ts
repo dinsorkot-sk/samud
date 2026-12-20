@@ -27,7 +27,45 @@ export const TEMPLATE_LIMITS = {
   maxRecords: 100,
 };
 
-type Filter = { name: 'money' | 'date' | 'datetime'; arg: string | null };
+type Filter = { name: 'money' | 'date' | 'datetime' | 'bahttext' | 'count'; arg: string | null };
+
+const THAI_DIGITS = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+const THAI_UNITS = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
+
+function thaiIntToWords(n: number): string {
+  if (n === 0) return 'ศูนย์';
+  if (n >= 1_000_000) {
+    const millions = Math.floor(n / 1_000_000);
+    const rem = n % 1_000_000;
+    return `${thaiIntToWords(millions)}ล้าน${rem > 0 ? thaiIntToWords(rem) : ''}`;
+  }
+  const s = String(n);
+  const len = s.length;
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    const d = Number(s[i]);
+    const pos = len - i - 1;
+    if (d === 0) continue;
+    if (pos === 0 && d === 1 && len > 1) out += 'เอ็ด';
+    else if (pos === 1 && d === 2) out += 'ยี่';
+    else if (pos === 1 && d === 1) { /* omit หนึ่ง before สิบ */ }
+    else out += THAI_DIGITS[d];
+    out += THAI_UNITS[pos];
+  }
+  return out;
+}
+
+function toThaiBahtText(value: number): string {
+  const negative = value < 0;
+  const satangTotal = Math.round(Math.abs(value) * 100);
+  const baht = Math.floor(satangTotal / 100);
+  const satang = satangTotal % 100;
+  const prefix = negative ? 'ลบ' : '';
+  if (baht === 0 && satang === 0) return `${prefix}ศูนย์บาทถ้วน`;
+  const bahtPart = baht > 0 ? `${thaiIntToWords(baht)}บาท` : '';
+  const satangPart = satang === 0 ? 'ถ้วน' : `${thaiIntToWords(satang)}สตางค์`;
+  return `${prefix}${bahtPart}${satangPart}`;
+}
 type Node =
   | { kind: 'text'; value: string }
   | { kind: 'out'; expr: string; filters: Filter[] }
@@ -78,7 +116,7 @@ function parseOutput(inner: string): Node {
   const [expr, ...rest] = splitPipes(inner);
   const filters = rest.map((raw): Filter => {
     const m = /^\s*([a-z_]+)\s*(?:\(([\s\S]*)\))?\s*$/.exec(raw);
-    if (!m || !['money', 'date', 'datetime'].includes(m[1]!)) syntax(`unknown filter '${raw.trim()}'`);
+    if (!m || !['money', 'date', 'datetime', 'bahttext', 'count'].includes(m[1]!)) syntax(`unknown filter '${raw.trim()}'`);
     const name = m[1] as Filter['name'];
     if (name === 'money' && !m[2]?.trim()) syntax('money needs a currency argument');
     if (name !== 'money' && m[2] !== undefined) syntax(`${name} takes no argument`);
@@ -309,6 +347,14 @@ class Renderer {
 
   private async applyFilter(filter: Filter, value: unknown, scope: Record<string, unknown>): Promise<string> {
     if (value === null || value === undefined || value === false || value === '') return '';
+    if (filter.name === 'count') {
+      return Array.isArray(value) ? String(value.length) : '0';
+    }
+    if (filter.name === 'bahttext') {
+      const amount = Number(value);
+      if (!Number.isFinite(amount)) throw new ValidationError('bahttext needs a number');
+      return toThaiBahtText(amount);
+    }
     if (filter.name === 'money') {
       const amount = Number(value);
       if (!Number.isFinite(amount)) throw new ValidationError('money needs a number');
@@ -418,7 +464,7 @@ export class MailTemplateService {
   }
 
   /** Render caller-supplied template parts (inline templates) for records of `model`. */
-  async renderInline(model: string, ids: number[], source: InlineTemplate): Promise<RenderedMail[]> {
+  async renderInline(model: string, ids: number[], source: InlineTemplate, options: { allowSafeStyle?: boolean; allowDataImagesOnly?: boolean } = {}): Promise<RenderedMail[]> {
     if (!mailInstalled(this.env)) throw new ValidationError('The mail module is not installed');
     requireModel(model);
     const registry = (this.env as EnvImpl).registry;
@@ -464,7 +510,7 @@ export class MailTemplateService {
       const text = new Renderer(this.env, lang, tz, false);
       const html = new Renderer(this.env, lang, tz, true);
       const subjectText = (await text.run(subject, scope)).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 1000);
-      const bodyHtml = sanitizeHtml(await html.run(body, scope));
+      const bodyHtml = sanitizeHtml(await html.run(body, scope), (options.allowSafeStyle || options.allowDataImagesOnly) ? { allowSafeStyle: options.allowSafeStyle, allowDataImagesOnly: options.allowDataImagesOnly } : undefined);
       const emailTo = exprs.email_to ? stringify(evaluateTemplateExpr(exprs.email_to, scope)).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 2000) || null : null;
       const partners = exprs.partner_to ? await readablePartners(this.env, partnerIdsOf(evaluateTemplateExpr(exprs.partner_to, scope))) : [];
       out.push({ res_id: id, subject: subjectText, body_html: bodyHtml, email_to: emailTo, partner_ids: partners, lang: lang.code });

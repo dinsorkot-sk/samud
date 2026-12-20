@@ -158,4 +158,34 @@ describe('report definitions and rendering', () => {
       footer_html: '{% if true %}missing endif',
     })).rejects.toThrow(ValidationError);
   });
+
+  it('preserves safe inline styles in reports, strips unsafe CSS, and stores design_json', async () => {
+    const design = {
+      version: 1,
+      bands: [{ id: 'b1', type: 'report_header', label: 'Report Header', heightMm: 30, visible: true, elements: [] }],
+    };
+    const [styledReportId] = (await root.model('ir.actions.report').create({
+      name: 'Styled Visual Report',
+      model_name: 'x.report.document',
+      body_html: '<div style="position:absolute;left:10mm;top:5mm;font-size:14pt;color:#111827;background:url(https://evil.test/x);width:expression(alert(1))">{{ name }}</div>',
+      design_json: design,
+    })).ids;
+
+    const [saved] = await root.model('ir.actions.report').browse(styledReportId!).read(['design_json']);
+    expect(saved?.design_json).toEqual(design);
+
+    const [rendered] = await new ReportService(user).render(styledReportId!, [readableId!]);
+    expect(rendered?.content).toBe('<div style="position:absolute;left:10mm;top:5mm;font-size:14pt;color:#111827">&lt;Account &amp; Co&gt;</div>');
+  });
+
+  it('allows data-URI images only in reports and supports Thai bahttext filter', async () => {
+    const [phase2ReportId] = (await root.model('ir.actions.report').create({
+      name: 'Phase 2 Report',
+      model_name: 'x.report.document',
+      body_html: '<img src="data:image/png;base64,iVBORw0KGgo=" alt="logo"><img src="https://example.test/pixel"><p>{{ 1250.5 | bahttext }}</p><span>{{ [1, 2, 3] | count }}</span>',
+    })).ids;
+
+    const [rendered] = await new ReportService(user).render(phase2ReportId!, [readableId!]);
+    expect(rendered?.content).toBe('<img src="data:image/png;base64,iVBORw0KGgo=" alt="logo"><p>หนึ่งพันสองร้อยห้าสิบบาทห้าสิบสตางค์</p><span>3</span>');
+  });
 });

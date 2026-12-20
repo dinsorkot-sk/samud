@@ -69,18 +69,18 @@ export class ReportService {
 
     const baseLayout = parsePdfLayout(report.paper_format);
     const mailTemplates = new MailTemplateService(this.env);
-    const rendered = await mailTemplates.renderInline(report.model_name, ids, { body_html: report.body_html });
+    const rendered = await mailTemplates.renderInline(report.model_name, ids, { body_html: report.body_html }, { allowSafeStyle: true, allowDataImagesOnly: true });
     const renderedHeaders = format === 'pdf' && headerTemplate
-      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: headerTemplate })
+      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: headerTemplate }, { allowSafeStyle: true, allowDataImagesOnly: true })
       : null;
     const renderedFooters = format === 'pdf' && footerTemplate
-      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: footerTemplate })
+      ? await mailTemplates.renderInline(report.model_name, ids, { body_html: footerTemplate }, { allowSafeStyle: true, allowDataImagesOnly: true })
       : null;
 
     const output: RenderedReport[] = [];
     for (let index = 0; index < rendered.length; index++) {
       const item = rendered[index]!;
-      const html = sanitizeHtml(item.body_html, { allowImages: false });
+      const html = sanitizeHtml(item.body_html, { allowImages: false, allowDataImagesOnly: true, allowSafeStyle: true });
       if (format === 'html') {
         output.push({ res_id: item.res_id, format, contentType: 'text/html', content: html });
         continue;
@@ -93,11 +93,11 @@ export class ReportService {
       const rawHeader = renderedHeaders?.[index]?.body_html ?? baseLayout.headerHtml;
       const rawFooter = renderedFooters?.[index]?.body_html ?? baseLayout.footerHtml;
       if (rawHeader) {
-        const sanitizedHeader = sanitizeHtml(rawHeader, { allowImages: false }).trim();
+        const sanitizedHeader = sanitizeHtml(rawHeader, { allowImages: false, allowDataImagesOnly: true, allowSafeStyle: true }).trim();
         if (sanitizedHeader) layout.headerHtml = sanitizedHeader;
       }
       if (rawFooter) {
-        const sanitizedFooter = sanitizeHtml(rawFooter, { allowImages: false }).trim();
+        const sanitizedFooter = sanitizeHtml(rawFooter, { allowImages: false, allowDataImagesOnly: true, allowSafeStyle: true }).trim();
         if (sanitizedFooter) layout.footerHtml = sanitizedFooter;
       }
       const bytes = await this.pdfRenderer!.render(html, layout);
