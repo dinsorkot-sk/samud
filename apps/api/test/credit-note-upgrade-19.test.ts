@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -91,10 +91,10 @@ describe('Upgrade of th_accounting 1.1.0 to 1.2.0: credit notes without an origi
   const state = async (moveId: number) => reread(moveId, 'x_state');
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
     engine = new EngineService();
     const packs = new PacksService();
     handle = await engine.tenant(TENANT);

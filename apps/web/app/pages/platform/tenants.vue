@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Tenant Control Plane — Nexa ERP',
+  title: 'Tenant Control Plane — SAMUD ERP',
 });
 
 type TenantPlan = 'starter' | 'pro' | 'enterprise';

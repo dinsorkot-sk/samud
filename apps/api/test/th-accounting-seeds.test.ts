@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { TenantHandle } from '@nexa/engine';
+import type { TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService, type StarterPack } from '../src/engine/packs.service';
@@ -13,10 +13,10 @@ describe('th_accounting T1 seed accounts upgrade & adoption (#73)', { timeout: 1
   let companyB: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();

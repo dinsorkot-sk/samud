@@ -8,7 +8,7 @@ const ACTION_XML_ID = process.env.PLAYWRIGHT_ACTION_XML_ID || '';
 test.describe('Public SaaS Funnel', () => {
   test('navigates Landing (/) -> Pricing (/pricing) -> Signup (/signup)', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveTitle(/Nexa ERP/);
+    await expect(page).toHaveTitle(/SAMUD ERP/);
 
     const pricingLink = page.getByRole('link', { name: /View Pricing/i }).first();
     await expect(pricingLink).toBeVisible();
@@ -47,7 +47,7 @@ test.describe('Authenticated Studio & Dynamic Workspace', () => {
       await page.getByLabel(/Workspace Slug/i).fill(slug);
       await page.getByLabel(/Admin Name/i).fill('E2E Admin');
       await page.getByLabel(/Work Email/i).fill(`admin+${slug}@example.com`);
-      await page.getByRole('textbox', { name: /Password/i }).fill('NexaSmokeTest!123');
+      await page.getByRole('textbox', { name: /Password/i }).fill('SamudSmokeTest!123');
       await page.getByRole('button', { name: /Create Workspace|Sign up|Continue/i }).click();
     }
 

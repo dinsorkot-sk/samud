@@ -13,7 +13,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Point of Sale (POS) — Nexa ERP',
+  title: 'Point of Sale (POS) — SAMUD ERP',
 });
 
 interface PosConfigRecord {
@@ -70,8 +70,8 @@ const { activeCompany } = useAuthStore();
 const { formatMoney } = useFormatters();
 
 const scopeKey = computed(() => `${tenant.value || 'default'}:${activeCompany.value ?? 'none'}`);
-const productsCacheKey = computed(() => `nexa_pos_products:${scopeKey.value}`);
-const sessionCacheKey = computed(() => `nexa_pos_session:${scopeKey.value}`);
+const productsCacheKey = computed(() => `samud_pos_products:${scopeKey.value}`);
+const sessionCacheKey = computed(() => `samud_pos_session:${scopeKey.value}`);
 
 const {
   queue,

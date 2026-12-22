@@ -58,7 +58,7 @@ server-action scripts are allowed as executable pack data under the limits below
   `ui-buttons`, plus `pack-views` and `pack-resume`).
 - **Update (2026-12, data-only Thai packs).** Official Thai starter packs were subsequently rebuilt as
   pure data-only packs (`th-accounting`, `th-product`, `th-inventory`, `th-sales`, `th-purchasing`,
-  `th-crm`) shipped in `apps/api/packs/` with no business modules in `@nexa/engine`. See
+  `th-crm`) shipped in `apps/api/packs/` with no business modules in `@samud/engine`. See
   `apps/api/packs/README.md` for dependency order and pack structure.
 
 ## Amendment (2026-12-07): model expressions in packs

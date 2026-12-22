@@ -8,7 +8,7 @@ definePageMeta({
       const config = useRuntimeConfig();
       const url = useRequestURL();
       const host = url.hostname.toLowerCase();
-      const baseDomain = String(config.public.baseDomain || 'nexa.app').toLowerCase();
+      const baseDomain = String(config.public.baseDomain || 'samud.app').toLowerCase();
 
       const isSubdomainLocked =
         (host.endsWith('.localhost') && host.slice(0, -'.localhost'.length).length > 0)
@@ -27,7 +27,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Nexa ERP — No-Code ERP & Thai Accounting',
+  title: 'SAMUD ERP — No-Code ERP & Thai Accounting',
   description: 'Metadata-driven multi-tenant ERP and Thai VAT/WHT accounting platform built for growing teams.',
 });
 
@@ -121,7 +121,7 @@ const ctaLinks = computed<ButtonProps[]>(() => [
         </template>
 
         <template #title>
-          <span class="block tracking-tight">Nexa ERP</span>
+          <span class="block tracking-tight">SAMUD ERP</span>
           <span class="mt-2 block text-2xl font-semibold tracking-tight text-toned sm:text-3xl">
             {{ t('landing.subtitle') }}
           </span>

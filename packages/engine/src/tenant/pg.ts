@@ -6,11 +6,11 @@ import { BaseTenantManager, validTenant, type BaseTenantManagerOptions } from '.
 export interface PgTenantManagerOptions extends BaseTenantManagerOptions {
   /**
    * Server connection string for administration (CREATE DATABASE, listing), e.g.
-   * postgres://nexa:secret@db:5432/postgres. Tenant connections reuse it with the database replaced.
+   * postgres://samud:secret@db:5432/postgres. Tenant connections reuse it with the database replaced.
    * The role needs CREATEDB to create tenants on first open.
    */
   url: string;
-  /** prefix of tenant database names (default `nexa_`): lowercase letters, digits, underscores */
+  /** prefix of tenant database names (default `samud_`): lowercase letters, digits, underscores */
   dbPrefix?: string;
   /** pool size per tenant database (default 10) */
   poolMax?: number;
@@ -32,7 +32,7 @@ export class PgTenantManager extends BaseTenantManager {
 
   constructor(protected override readonly opts: PgTenantManagerOptions) {
     super(opts);
-    this.prefix = opts.dbPrefix ?? 'nexa_';
+    this.prefix = opts.dbPrefix ?? 'samud_';
     if (!PREFIX_RE.test(this.prefix)) throw new EngineError(`Invalid tenant database prefix '${this.prefix}'`);
     new URL(opts.url); // fail fast on a malformed URL
   }

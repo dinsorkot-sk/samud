@@ -100,14 +100,14 @@ export function accountingProofSuite(pgUrl?: string): void {
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
     if (PG_URL) {
-      vi.stubEnv('NEXA_DB', 'postgres');
-      vi.stubEnv('NEXA_PG_URL', PG_URL);
+      vi.stubEnv('SAMUD_DB', 'postgres');
+      vi.stubEnv('SAMUD_PG_URL', PG_URL);
     } else {
-      vi.stubEnv('NEXA_DB', 'pglite');
-      vi.stubEnv('NEXA_DATA_DIR', ':memory:');
+      vi.stubEnv('SAMUD_DB', 'pglite');
+      vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
     }
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     base = new URL(await app.getUrl());

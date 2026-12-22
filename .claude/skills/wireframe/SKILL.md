@@ -25,7 +25,7 @@ Respond with:
 
 1. A Mermaid-equivalent? No. The artifact must be ASCII.
 2. An ASCII wireframe using fixed-width text columns.
-3. A component map naming the Nuxt UI or Nexa component used for each section.
+3. A component map naming the Nuxt UI or SAMUD component used for each section.
 4. A responsive order for mobile.
 5. States, including loading, empty, error, success and permission-denied.
 
@@ -89,11 +89,11 @@ Map wireframe regions before implementation:
 | Toolbar | `UDashboardToolbar`, `USelect`, `UButton` |
 | KPI cards | `UPageGrid`, `UPageCard`, `UBadge` |
 | Chart panel | `UCard`, `UChart` |
-| Data table | `UTable` or the shared `NexaTable` wrapper |
+| Data table | `UTable` or the shared `SamudTable` wrapper |
 | Page shell without dashboard chrome | `UContainer`, `UApp` |
-| Form | `NexaForm`, `UFormField`, `UInput`, `USelect` |
+| Form | `SamudForm`, `UFormField`, `UInput`, `USelect` |
 | Error and success | `UAlert` |
-| Confirmation | `NexaDialog`, `UModal`, `UButton` |
+| Confirmation | `SamudDialog`, `UModal`, `UButton` |
 | Loading | `loading` props, text or skeleton state |
 | Checkbox list | Native labeled checkboxes if no suitable shared control exists |
 
@@ -107,17 +107,17 @@ Do not invent UI components when an existing shared or Nuxt UI component is avai
 Before implementation is complete, run the smallest relevant checks:
 
 ```bash
-pnpm --filter @nexa/web eslint .
-pnpm --filter @nexa/web typecheck
-pnpm --filter @nexa/web build
+pnpm --filter @samud/web eslint .
+pnpm --filter @samud/web typecheck
+pnpm --filter @samud/web build
 ```
 
 If a script does not exist, use:
 
 ```bash
 pnpm --dir apps/web exec eslint .
-pnpm --filter @nexa/web typecheck
-pnpm --filter @nexa/web build
+pnpm --filter @samud/web typecheck
+pnpm --filter @samud/web build
 ```
 
 Report:

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NexaApi, PASSWORD, oneId, signupWorkspace, today, uid, type Values, type Workspace } from './api';
+import { SamudApi, PASSWORD, oneId, signupWorkspace, today, uid, type Values, type Workspace } from './api';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const ERP_STATE_FILE = join(here, '..', '.state', 'erp.json');
@@ -22,8 +22,8 @@ export interface ErpState extends Workspace {
 }
 
 export async function setupErpWorkspace(): Promise<ErpState> {
-  const ws = await signupWorkspace('บริษัท เน็กซ่า เทรดดิ้ง จำกัด');
-  const api = await NexaApi.create(ws.token, ws.tenant);
+  const ws = await signupWorkspace('บริษัท สมุด เทรดดิ้ง จำกัด');
+  const api = await SamudApi.create(ws.token, ws.tenant);
   try {
     // a fresh tenant ships THB inactive: activate it and use it as company currency
     const [thbRow] = await api.searchRead('res.currency', [['name', '=', 'THB'], ['active', 'in', [true, false]]], ['id'], { limit: 1 });
@@ -78,7 +78,7 @@ export function loadErpState(): ErpState {
 
 /** Seeding helpers bound to the shared ERP tenant; every call creates uniquely named records. */
 export class Seed {
-  constructor(public readonly api: NexaApi, public readonly st: ErpState, public readonly admin: NexaApi = api) {}
+  constructor(public readonly api: SamudApi, public readonly st: ErpState, public readonly admin: SamudApi = api) {}
 
   async dispose(): Promise<void> {
     await this.api.dispose();
@@ -183,6 +183,6 @@ export class Seed {
 
 export async function erpSeed(token?: string): Promise<Seed> {
   const st = loadErpState();
-  const admin = await NexaApi.create(st.token, st.tenant);
-  return new Seed(token && token !== st.token ? await NexaApi.create(token, st.tenant) : admin, st, admin);
+  const admin = await SamudApi.create(st.token, st.tenant);
+  return new Seed(token && token !== st.token ? await SamudApi.create(token, st.tenant) : admin, st, admin);
 }

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { Env } from '@nexa/engine';
+import type { Env } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type ArchiveFixture, bootArchiveTenant, idOf, seedTemplates, seedVariants, variantCounts } from './archive-fixture';
 

@@ -4,8 +4,8 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Build Your Own Module — Nexa ERP Docs',
-  description: 'Developer and pack author guide for building modules in Nexa ERP using No-Code Studio, Data-Only Starter Packs, and ModuleManifest.',
+  title: 'Build Your Own Module — SAMUD ERP Docs',
+  description: 'Developer and pack author guide for building modules in SAMUD ERP using No-Code Studio, Data-Only Starter Packs, and ModuleManifest.',
 });
 
 const copiedCode = ref<string | null>(null);
@@ -29,7 +29,7 @@ const sections: GuideCard[] = [
     badgeColor: 'primary',
     icon: 'i-lucide-layers',
     title: '1. Choose Your Extension Approach',
-    summary: 'Nexa separates generic engine primitives (packages/engine) from business workflows. Pick the lightest layer that fits.',
+    summary: 'SAMUD separates generic engine primitives (packages/engine) from business workflows. Pick the lightest layer that fits.',
     points: [
       { label: 'No-Code Studio', detail: 'Create custom x_* models, typed fields, NX-Expr formulas, views, and menus directly in /studio/models, /studio/views, or /studio/copilot.' },
       { label: 'Data-Only Starter Pack', detail: 'Ship versioned JSON packs in apps/api/packs/<name>.json with schemas, roles, record rules, lifecycles, automations, views, and menus.' },
@@ -160,7 +160,7 @@ async function copyCode(code: string) {
               Build Your Own Module
             </h1>
             <p class="text-base text-muted">
-              End-to-end guide for extending Nexa ERP with No-Code Studio, Data-Only Starter Packs, and TypeScript Engine Modules (`manifest`, `expressionHelpers`, `callableMethods`, `run_as`, `lifecycle`, and `portal`).
+              End-to-end guide for extending SAMUD ERP with No-Code Studio, Data-Only Starter Packs, and TypeScript Engine Modules (`manifest`, `expressionHelpers`, `callableMethods`, `run_as`, `lifecycle`, and `portal`).
             </p>
           </div>
 

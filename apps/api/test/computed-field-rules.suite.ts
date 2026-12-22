@@ -33,15 +33,15 @@ async function ok(path: string, body: unknown, token: string | null = admin) {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  const pg = process.env.NEXA_TEST_COMPUTED_PG === '1';
+  const pg = process.env.SAMUD_TEST_COMPUTED_PG === '1';
   const pgUrl = pg ? inject('pgUrl' as never) as string | null : null;
   if (pg && !pgUrl) throw new Error('Requires the isolated PostgreSQL test cluster');
-  vi.stubEnv('NEXA_DB', pg ? 'postgres' : 'pglite');
-  if (pgUrl) vi.stubEnv('NEXA_PG_URL', pgUrl);
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', tenant);
-  vi.stubEnv('NEXA_MODULES', 'base');
-  vi.stubEnv('NEXA_DEV_AUTH', '0');
+  vi.stubEnv('SAMUD_DB', pg ? 'postgres' : 'pglite');
+  if (pgUrl) vi.stubEnv('SAMUD_PG_URL', pgUrl);
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', tenant);
+  vi.stubEnv('SAMUD_MODULES', 'base');
+  vi.stubEnv('SAMUD_DEV_AUTH', '0');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());

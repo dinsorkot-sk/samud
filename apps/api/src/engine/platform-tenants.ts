@@ -27,7 +27,7 @@ export const PLAN_LIMITS: Record<TenantPlan, PlanLimits> = {
 /**
  * Registry of dynamically provisioned SaaS tenants.
  * Persisted to `<registryDir>/platform-tenants.json` when `registryDir` is configured
- * (defaulting to `NEXA_DATA_DIR`, overridable via `NEXA_REGISTRY_DIR`), or kept in memory when null.
+ * (defaulting to `SAMUD_DATA_DIR`, overridable via `SAMUD_REGISTRY_DIR`), or kept in memory when null.
  */
 export class PlatformTenantRegistry {
   private readonly filePath: string | null;

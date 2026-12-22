@@ -61,10 +61,10 @@ async function createCalendarModel(model: string): Promise<void> {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DB', 'pglite');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', 'dtx');
-  vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('SAMUD_DB', 'pglite');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', 'dtx');
+  vi.stubEnv('SAMUD_MODULES', 'base');
   const nest = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false, abortOnError: false, bodyParser: false });
   configureBodyParsers(nest);
   app = nest;
@@ -409,7 +409,7 @@ describe('XLSX export, formula-injection escaping, import preview & column mappi
     const created = await post('model/res.partner/import', {
       header: ['name', 'email'],
       rows: [
-        ['บริษัท เน็กซ่า จำกัด', 'nexa@example.test'],
+        ['บริษัท สมุด จำกัด', 'samud@example.test'],
         ['=HYPERLINK("http://evil.test","Click")', '+trigger@example.test'],
       ],
     }, member);
@@ -428,7 +428,7 @@ describe('XLSX export, formula-injection escaping, import preview & column mappi
     const parsed = await parseXlsx(exported.body.xlsx!);
     expect(parsed.header).toEqual(['name', 'email']);
     expect(parsed.rows).toEqual([
-      ['บริษัท เน็กซ่า จำกัด', 'nexa@example.test'],
+      ['บริษัท สมุด จำกัด', 'samud@example.test'],
       ['\'=HYPERLINK("http://evil.test","Click")', '\'+trigger@example.test'],
     ]);
   });

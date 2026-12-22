@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NexaApi, PASSWORD, apiLogin, totp, uid, useSession, type Workspace } from './helpers/api';
+import { SamudApi, PASSWORD, apiLogin, totp, uid, useSession, type Workspace } from './helpers/api';
 import { loadErpState } from './helpers/erp';
 
 async function fillLogin(page: import('@playwright/test').Page, ws: Workspace, password: string): Promise<void> {
@@ -27,7 +27,7 @@ test.describe('การยืนยันตัวตน (auth)', () => {
     await expect(page.getByRole('alert').or(page.locator('[role="alert"], .text-error')).first()).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
     const cookies = await page.context().cookies();
-    expect(cookies.find((c) => c.name === 'nexa_token')?.value ?? '').toBe('');
+    expect(cookies.find((c) => c.name === 'samud_token')?.value ?? '').toBe('');
   });
 
   test('ออกจากระบบจากเมนูผู้ใช้แล้ว token เดิมใช้ไม่ได้', async ({ page }) => {
@@ -37,7 +37,7 @@ test.describe('การยืนยันตัวตน (auth)', () => {
     await page.getByTestId('user-menu').click();
     await page.getByRole('menuitem', { name: 'ออกจากระบบ' }).click();
     await page.waitForURL(/\/login/);
-    const api = await NexaApi.create(token, ws.tenant);
+    const api = await SamudApi.create(token, ws.tenant);
     expect((await api.raw('GET', '/auth/me')).status()).toBe(401);
     await api.dispose();
   });
@@ -51,13 +51,13 @@ test.describe('การยืนยันตัวตน (auth)', () => {
   test('2FA TOTP: ผู้ใช้ที่เปิด MFA ต้องกรอกรหัส 6 หลักก่อนเข้าระบบ', async ({ page }) => {
     test.setTimeout(120_000);
     // a dedicated user, so enabling MFA does not affect the other tests of the workspace
-    const admin = await NexaApi.create(ws.token, ws.tenant);
+    const admin = await SamudApi.create(ws.token, ws.tenant);
     const login = `mfa.${uid()}@${ws.tenant}.example.com`;
     const group = await admin.searchOne('res.groups', [['code', '=', 'base.group_user']]);
     const userId = await admin.create('res.users', { name: 'ผู้ใช้ MFA', login, company_id: ws.companyId, company_ids: [ws.companyId], group_ids: [{ op: 'set', ids: [group] }] });
     await admin.post(`/auth/users/${userId}/password`, { currentPassword: ws.password, password: PASSWORD });
     await admin.dispose();
-    const api = await NexaApi.create(await apiLogin(ws.tenant, login, PASSWORD), ws.tenant);
+    const api = await SamudApi.create(await apiLogin(ws.tenant, login, PASSWORD), ws.tenant);
     const enroll = await api.post<{ enrollmentId: string; secret: string }>('/auth/mfa/enroll', { password: PASSWORD });
     await api.post('/auth/mfa/confirm', { enrollmentId: enroll.enrollmentId, code: totp(enroll.secret), password: PASSWORD });
     await api.dispose();

@@ -9,7 +9,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Studio Models — Nexa ERP',
+  title: 'Studio Models — SAMUD ERP',
 });
 
 interface StudioFieldSummary {

@@ -58,8 +58,8 @@ const documentTitle = computed(() => {
 useSeoMeta({
   title: () =>
     documentData.value
-      ? `${documentTitle.value} — Nexa Portal`
-      : 'Shared Document — Nexa Portal',
+      ? `${documentTitle.value} — SAMUD Portal`
+      : 'Shared Document — SAMUD Portal',
 });
 
 const documentCurrency = computed(() => {

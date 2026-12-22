@@ -9,7 +9,7 @@ import {
 } from '../../src/index.js';
 import { pgUrl } from './helpers.js';
 
-const run = process.env.NEXA_RUN_PG_RECOVERY === '1';
+const run = process.env.SAMUD_RUN_PG_RECOVERY === '1';
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -24,9 +24,9 @@ function freePort(): Promise<number> {
 
 describe.skipIf(!run)('PostgreSQL tenant recovery exercise', () => {
   it('recovers the archive to a distinct PostgreSQL cluster without replacing any tenant', async () => {
-    if (!pgUrl || process.env.NEXA_TEST_PG_URL) throw new Error('Recovery exercise requires two isolated local PostgreSQL clusters');
+    if (!pgUrl || process.env.SAMUD_TEST_PG_URL) throw new Error('Recovery exercise requires two isolated local PostgreSQL clusters');
     const { default: EmbeddedPostgres } = await import('embedded-postgres');
-    const workspace = await mkdtemp(join(tmpdir(), 'nexa-pg-recovery-'));
+    const workspace = await mkdtemp(join(tmpdir(), 'samud-pg-recovery-'));
     const port = await freePort();
     const password = randomBytes(12).toString('hex');
     const scratch = new EmbeddedPostgres({

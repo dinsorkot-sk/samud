@@ -1,4 +1,4 @@
-# UX Improvement Plan — Nexa Web (all tenants)
+# UX Improvement Plan — SAMUD Web (all tenants)
 
 Scope: platform-wide (every tenant, every pack), not a single workspace.
 Sources: UX review on the `dev` workspace (2026-12-19) + Sidebar IA / Sprint proposal.

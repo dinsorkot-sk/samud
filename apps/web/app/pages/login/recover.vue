@@ -19,7 +19,7 @@ const route = useRoute();
 const auth = useAuthStore();
 const api = useApi();
 
-const challengeState = useState<string>('nexa_mfa_challenge', () => '');
+const challengeState = useState<string>('samud_mfa_challenge', () => '');
 const challengeToken = ref('');
 const loading = ref(false);
 const errorMessage = ref<string | null>(null);
@@ -28,11 +28,11 @@ onMounted(() => {
   const fromQuery = typeof route.query.challengeToken === 'string'
     ? route.query.challengeToken
     : '';
-  const fromSession = sessionStorage.getItem('nexa_mfa_challenge') ?? '';
+  const fromSession = sessionStorage.getItem('samud_mfa_challenge') ?? '';
   challengeToken.value = challengeState.value || fromSession || fromQuery;
   if (challengeToken.value) {
     challengeState.value = challengeToken.value;
-    sessionStorage.setItem('nexa_mfa_challenge', challengeToken.value);
+    sessionStorage.setItem('samud_mfa_challenge', challengeToken.value);
   }
 });
 
@@ -78,7 +78,7 @@ async function onSubmit(event: FormSubmitEvent<RecoverFormState>) {
 
     challengeState.value = '';
     if (import.meta.client) {
-      sessionStorage.removeItem('nexa_mfa_challenge');
+      sessionStorage.removeItem('samud_mfa_challenge');
     }
 
     if ('accessToken' in response) {
@@ -87,10 +87,10 @@ async function onSubmit(event: FormSubmitEvent<RecoverFormState>) {
       return;
     }
 
-    const recoveryState = useState<string>('nexa_recovery_token', () => '');
+    const recoveryState = useState<string>('samud_recovery_token', () => '');
     recoveryState.value = response.recoveryToken;
     if (import.meta.client) {
-      sessionStorage.setItem('nexa_recovery_token', response.recoveryToken);
+      sessionStorage.setItem('samud_recovery_token', response.recoveryToken);
     }
     await navigateTo('/mfa/enroll');
   } catch (err: unknown) {

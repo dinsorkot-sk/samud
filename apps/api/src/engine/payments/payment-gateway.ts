@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ValidationError } from '@nexa/engine';
+import { ValidationError } from '@samud/engine';
 import { generatePromptPayPayload } from './promptpay';
 
 export type PaymentProvider = 'promptpay' | 'omise_card';

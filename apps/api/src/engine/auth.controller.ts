@@ -1,7 +1,7 @@
 import {
   Body, Controller, Header, HttpCode, HttpException, Inject, InternalServerErrorException, Param, Post, Req, Res, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
-import { AccessError } from '@nexa/engine';
+import { AccessError } from '@samud/engine';
 import type { Request, Response } from 'express';
 import { AuthService, type EnrollmentProof, type IssuedToken } from './auth.service';
 import { acceptInvitationRequest, confirmRequest, createInvitationRequest, enrollRequest, invitationIdRequest, loginRequest, manageInvitationRequest, parseAuthRequest, recoverRequest, verifyRequest } from './auth-requests';

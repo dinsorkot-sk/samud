@@ -10,7 +10,7 @@ function argValue(args: string[], flag: string): string | undefined {
 
 function main(): void {
   const args = process.argv.slice(2);
-  const holder = argValue(args, '--holder') ?? 'Nexa Customer';
+  const holder = argValue(args, '--holder') ?? 'SAMUD Customer';
   const edition = (argValue(args, '--edition') ?? 'pro') as TenantPlan;
   if (!(edition in PLAN_LIMITS)) {
     throw new Error(`Invalid edition '${edition}'. Expected starter | pro | enterprise.`);
@@ -19,10 +19,10 @@ function main(): void {
   const keyPath = argValue(args, '--private-key-file');
   const privateKeyPem = keyPath
     ? readFileSync(keyPath, 'utf8')
-    : process.env.NEXA_LICENSE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    : process.env.SAMUD_LICENSE_PRIVATE_KEY?.replace(/\\n/g, '\n');
 
   if (!privateKeyPem) {
-    throw new Error('Provide --private-key-file <path> or NEXA_LICENSE_PRIVATE_KEY');
+    throw new Error('Provide --private-key-file <path> or SAMUD_LICENSE_PRIVATE_KEY');
   }
 
   const days = Number(argValue(args, '--days') ?? '365');

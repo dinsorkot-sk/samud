@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ConfigParameterService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ConfigParameterService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -30,10 +30,10 @@ describe('th_purchasing V06-T5 purchasing-to-stock bridge', { timeout: 240_000 }
   const sys = () => handle.env({ uid: 1 });
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', `${TENANT},${TENANT_DEP}`);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', `${TENANT},${TENANT_DEP}`);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -58,7 +58,7 @@ describe('th_purchasing V06-T5 purchasing-to-stock bridge', { timeout: 240_000 }
     expect(purchGroupId).toBeGreaterThan(0);
     [buyerId] = (await su.model('res.users').create({
       name: 'Buyer Bridge',
-      login: 'bridge.buyer@nexa.test',
+      login: 'bridge.buyer@samud.test',
       company_id: companyId,
       company_ids: [companyId!],
       group_ids: [{ op: 'set', ids: [purchGroupId!] }],
@@ -70,7 +70,7 @@ describe('th_purchasing V06-T5 purchasing-to-stock bridge', { timeout: 240_000 }
     expect(invGroupId).toBeGreaterThan(0);
     const [invUserId] = (await su.model('res.users').create({
       name: 'Stock Only Bridge',
-      login: 'bridge.stock@nexa.test',
+      login: 'bridge.stock@samud.test',
       company_id: companyId,
       company_ids: [companyId!],
       group_ids: [{ op: 'set', ids: [invGroupId!] }],

@@ -36,7 +36,7 @@ const titleSizeClass = computed(() => {
 
 <template>
   <div
-    :aria-label="!showText ? 'Nexa ERP' : undefined"
+    :aria-label="!showText ? 'SAMUD ERP' : undefined"
     class="inline-flex items-center gap-2.5 select-none"
   >
     <div class="relative inline-flex items-center justify-center p-0.5">
@@ -51,7 +51,7 @@ const titleSizeClass = computed(() => {
           'inline-flex items-center justify-center bg-cobalt-500 font-sans font-bold tracking-tight text-white shadow-xs',
         ]"
       >
-        N
+        S
       </span>
       <span
         aria-hidden="true"
@@ -61,7 +61,7 @@ const titleSizeClass = computed(() => {
 
     <div v-if="showText" class="flex flex-col leading-none">
       <span :class="[titleSizeClass, 'font-bold tracking-tight text-highlighted']">
-        Nexa ERP
+        SAMUD ERP
       </span>
       <span
         v-if="subtitle"

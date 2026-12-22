@@ -93,13 +93,13 @@ export async function signupTenantViaApi(
   const slug = (opts.slug ?? buildUniqueSlug(opts.prefix)).toLowerCase();
   const name = opts.name ?? 'E2E Admin';
   const email = (opts.email ?? `admin+${slug}@example.com`).toLowerCase();
-  const password = opts.password ?? 'NexaE2ePass!1234';
+  const password = opts.password ?? 'SamudE2ePass!1234';
   const plan: TenantPlan = opts.plan ?? 'pro';
 
   const signupRes = await request.post('/api/platform/signup', {
     headers: {
       'Content-Type': 'application/json',
-      'x-nexa-tenant': slug,
+      'x-samud-tenant': slug,
     },
     data: {
       tenant: slug,
@@ -149,7 +149,7 @@ export async function signupTenantViaApi(
 }
 
 /**
- * Inject `nexa_token` (and optional `nexa_locale` / `nexa_company_id`) cookies into the Playwright browser context
+ * Inject `samud_token` (and optional `samud_locale` / `samud_company_id`) cookies into the Playwright browser context
  * so tests can navigate directly to authenticated routes.
  */
 export async function injectAuthSession(
@@ -161,10 +161,10 @@ export async function injectAuthSession(
   const domain = new URL(baseURL).hostname;
 
   const cookies: Array<{ name: string; value: string; domain: string; path: string }> = [
-    { name: 'nexa_token', value: accessToken, domain, path: '/' },
-    { name: 'nexa_locale', value: opts.locale ?? 'en', domain, path: '/' },
+    { name: 'samud_token', value: accessToken, domain, path: '/' },
+    { name: 'samud_locale', value: opts.locale ?? 'en', domain, path: '/' },
     ...(opts.companyId !== undefined
-      ? [{ name: 'nexa_company_id', value: String(opts.companyId), domain, path: '/' }]
+      ? [{ name: 'samud_company_id', value: String(opts.companyId), domain, path: '/' }]
       : []),
   ];
 

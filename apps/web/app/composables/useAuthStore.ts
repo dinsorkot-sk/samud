@@ -30,22 +30,22 @@ const ADMIN_GROUPS = new Set(['base.group_system', 'base.group_erp_manager']);
  * Shared authentication, session, menu, and active company state backed by Nuxt `useCookie` and `useState`.
  */
 export function useAuthStore() {
-  const token = useCookie<string | null>('nexa_token', {
+  const token = useCookie<string | null>('samud_token', {
     default: () => null,
     sameSite: 'lax',
   });
 
-  const companyId = useCookie<number | null>('nexa_company_id', {
+  const companyId = useCookie<number | null>('samud_company_id', {
     default: () => null,
     sameSite: 'lax',
   });
 
-  const me = useState<MeResponse | null>('nexa_me', () => null);
+  const me = useState<MeResponse | null>('samud_me', () => null);
   // created here, in the setup context: composables cannot be called after an await (fetchMe)
-  const localeChosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
-  const localeCookie = useCookie<string>('nexa_locale', { default: () => 'en', sameSite: 'lax' });
-  const menus = useState<MenuNode[]>('nexa_menus', () => []);
-  const suspended = useState<boolean>('nexa_tenant_suspended', () => false);
+  const localeChosen = useCookie<boolean>('samud_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+  const localeCookie = useCookie<string>('samud_locale', { default: () => 'en', sameSite: 'lax' });
+  const menus = useState<MenuNode[]>('samud_menus', () => []);
+  const suspended = useState<boolean>('samud_tenant_suspended', () => false);
 
   const isAuthenticated = computed(() => Boolean(token.value));
 

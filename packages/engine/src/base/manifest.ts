@@ -54,7 +54,7 @@ export const baseModule: ModuleManifest = {
   hooks: {
     migrate: { '1.1.0': migrateBase110 },
     async postInit(env) {
-      // Keep `mail.*` external IDs resolving when running core-only (`NEXA_MODULES=base`).
+      // Keep `mail.*` external IDs resolving when running core-only (`SAMUD_MODULES=base`).
       const mailXmlIds = [
         'mt_comment', 'mt_note', 'mt_activities',
         'mail_activity_data_todo', 'mail_activity_data_call', 'mail_activity_data_meeting',

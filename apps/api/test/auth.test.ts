@@ -46,10 +46,10 @@ async function session(tenant: string, user: string, password: string): Promise<
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DEV_AUTH', '1');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', 'alpha,beta');
-  vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('SAMUD_DEV_AUTH', '1');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', 'alpha,beta');
+  vi.stubEnv('SAMUD_MODULES', 'base');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -82,7 +82,7 @@ describe('tenant-bound authentication', () => {
     expect(await login('alpha', 'no-such-login', alphaPassword)).toEqual(wrongPassword);
     expect(await login('unknown', 'admin', alphaPassword)).toEqual(wrongPassword);
 
-    const headers = { 'x-nexa-tenant': 'beta', 'x-nexa-uid': String(alphaAdmin) };
+    const headers = { 'x-samud-tenant': 'beta', 'x-samud-uid': String(alphaAdmin) };
     expect((await post('model/res.company/search_read', {}, undefined, headers)).status).toBe(401);
     const token = await session('alpha', 'admin', alphaPassword);
     const response = await post('model/res.company/search_read', { fields: ['name'] }, token, headers);
@@ -187,9 +187,9 @@ describe('tenant-bound authentication', () => {
   });
 
   it('preserves provisioned credentials after closing and reopening a tenant database', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'nexa-auth-'));
+    const dir = await mkdtemp(join(tmpdir(), 'samud-auth-'));
     const password = 'test-persistent-password';
-    vi.stubEnv('NEXA_DATA_DIR', dir);
+    vi.stubEnv('SAMUD_DATA_DIR', dir);
     const first = new EngineService();
     try {
       const firstAuth = new AuthService(first);
@@ -211,7 +211,7 @@ describe('tenant-bound authentication', () => {
       }
     } finally {
       await first.onApplicationShutdown();
-      vi.stubEnv('NEXA_DATA_DIR', ':memory:');
+      vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
       await rm(dir, { recursive: true, force: true });
     }
   }, 60_000);

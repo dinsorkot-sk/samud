@@ -1,11 +1,11 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { healthResponseSchema } from '@nexa/shared';
+import { healthResponseSchema } from '@samud/shared';
 import { expect, test, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 
 test('GET /health responds with the shared API contract', async () => {
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
   try {
     const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     try {

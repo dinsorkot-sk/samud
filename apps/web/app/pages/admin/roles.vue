@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Roles & Access Control — Nexa ERP',
+  title: 'Roles & Access Control — SAMUD ERP',
 });
 
 interface GroupRecord {

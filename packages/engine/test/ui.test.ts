@@ -236,7 +236,7 @@ describe('review regressions (T8)', () => {
   });
 
   it('#4 an existing tenant with a real user at id 1 is reported and the sequence moves past it', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'nexa-ui-'));
+    const dir = await mkdtemp(join(tmpdir(), 'samud-ui-'));
     const cat = () => new ModuleCatalog([base]);
     try {
       const m1 = new PgliteTenantManager({ rootDir: dir, catalog: cat() });

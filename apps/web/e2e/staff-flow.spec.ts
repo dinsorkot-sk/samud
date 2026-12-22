@@ -24,7 +24,7 @@ function createDefaultState(): MockState {
 
 async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
   await page.context().addCookies([
-    { name: 'nexa_locale', value: 'th', url: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000' },
+    { name: 'samud_locale', value: 'th', url: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000' },
   ]);
 
   await page.route('**/api/**', async (route) => {
@@ -184,7 +184,7 @@ async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
     }
 
     if (path === '/model/res.company/read') {
-      return fulfillJson(200, { records: [{ id: 1, name: 'บริษัท เน็กซ่า จำกัด' }] });
+      return fulfillJson(200, { records: [{ id: 1, name: 'บริษัท สมุด จำกัด' }] });
     }
 
     if (path.startsWith('/model/x_sale_order/')) {
@@ -286,7 +286,7 @@ async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
                 x_account_id: [12, '1120 AR'],
                 x_currency_id: [1, 'THB'],
                 x_company_currency_id: [1, 'THB'],
-                x_company_id: [1, 'บริษัท เน็กซ่า จำกัด'],
+                x_company_id: [1, 'บริษัท สมุด จำกัด'],
                 x_date: '2026-12-13',
                 x_residual_currency: -1070,
                 x_amount_currency: -1070,
@@ -298,7 +298,7 @@ async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
                 x_account_id: [12, '1120 AR'],
                 x_currency_id: [1, 'THB'],
                 x_company_currency_id: [1, 'THB'],
-                x_company_id: [1, 'บริษัท เน็กซ่า จำกัด'],
+                x_company_id: [1, 'บริษัท สมุด จำกัด'],
                 x_date: '2026-12-13',
                 x_residual_currency: 1070,
                 x_amount_currency: 1070,
@@ -355,7 +355,7 @@ async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
 
 async function loginAsStaff(page: Page, redirect = '/app'): Promise<void> {
   await page.goto(`/login?redirect=${encodeURIComponent(redirect)}`, { waitUntil: 'networkidle' });
-  await page.getByLabel(/^Login$/i).fill('staff@nexa.test');
+  await page.getByLabel(/^Login$/i).fill('staff@samud.test');
   await page.getByRole('textbox', { name: /Password/i }).fill('StaffPass123!');
   await page.getByRole('button', { name: /Sign in|Log in|Continue/i }).click();
   await page.waitForURL((u) => u.pathname.startsWith('/app'), { waitUntil: 'domcontentloaded', timeout: 15_000 });

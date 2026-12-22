@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Automation — Studio — Nexa ERP',
+  title: 'Automation — Studio — SAMUD ERP',
 });
 
 // -----------------

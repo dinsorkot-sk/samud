@@ -14,7 +14,7 @@ export interface EngineConfig {
   modules: string[];
   devAuth: boolean;
   portalModels: ReadonlySet<string>;
-  /** scheduler worker tick in ms (NEXA_SCHEDULER=1); null = the API runs no scheduler */
+  /** scheduler worker tick in ms (SAMUD_SCHEDULER=1); null = the API runs no scheduler */
   schedulerIntervalMs: number | null;
   /** Age of transient records before scheduler cleanup; null preserves manual vacuum only. */
   transientRetentionMs: number | null;
@@ -24,23 +24,23 @@ const list = (v: string | undefined, fallback: string): string[] =>
   (v ?? fallback).split(',').map((s) => s.trim()).filter(Boolean);
 
 export function loadEngineConfig(env: NodeJS.ProcessEnv = process.env): EngineConfig {
-  const dir = env.NEXA_DATA_DIR ?? './data';
+  const dir = env.SAMUD_DATA_DIR ?? './data';
   const dataDir = dir === ':memory:' ? null : resolve(dir);
-  const rawRegistryDir = env.NEXA_REGISTRY_DIR?.trim();
+  const rawRegistryDir = env.SAMUD_REGISTRY_DIR?.trim();
   const registryDir = rawRegistryDir ? (rawRegistryDir === ':memory:' ? null : resolve(rawRegistryDir)) : dataDir;
-  const db = env.NEXA_DB?.trim() || 'pglite';
-  if (db !== 'pglite' && db !== 'postgres') throw new Error(`NEXA_DB must be 'pglite' or 'postgres', got '${db}'`);
+  const db = env.SAMUD_DB?.trim() || 'pglite';
+  if (db !== 'pglite' && db !== 'postgres') throw new Error(`SAMUD_DB must be 'pglite' or 'postgres', got '${db}'`);
   let pgUrl: string | null = null;
   if (db === 'postgres') {
-    const raw = env.NEXA_PG_URL?.trim();
-    if (!raw) throw new Error('NEXA_PG_URL is required when NEXA_DB=postgres');
+    const raw = env.SAMUD_PG_URL?.trim();
+    if (!raw) throw new Error('SAMUD_PG_URL is required when SAMUD_DB=postgres');
     let url: URL;
     try {
       url = new URL(raw);
     } catch {
-      throw new Error('NEXA_PG_URL is not a valid URL');
+      throw new Error('SAMUD_PG_URL is not a valid URL');
     }
-    if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error('NEXA_PG_URL must start with postgres:// or postgresql://');
+    if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error('SAMUD_PG_URL must start with postgres:// or postgresql://');
     pgUrl = raw;
   }
   return {
@@ -48,31 +48,31 @@ export function loadEngineConfig(env: NodeJS.ProcessEnv = process.env): EngineCo
     pgUrl,
     dataDir,
     registryDir,
-    tenants: new Set(list(env.NEXA_TENANTS, 'dev')),
-    modules: list(env.NEXA_MODULES, 'base'),
-    devAuth: env.NEXA_DEV_AUTH === '1' && env.NODE_ENV !== 'production',
-    portalModels: new Set(list(env.NEXA_PORTAL_MODELS, '')),
+    tenants: new Set(list(env.SAMUD_TENANTS, 'dev')),
+    modules: list(env.SAMUD_MODULES, 'base'),
+    devAuth: env.SAMUD_DEV_AUTH === '1' && env.NODE_ENV !== 'production',
+    portalModels: new Set(list(env.SAMUD_PORTAL_MODELS, '')),
     schedulerIntervalMs: schedulerInterval(env),
     transientRetentionMs: transientRetention(env),
   };
 }
 
 function transientRetention(env: NodeJS.ProcessEnv): number | null {
-  const raw = env.NEXA_TRANSIENT_RETENTION_SECONDS?.trim();
+  const raw = env.SAMUD_TRANSIENT_RETENTION_SECONDS?.trim();
   if (!raw) return null;
   const seconds = Number(raw);
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 31_536_000) {
-    throw new Error('NEXA_TRANSIENT_RETENTION_SECONDS must be an integer between 1 and 31536000');
+    throw new Error('SAMUD_TRANSIENT_RETENTION_SECONDS must be an integer between 1 and 31536000');
   }
   return seconds * 1000;
 }
 
 function schedulerInterval(env: NodeJS.ProcessEnv): number | null {
-  const enabled = env.NEXA_SCHEDULER?.trim();
+  const enabled = env.SAMUD_SCHEDULER?.trim();
   if (!enabled || enabled === '0') return null;
-  if (enabled !== '1') throw new Error(`NEXA_SCHEDULER must be '0' or '1', got '${enabled}'`);
-  const raw = env.NEXA_SCHEDULER_INTERVAL_MS?.trim() || '60000';
+  if (enabled !== '1') throw new Error(`SAMUD_SCHEDULER must be '0' or '1', got '${enabled}'`);
+  const raw = env.SAMUD_SCHEDULER_INTERVAL_MS?.trim() || '60000';
   const ms = Number(raw);
-  if (!Number.isInteger(ms) || ms < 100 || ms > 3_600_000) throw new Error('NEXA_SCHEDULER_INTERVAL_MS must be an integer between 100 and 3600000');
+  if (!Number.isInteger(ms) || ms < 100 || ms > 3_600_000) throw new Error('SAMUD_SCHEDULER_INTERVAL_MS must be an integer between 100 and 3600000');
   return ms;
 }

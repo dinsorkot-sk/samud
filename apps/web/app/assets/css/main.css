@@ -65,12 +65,12 @@
 }
 
 /* Subtle ASCII / TUI helper utilities */
-.nexa-tabular {
+.samud-tabular {
   font-variant-numeric: tabular-nums;
 }
 
 @media print {
-  .nexa-no-print {
+  .samud-no-print {
     display: none !important;
   }
 

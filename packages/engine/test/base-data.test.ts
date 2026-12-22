@@ -31,8 +31,8 @@ const contactsModule: ModuleManifest = {
   summary: 'People and organizations',
   depends: ['base'],
   data: [
-    { xmlId: 'contact_nexa', model: 'res.partner', noUpdate: true, values: { name: 'Nexa Systems', company_type: 'company', email: 'hello@nexa.example', country_id: { ref: 'base.th' }, phone: '+66 2 555 0100' } },
-    { xmlId: 'contact_mali', model: 'res.partner', noUpdate: true, values: { name: 'Mali Chaiyaporn', email: 'mali@example.test', parent_id: { ref: 'contact_nexa' }, phone: '+66 81 555 0101' } },
+    { xmlId: 'contact_samud', model: 'res.partner', noUpdate: true, values: { name: 'SAMUD Systems', company_type: 'company', email: 'hello@samud.example', country_id: { ref: 'base.th' }, phone: '+66 2 555 0100' } },
+    { xmlId: 'contact_mali', model: 'res.partner', noUpdate: true, values: { name: 'Mali Chaiyaporn', email: 'mali@example.test', parent_id: { ref: 'contact_samud' }, phone: '+66 81 555 0101' } },
   ],
   actions: [{ xmlId: 'action_contacts', type: 'window', name: 'Contacts', model: 'res.partner', viewTypes: ['list', 'form'] }],
   menus: [{ xmlId: 'menu_contacts', name: 'Contacts', sequence: 20, action: 'action_contacts' }],
@@ -139,7 +139,7 @@ describe('partners', () => {
     expect((await P.nameSearch('jo@acme')).map((r) => r.display_name)).toEqual(['Acme Ltd, Jo']);
     expect((await P.nameSearch('0105551234567')).map((r) => r.id)).toEqual([acme]);
     // demo contacts migrated onto the base model
-    expect((await P.nameSearch('Mali')).map((r) => r.display_name)).toEqual(['Nexa Systems, Mali Chaiyaporn']);
+    expect((await P.nameSearch('Mali')).map((r) => r.display_name)).toEqual(['SAMUD Systems, Mali Chaiyaporn']);
   });
 
   it('validates state/country, language and time zone', async () => {
@@ -347,12 +347,12 @@ describe('upgrade from the pre-T21 base and demo contacts', () => {
       }],
       access: [{ model: 'res.partner', group: 'base.group_user', perms: { read: true, write: true, create: true, unlink: false } }],
       data: [
-        { xmlId: 'contact_nexa', model: 'res.partner', noUpdate: true, values: { name: 'Nexa Systems', company_type: 'company' } },
+        { xmlId: 'contact_samud', model: 'res.partner', noUpdate: true, values: { name: 'SAMUD Systems', company_type: 'company' } },
         { xmlId: 'contact_mali', model: 'res.partner', noUpdate: true, values: { name: 'Mali Chaiyaporn' } },
       ],
       views: contactsModule.views!.map((v) => ({ ...v, arch: { tag: v.type, children: [{ tag: 'field', attrs: { name: 'name' } }] } })),
     };
-    const dir = await mkdtemp(join(tmpdir(), 'nexa-t21-'));
+    const dir = await mkdtemp(join(tmpdir(), 'samud-t21-'));
     try {
       const v1 = new PgliteTenantManager({ rootDir: dir, catalog: new ModuleCatalog([oldBase, oldContacts]) });
       const h1 = await v1.create('up', ['contacts']);
@@ -373,8 +373,8 @@ describe('upgrade from the pre-T21 base and demo contacts', () => {
         const users = await e2.model('res.users').searchRead([], ['partner_id']);
         expect(users.length).toBeGreaterThan(1);
         expect(users.every((u) => typeof u.partner_id === 'number')).toBe(true);
-        const [nexa] = await e2.model('res.partner').searchRead([['name', '=', 'Nexa Systems']], ['is_company', 'complete_name', 'commercial_partner_id', 'parent_path']);
-        expect(nexa).toMatchObject({ is_company: true, complete_name: 'Nexa Systems', commercial_partner_id: nexa.id, parent_path: `${nexa.id as number}/` });
+        const [samud] = await e2.model('res.partner').searchRead([['name', '=', 'SAMUD Systems']], ['is_company', 'complete_name', 'commercial_partner_id', 'parent_path']);
+        expect(samud).toMatchObject({ is_company: true, complete_name: 'SAMUD Systems', commercial_partner_id: samud.id, parent_path: `${samud.id as number}/` });
         expect(await e2.model('res.country').searchCount([])).toBe(249);
         const externalGroups = await e2.model('res.groups').searchRead(
           [['code', 'in', ['base.group_portal', 'base.group_public']]], ['code', 'implied_ids'],

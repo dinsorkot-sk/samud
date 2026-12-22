@@ -62,7 +62,7 @@ describe('outgoing mail queue', () => {
     expect(await service.process()).toEqual({ sent: 2, deferred: 0, failed: 0 });
     expect(deliveries).toHaveLength(2);
     expect(deliveries.map(({ recipients }) => recipients[0]).sort()).toEqual(['Alice@example.test', 'bob@example.test']);
-    expect(deliveries.every(({ messageId: value }) => /^<[^<>]+@nexa\.local>$/.test(value))).toBe(true);
+    expect(deliveries.every(({ messageId: value }) => /^<[^<>]+@samud\.local>$/.test(value))).toBe(true);
     const after = await handle.driver.query<{ state: string; attempts: number }>({
       text: `SELECT state, attempts FROM nx_mail_outgoing WHERE id = ANY($1::bigint[])`, params: [ids],
     });

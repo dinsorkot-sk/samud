@@ -51,10 +51,10 @@ async function login(loginName: string, password: string): Promise<string> {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DB', 'pglite');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', 'att');
-  vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('SAMUD_DB', 'pglite');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', 'att');
+  vi.stubEnv('SAMUD_MODULES', 'base');
 
   const nest = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false, abortOnError: false, bodyParser: false });
   configureBodyParsers(nest);
@@ -124,7 +124,7 @@ describe('AttachmentsController', () => {
   });
 
   it('uploads, lists, downloads with security headers, and deletes attachments', async () => {
-    const payload = Buffer.from('Hello Nexa attachment!', 'utf8');
+    const payload = Buffer.from('Hello SAMUD attachment!', 'utf8');
     const uploadRes = await jsonReq('POST', `attachments/res.partner/${partnerId}`, {
       name: 'hello "world".txt',
       mimeType: 'text/plain',

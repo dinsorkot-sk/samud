@@ -17,8 +17,8 @@ const route = useRoute();
 const auth = useAuthStore();
 const api = useApi();
 
-const challengeState = useState<string>('nexa_mfa_challenge', () => '');
-const redirectState = useState<string>('nexa_mfa_redirect', () => '/app');
+const challengeState = useState<string>('samud_mfa_challenge', () => '');
+const redirectState = useState<string>('samud_mfa_redirect', () => '/app');
 
 const challengeToken = ref('');
 const formState = reactive<{ pin: string[] }>({
@@ -31,11 +31,11 @@ onMounted(() => {
   const fromQuery = typeof route.query.challengeToken === 'string'
     ? route.query.challengeToken
     : '';
-  const fromSession = sessionStorage.getItem('nexa_mfa_challenge') ?? '';
+  const fromSession = sessionStorage.getItem('samud_mfa_challenge') ?? '';
   challengeToken.value = challengeState.value || fromSession || fromQuery;
   if (challengeToken.value) {
     challengeState.value = challengeToken.value;
-    sessionStorage.setItem('nexa_mfa_challenge', challengeToken.value);
+    sessionStorage.setItem('samud_mfa_challenge', challengeToken.value);
   }
 });
 
@@ -65,7 +65,7 @@ async function submitVerify() {
     );
 
     const savedRedirect = import.meta.client
-      ? sessionStorage.getItem('nexa_mfa_redirect')
+      ? sessionStorage.getItem('samud_mfa_redirect')
       : null;
     const target = redirectState.value || savedRedirect || '/app';
     const safeTarget = target.startsWith('/') && !target.startsWith('//') ? target : '/app';
@@ -73,8 +73,8 @@ async function submitVerify() {
     challengeState.value = '';
     redirectState.value = '/app';
     if (import.meta.client) {
-      sessionStorage.removeItem('nexa_mfa_challenge');
-      sessionStorage.removeItem('nexa_mfa_redirect');
+      sessionStorage.removeItem('samud_mfa_challenge');
+      sessionStorage.removeItem('samud_mfa_redirect');
     }
 
     auth.setToken(response.accessToken);

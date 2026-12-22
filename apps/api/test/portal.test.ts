@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { createHash, randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { MailThreadService } from '@nexa/engine';
+import { MailThreadService } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -46,10 +46,10 @@ function publicRead(token: string) {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', 'alpha,beta');
-  vi.stubEnv('NEXA_MODULES', 'base,mail');
-  vi.stubEnv('NEXA_PORTAL_MODELS', 'res.partner');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', 'alpha,beta');
+  vi.stubEnv('SAMUD_MODULES', 'base,mail');
+  vi.stubEnv('SAMUD_PORTAL_MODELS', 'res.partner');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());

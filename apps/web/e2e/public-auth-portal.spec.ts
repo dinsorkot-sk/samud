@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { injectAuthSession, mockSseBus, signupTenantViaApi } from './helpers/nexa';
+import { injectAuthSession, mockSseBus, signupTenantViaApi } from './helpers/samud';
 
 test.describe('Public Pages', () => {
   test('renders Landing (/), Pricing (/pricing), Docs (/docs, /docs/build-module), and Updates (/updates)', async ({ page }) => {
     // 1. Landing page (/)
     await page.goto('/', { waitUntil: 'networkidle' });
-    await expect(page).toHaveTitle(/Nexa ERP/);
+    await expect(page).toHaveTitle(/SAMUD ERP/);
     await expect(page.getByRole('link', { name: /View Pricing/i }).first()).toBeVisible();
 
     // 2. Pricing (/pricing) — Starter, Pro, Enterprise
@@ -256,7 +256,7 @@ test.describe('Invitations & MFA UI', () => {
 
     // 2. /login/recover missing challenge warning & with challengeToken validation
     // Clear sessionStorage set by /login/verify?challengeToken=... above
-    await page.evaluate(() => sessionStorage.removeItem('nexa_mfa_challenge'));
+    await page.evaluate(() => sessionStorage.removeItem('samud_mfa_challenge'));
     await page.goto('/login/recover', { waitUntil: 'networkidle' });
     await expect(page.getByText('Verification session missing')).toBeVisible();
 
@@ -320,7 +320,7 @@ test.describe('Customer Portal (/portal)', () => {
 
     await page.goto('/portal?token=nxp1.demo.validtoken123', { waitUntil: 'networkidle' });
 
-    await expect(page).toHaveTitle(/INV\/2026\/0042 — Nexa Portal/);
+    await expect(page).toHaveTitle(/INV\/2026\/0042 — SAMUD Portal/);
     await expect(page.getByRole('heading', { name: 'INV/2026/0042' })).toBeVisible();
     await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('Acme Thailand Co., Ltd.').first()).toBeVisible();

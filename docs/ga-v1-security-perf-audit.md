@@ -1,7 +1,7 @@
-# Nexa ERP v1.0 GA — Security, Multi-Tenant & Performance Audit Report
+# SAMUD ERP v1.0 GA — Security, Multi-Tenant & Performance Audit Report
 
 > **Audit Date:** 2026-12-18  
-> **Scope:** `@nexa/engine` (`packages/engine/src/`), `@nexa/api` (`apps/api/src/`), Official Thai Starter Packs (`apps/api/packs/*.json`), and CI/E2E verification evidence.  
+> **Scope:** `@samud/engine` (`packages/engine/src/`), `@samud/api` (`apps/api/src/`), Official Thai Starter Packs (`apps/api/packs/*.json`), and CI/E2E verification evidence.  
 > **Overall GA Readiness Verdict:** **PASS — READY FOR v1.0 GA** (with documented external compliance sign-offs for Thai Tax Expert `#21` and live Revenue Department `.p12` certificate).
 
 ---
@@ -13,7 +13,7 @@
 | **Concept Gate (`pnpm check:concept`)** | **PASS (6/6)** | `node scripts/check-engine-concept.mjs` exited `0`: *"Engine concept guard passed: no business logic found in packages/engine."* Zero vertical/business logic leaked into the generic engine. |
 | **Engine Security Controls** | **PASS** | 100% parameterized SQL (`$1..$N`), registry-only identifier quoting, 3-layer RBAC (ACL + `ir.rule` + Field Groups), `run_as: 'system'` elevation allowlist blocking protected models, and QuickJS WASM sandbox quotas. |
 | **API & Application Security** | **PASS** | Scrypt password hashing (`N=16384, r=8, p=1`), timing-safe TOTP MFA (RFC 6238), DB-backed rate limiting, Playwright PDF strict CSP + network abort, XLSX formula-injection neutralization, XML 1.0 control-char stripping & entity escaping. |
-| **Multi-Tenant & Multi-Company Isolation** | **PASS** | Database-per-tenant (`nexa_<tenant>` on PostgreSQL 17 / per-tenant dir on PGlite), per-tenant `ModelRegistry` & cache isolation, and 100% global `ir.rule` company-isolation coverage across all official Thai starter packs. |
+| **Multi-Tenant & Multi-Company Isolation** | **PASS** | Database-per-tenant (`samud_<tenant>` on PostgreSQL 17 / per-tenant dir on PGlite), per-tenant `ModelRegistry` & cache isolation, and 100% global `ir.rule` company-isolation coverage across all official Thai starter packs. |
 | **Verification & E2E Coverage** | **PASS** | Verified on both PGlite and Real PostgreSQL 17; 89+ Playwright E2E test cases across public, auth/MFA, portal, Studio, Admin/RBAC, Platform, and Thai ERP flows with zero Nuxt hydration warnings. |
 | **External Compliance Sign-Offs** | **PENDING (Non-blocking for Technical GA)** | `I21` Licensed Thai Tax Advisor sign-off (`docs/thai-tax-checklist.md`) and live Thai Revenue Department (ETDA) `.p12` digital signing certificate provisioning for production e-Tax submission. |
 
@@ -35,7 +35,7 @@
 
 | Control Area | Implementation & Source | Verified Security Guarantees |
 | --- | --- | --- |
-| **Authentication, Sessions & API Keys** | `apps/api/src/engine/auth.service.ts`, `apps/api/src/engine/auth-store.ts` | Passwords hashed with `crypto.scrypt` (`N=16384, r=8, p=1`, 64-byte key, min length 12, max 1024) with concurrency cap (`maxConcurrentHashes = 4`) and dummy-salt timing mitigation. Bearer sessions expire after `12h`; API keys max TTL `365d`. Password change revokes all active sessions and API keys. `NEXA_DEV_AUTH=0` enforces bearer credentials in production. |
+| **Authentication, Sessions & API Keys** | `apps/api/src/engine/auth.service.ts`, `apps/api/src/engine/auth-store.ts` | Passwords hashed with `crypto.scrypt` (`N=16384, r=8, p=1`, 64-byte key, min length 12, max 1024) with concurrency cap (`maxConcurrentHashes = 4`) and dummy-salt timing mitigation. Bearer sessions expire after `12h`; API keys max TTL `365d`. Password change revokes all active sessions and API keys. `SAMUD_DEV_AUTH=0` enforces bearer credentials in production. |
 | **MFA / TOTP (RFC 6238)** | `apps/api/src/engine/auth-totp.ts`, `apps/api/src/engine/auth.service.ts` | 160-bit (`randomBytes(20)`) Base32 seeds sealed at rest via `sealAuthValue` with keyring rotation (`loadAuthKeyRing`). Verification uses 6-digit SHA-1 TOTP with ±1 step clock-skew window, `timingSafeEqual`, and atomic step advancement (`advanceTotpStep`) to prevent replay attacks. |
 | **Rate Limiting** | `apps/api/src/engine/auth-rate.ts` | Transaction-isolated, tenant-local PostgreSQL rate limiter (`nx_auth_rate_gate` `FOR UPDATE` lock) using HMAC-digested bucket keys (`rate-account: 5/min`, `rate-challenge: 5/min`, `rate-client: 30/min`, `MAX_BUCKETS = 10_000`). Reserved outside the auth transaction so failed attempts cannot roll back rate counters. |
 | **Playwright PDF Rendering CSP** | `apps/api/src/engine/report-pdf.service.ts` | Renders HTML in headless Chromium with `chromiumSandbox: true`, `javaScriptEnabled: false`, `serviceWorkers: 'block'`, `acceptDownloads: false`, and `context.route('**/*', abort)` to block all outbound network/SSRF requests. Injects strict `REPORT_PDF_CSP` (`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'`). Input capped at `1 MB`, output at `10 MB`, timeout `15s`. |
@@ -49,9 +49,9 @@
 
 ### 3.1 Tenant Isolation (Database-per-Tenant)
 
-- **PostgreSQL 17 (`NEXA_DB=postgres`):** Each tenant is provisioned in its own database (`nexa_<tenant>`). Connection pools, `ModelRegistry`, `nx_auth_*` tables, `ir.sequence`, and `ir.cron` jobs are physically isolated per tenant database.
-- **PGlite (`NEXA_DB=pglite`):** Each tenant uses a dedicated data directory under `NEXA_DATA_DIR` (development/CI).
-- **Allowlist Enforcement:** `NEXA_TENANTS` restricts which tenant slugs the API instance may open or provision.
+- **PostgreSQL 17 (`SAMUD_DB=postgres`):** Each tenant is provisioned in its own database (`samud_<tenant>`). Connection pools, `ModelRegistry`, `nx_auth_*` tables, `ir.sequence`, and `ir.cron` jobs are physically isolated per tenant database.
+- **PGlite (`SAMUD_DB=pglite`):** Each tenant uses a dedicated data directory under `SAMUD_DATA_DIR` (development/CI).
+- **Allowlist Enforcement:** `SAMUD_TENANTS` restricts which tenant slugs the API instance may open or provision.
 
 ### 3.2 Multi-Company `ir.rule` Coverage Across Official Starter Packs
 
@@ -80,9 +80,9 @@ All official Thai starter packs in `apps/api/packs/*.json` were audited for glob
 ### 4.1 Measured Verification Runs
 
 - **Engine & API Unit/Integration Suites (PGlite + Real PostgreSQL 17):**
-  - Verified against both embedded PGlite and live PostgreSQL 17 (`NEXA_TEST_PG_URL` / `DATABASE_URL`), including real PostgreSQL row-lock concurrency tests for credit-note limits (`credit-note-limit-19.test.ts`), gap-free branch sequence numbering (`th-tax-compliance-162.test.ts`), and cross-process schema lock bootstrapping.
+  - Verified against both embedded PGlite and live PostgreSQL 17 (`SAMUD_TEST_PG_URL` / `DATABASE_URL`), including real PostgreSQL row-lock concurrency tests for credit-note limits (`credit-note-limit-19.test.ts`), gap-free branch sequence numbering (`th-tax-compliance-162.test.ts`), and cross-process schema lock bootstrapping.
 - **Playwright E2E Suite:**
-  - **89+ Playwright E2E tests** across public SaaS funnel, auth/MFA/invitations, Customer Portal, No-Code Studio, Admin Console & RBAC, Platform Control Plane, Dynamic Workspace, and full Thai Sales-to-Ledger + Bank Reconciliation flows (see baseline report in [docs/e2e-test-report.md](file:///d:/project/nexa/docs/e2e-test-report.md)).
+  - **89+ Playwright E2E tests** across public SaaS funnel, auth/MFA/invitations, Customer Portal, No-Code Studio, Admin Console & RBAC, Platform Control Plane, Dynamic Workspace, and full Thai Sales-to-Ledger + Bank Reconciliation flows (see baseline report in [docs/e2e-test-report.md](file:///d:/project/samud/docs/e2e-test-report.md)).
   - **Zero Nuxt SSR/hydration warnings** observed across all rendered routes.
 - **Concept Gate:**
   - `pnpm check:concept` passes with `0` violations.
@@ -92,7 +92,7 @@ All official Thai starter packs in `apps/api/packs/*.json` were audited for glob
 | Subsystem | Safeguard / Limit | Operational Behavior |
 | --- | --- | --- |
 | **Password Hashing** | `maxConcurrentHashes = 4` (`scrypt N=16384`) | Prevents CPU/memory exhaustion under credential-stuffing bursts. |
-| **Scheduler Worker (`NEXA_SCHEDULER=1`)** | `TIME_BATCH = 500`, `MAX_TIME_PAGES = 20`, interval `100ms..3600000ms` | Safe across multiple API replicas; jobs are claimed atomically once per due window. |
+| **Scheduler Worker (`SAMUD_SCHEDULER=1`)** | `TIME_BATCH = 500`, `MAX_TIME_PAGES = 20`, interval `100ms..3600000ms` | Safe across multiple API replicas; jobs are claimed atomically once per due window. |
 | **PDF Renderer** | Single-flight `busy` guard, `15s` timeout, `1 MB` HTML / `10 MB` PDF cap | Bounds headless Chromium memory usage; returns `503 Service Unavailable` under overload rather than OOMing the API process. |
 | **Server Actions / QuickJS** | `16 MiB` RAM, `512 KiB` stack, `1000` rows/run, `5000ms` timeout | Prevents runaway user scripts from blocking the Node.js event loop. |
 
@@ -107,4 +107,4 @@ All official Thai starter packs in `apps/api/packs/*.json` were audited for glob
    - `etax-xml.builder.ts` and `etax-gateway.ts` generate and validate ETDA-compliant XML (Document Types `388`, `81`, `80`) with strict XML escaping.
    - **Action Required for Production e-Tax Submission:** Each production tenant must provision its own Revenue Department-issued `.p12` digital signing certificate and configure live gateway credentials in a secrets manager.
 3. **PDF Rendering Dependency:**
-   - Generating PDF reports (`NEXA_MODULES=base,mail,report`) requires Playwright Chromium binaries installed in the API container image.
+   - Generating PDF reports (`SAMUD_MODULES=base,mail,report`) requires Playwright Chromium binaries installed in the API container image.

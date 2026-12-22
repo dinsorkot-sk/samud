@@ -1,10 +1,10 @@
-# ADR 0001 — Nexa ERP engine core
+# ADR 0001 — SAMUD ERP engine core
 
 Status: Accepted (2026-11-23)
 
 ## Context
 
-Nexa จะเป็นแพลตฟอร์ม ERP แบบ No-Code/Low-Code เราศึกษาสถาปัตยกรรมของ Odoo 18 (`ref/odoo`)
+SAMUD จะเป็นแพลตฟอร์ม ERP แบบ No-Code/Low-Code เราศึกษาสถาปัตยกรรมของ Odoo 18 (`ref/odoo`)
 ซึ่งพิสูจน์แล้วว่ารองรับ ERP เต็มรูปแบบด้วย "ทุกอย่างเป็น model + metadata"
 Odoo เป็น LGPL-3 จึงนำมาใช้เฉพาะแนวคิด ไม่คัดลอกโค้ด
 

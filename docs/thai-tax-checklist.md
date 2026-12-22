@@ -25,7 +25,7 @@ Accepted gaps after review of issue #19. None is hidden by a test; each is liste
 7. **Legacy notes:** credit notes created before 1.2.0 have no original invoice. They are not counted against any invoice, so an invoice that already has such a note can still be credited up to its full value. They cannot be back-filled, because the lifecycle freezes posted notes. A legacy draft can get its original set once, then it is checked like a new note. Legacy notes can still be edited and reconciled as before.
 8. **Original cannot be changed:** once a credit note has an original invoice, nobody (administrator included) can change or clear it; cancel the draft and create a new note.
 9. **Notes per invoice:** at most 600 draft and posted credit notes per invoice (`[CN-TOO-MANY-NOTES]`), because the script sandbox reads at most 1000 rows per run.
-10. **Concurrency:** two users posting notes for the same invoice at the same moment are serialised by a row lock on the invoice. The PGlite suite runs single-connection; a real-PostgreSQL concurrency test is in `credit-note-limit-19.test.ts` (runs when `NEXA_TEST_PG_URL` or `DATABASE_URL` is set).
+10. **Concurrency:** two users posting notes for the same invoice at the same moment are serialised by a row lock on the invoice. The PGlite suite runs single-connection; a real-PostgreSQL concurrency test is in `credit-note-limit-19.test.ts` (runs when `SAMUD_TEST_PG_URL` or `DATABASE_URL` is set).
 11. **Copying:** copying an invoice does not copy its credit notes (`x_credit_note_ids` is not copied); copying a credit note copies its original link and is checked like any new note.
 
 ## Credit notes (ใบลดหนี้): limit per invoice (issue #19)

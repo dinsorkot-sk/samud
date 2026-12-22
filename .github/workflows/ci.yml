@@ -40,16 +40,16 @@ jobs:
       - run: pnpm build
 
   postgres:
-    # Runs the tests that are skipped without a real PostgreSQL server (NEXA_TEST_PG_URL).
+    # Runs the tests that are skipped without a real PostgreSQL server (SAMUD_TEST_PG_URL).
     # Only those files run here; the full suite stays in `checks`. The engine and API real-PG suites
-    # (test/pg via their vitest.pg.config.ts) use this service through NEXA_TEST_PG_URL instead of
-    # starting embedded-postgres. The opt-in probes (backup-restore: NEXA_RUN_PG_RECOVERY, engine-load:
-    # NEXA_RUN_ENGINE_LOAD) need their own embedded clusters and stay skipped here.
+    # (test/pg via their vitest.pg.config.ts) use this service through SAMUD_TEST_PG_URL instead of
+    # starting embedded-postgres. The opt-in probes (backup-restore: SAMUD_RUN_PG_RECOVERY, engine-load:
+    # SAMUD_RUN_ENGINE_LOAD) need their own embedded clusters and stay skipped here.
     name: Real PostgreSQL tests
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      NEXA_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+      SAMUD_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
     services:
       postgres:
         image: postgres:17
@@ -72,7 +72,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec nx run-many -t build -p @nexa/shared @nexa/core @nexa/engine
+      - run: pnpm exec nx run-many -t build -p @samud/shared @samud/core @samud/engine
       - name: Raise max_connections (the suites open many tenant pools, as the embedded server does)
         run: |
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET max_connections = 300"
@@ -107,9 +107,9 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @nexa/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @samud/web exec playwright install --with-deps chromium
       # report PDFs (tax invoice / credit / debit note) are rendered by the API's own Playwright Chromium
-      - run: pnpm --filter @nexa/api exec playwright install chromium
+      - run: pnpm --filter @samud/api exec playwright install chromium
       # Ubuntu 24.04 blocks unprivileged user namespaces (AppArmor); the API launches Chromium with its sandbox on
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pnpm build
@@ -117,10 +117,10 @@ jobs:
         working-directory: apps/api
         env:
           # E2E: 2FA needs an auth key ring; reports need the report module; portal links share sale orders
-          NEXA_AUTH_KEYRING: '{"active":"e2e","keys":{"e2e":"5yNCUltLeHaq5M8XjuqAuoxoed9ksFSJtjIlZ1mICdI"}}'
+          SAMUD_AUTH_KEYRING: '{"active":"e2e","keys":{"e2e":"5yNCUltLeHaq5M8XjuqAuoxoed9ksFSJtjIlZ1mICdI"}}'
         run: |
           cp .env.example .env
-          sed -i 's/^NEXA_MODULES=.*/NEXA_MODULES=base,mail,report/; s/^NEXA_PORTAL_MODELS=.*/NEXA_PORTAL_MODELS=x_move,x_sale_order/' .env
+          sed -i 's/^SAMUD_MODULES=.*/SAMUD_MODULES=base,mail,report/; s/^SAMUD_PORTAL_MODELS=.*/SAMUD_PORTAL_MODELS=x_move,x_sale_order/' .env
           nohup node dist/main.js > api.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS http://localhost:3001/health && exit 0
@@ -141,7 +141,7 @@ jobs:
       - name: Run E2E
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
-        run: pnpm --filter @nexa/web test:e2e
+        run: pnpm --filter @samud/web test:e2e
       - name: Upload artifacts
         if: failure()
         uses: actions/upload-artifact@v4

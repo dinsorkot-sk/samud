@@ -142,7 +142,7 @@ useSeoMeta({
     const titlePrefix = isNew.value
       ? `New ${actionMeta.value?.name || ''}`
       : String(formValues.value.display_name || formValues.value.name || `#${numericId.value ?? ''}`);
-    return `${titlePrefix} — Nexa ERP`;
+    return `${titlePrefix} — SAMUD ERP`;
   },
 });
 
@@ -685,7 +685,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
     const baseURL = String(config.public.apiBase || '/api');
     const headers: Record<string, string> = {};
     if (auth.token.value) headers.Authorization = `Bearer ${auth.token.value}`;
-    if (tenant.value) headers['x-nexa-tenant'] = tenant.value;
+    if (tenant.value) headers['x-samud-tenant'] = tenant.value;
 
     // the window action is not a report: render the chosen report template of the model
     const blob = await $fetch<Blob>(`/reports/${reportId}/pdf`, {

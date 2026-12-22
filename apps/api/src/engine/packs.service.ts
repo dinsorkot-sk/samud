@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AccessError, applyPatches, assertSlug, compileDomain, menuSlug, SLUG_RE, ConcurrencyError, ConfigParameterService, EngineError, EnvImpl, ExternalIdService, MetadataStore, ModelRegistry, ModuleService, parseExpression, PgDriver, RecordsetImpl, parseSelector, resolveModels, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type MetadataWriter, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode, type ViewPatch } from '@nexa/engine';
+import { AccessError, applyPatches, assertSlug, compileDomain, menuSlug, SLUG_RE, ConcurrencyError, ConfigParameterService, EngineError, EnvImpl, ExternalIdService, MetadataStore, ModelRegistry, ModuleService, parseExpression, PgDriver, RecordsetImpl, parseSelector, resolveModels, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type MetadataWriter, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode, type ViewPatch } from '@samud/engine';
 import { z } from 'zod';
 import { loadEngineConfig } from './config';
 import { assertStudioTarget, createStudioField, createStudioModel, modelName, studioExpressions, studioField, studioModel, studioRecName } from './studio-ops';

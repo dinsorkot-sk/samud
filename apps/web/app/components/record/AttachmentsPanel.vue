@@ -121,7 +121,7 @@ async function fetchAttachmentBlob(attachmentId: number): Promise<Blob> {
   const baseURL = String(config.public.apiBase || '/api');
   const headers: Record<string, string> = {};
   if (auth.token.value) headers.Authorization = `Bearer ${auth.token.value}`;
-  if (tenant.value) headers['x-nexa-tenant'] = tenant.value;
+  if (tenant.value) headers['x-samud-tenant'] = tenant.value;
 
   return $fetch<Blob>(`/attachments/${attachmentId}/download`, {
     baseURL,

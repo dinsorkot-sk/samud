@@ -5,7 +5,7 @@ import {
   loginViaApi,
   signupTenantViaApi,
   type SignedUpTenant,
-} from './helpers/nexa';
+} from './helpers/samud';
 import { trackConsoleErrors, waitForHydration } from './helpers/ui';
 
 /** Collects Vue/Nuxt hydration warnings from console warning/error messages. */
@@ -119,8 +119,8 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     await page.getByPlaceholder('<h1>{{ name }}</h1>').fill(
       '<h1>Document Report: {{ x_title }}</h1><p>Record ID: {{ id }}</p>',
     );
-    await page.getByPlaceholder('<div>{{ name }}</div>').fill('<div>Nexa E2E Header</div>');
-    await page.getByPlaceholder(/Page <span class="pageNumber">/).fill('<div>Nexa E2E Footer</div>');
+    await page.getByPlaceholder('<div>{{ name }}</div>').fill('<div>SAMUD E2E Header</div>');
+    await page.getByPlaceholder(/Page <span class="pageNumber">/).fill('<div>SAMUD E2E Footer</div>');
 
     // Save template
     await page.getByTestId('save-report-btn').click();
@@ -134,8 +134,8 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     const srcdoc = await previewIframe.getAttribute('srcdoc');
     expect(srcdoc).toBeTruthy();
     expect(srcdoc).toContain(sampleRecordName);
-    expect(srcdoc).toContain('Nexa E2E Header');
-    expect(srcdoc).toContain('Nexa E2E Footer');
+    expect(srcdoc).toContain('SAMUD E2E Header');
+    expect(srcdoc).toContain('SAMUD E2E Footer');
 
     // Return to list view and verify template is listed
     await page.getByRole('button', { name: 'Back to Templates' }).click();

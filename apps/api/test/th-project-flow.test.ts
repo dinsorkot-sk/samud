@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -29,10 +29,10 @@ describe('th_project V08-T3 starter pack flow', { timeout: 120_000 }, () => {
   };
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -66,21 +66,21 @@ describe('th_project V08-T3 starter pack flow', { timeout: 120_000 }, () => {
 
     const [uidUserA] = (await su.model('res.users').create({
       name: 'Project Member A',
-      login: 'proj.user.a@nexa.test',
+      login: 'proj.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [projectUserGroupId!] }],
     })).ids;
     const [uidManagerA] = (await su.model('res.users').create({
       name: 'Project Manager A',
-      login: 'proj.mgr.a@nexa.test',
+      login: 'proj.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [projectManagerGroupId!] }],
     })).ids;
     const [uidManagerB] = (await su.model('res.users').create({
       name: 'Project Manager B',
-      login: 'proj.mgr.b@nexa.test',
+      login: 'proj.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [projectManagerGroupId!] }],

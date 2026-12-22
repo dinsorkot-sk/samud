@@ -68,13 +68,13 @@ export function authE10Suite(pgUrl?: string) {
 
     beforeAll(async () => {
       vi.stubEnv('NODE_ENV', 'production');
-      vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-      vi.stubEnv('NEXA_TENANTS', primary + ',' + secondary);
-      vi.stubEnv('NEXA_DB', pgUrl ? 'postgres' : 'pglite');
-      if (pgUrl) vi.stubEnv('NEXA_PG_URL', pgUrl);
-      vi.stubEnv('NEXA_DEV_AUTH', '0');
-      vi.stubEnv('NEXA_MODULES', 'base');
-      vi.stubEnv('NEXA_AUTH_KEYRING', JSON.stringify({ active: 'synthetic', keys: { synthetic: Buffer.alloc(32, 7).toString('base64url') } }));
+      vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+      vi.stubEnv('SAMUD_TENANTS', primary + ',' + secondary);
+      vi.stubEnv('SAMUD_DB', pgUrl ? 'postgres' : 'pglite');
+      if (pgUrl) vi.stubEnv('SAMUD_PG_URL', pgUrl);
+      vi.stubEnv('SAMUD_DEV_AUTH', '0');
+      vi.stubEnv('SAMUD_MODULES', 'base');
+      vi.stubEnv('SAMUD_AUTH_KEYRING', JSON.stringify({ active: 'synthetic', keys: { synthetic: Buffer.alloc(32, 7).toString('base64url') } }));
       app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
       await app.listen(0, '127.0.0.1');
       base = await app.getUrl();

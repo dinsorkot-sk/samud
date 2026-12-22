@@ -3,7 +3,7 @@
 ## 1. SaaS Public Pages (Layout: `public` / `default.vue`)
 
 ### 1.1 `/` — SaaS Landing Page (`pages/index.vue`)
-*(Note: When accessed on a tenant subdomain like `acme.nexa.app`, `/` redirects to `/app` or `/login`.)*
+*(Note: When accessed on a tenant subdomain like `acme.samud.app`, `/` redirects to `/app` or `/login`.)*
 ```text
 +------------------------------------------------------------------+
 |  No-Code ERP & Thai Accounting, Built for Growing Teams          |
@@ -42,10 +42,10 @@
 ### 2.1 `/signup` — SaaS Tenant Onboarding (`S1`)
 ```text
 +----------------------------------+
-| Create your Nexa workspace       |
+| Create your SAMUD workspace      |
 |----------------------------------|
 | Workspace   [ acme             ] |
-|             acme.nexa.app        |
+|             acme.samud.app       |
 | Plan        [ Pro (14-day trial)v]
 | Admin Name  [ Alice Admin      ] |
 | Email       [ alice@acme.co    ] |
@@ -63,7 +63,7 @@
 ### 2.2 `/login` — Sign In (`W2`)
 ```text
 +----------------------------------+
-| Sign in to Nexa                  |
+| Sign in to SAMUD                 |
 |----------------------------------|
 | Workspace [ default            ] | (auto-filled & locked if subdomain present)
 | Login     [ alice@acme.co      ] |

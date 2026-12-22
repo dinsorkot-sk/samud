@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ValidationError } from '@nexa/engine';
+import { ValidationError } from '@samud/engine';
 import { describe, expect, it } from 'vitest';
 import { PacksService } from '../src/engine/packs.service';
 

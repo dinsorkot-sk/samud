@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PgTenantManager, type ModelDef } from '@nexa/engine';
+import { PgTenantManager, type ModelDef } from '@samud/engine';
 import { expect, inject, it } from 'vitest';
 import { reserveAuthAttempt } from '../../src/engine/auth-rate';
 import { advanceTotpStep, ensureAuthStore, sealAuthValue } from '../../src/engine/auth-store';

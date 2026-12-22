@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ExternalIdService, writeModuleUi, type Env } from '@nexa/engine';
+import { ExternalIdService, writeModuleUi, type Env } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -49,9 +49,9 @@ async function session(login: string, password: string): Promise<string> {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', TENANT);
-  vi.stubEnv('NEXA_MODULES', 'base,report');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', TENANT);
+  vi.stubEnv('SAMUD_MODULES', 'base,report');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -66,7 +66,7 @@ beforeAll(async () => {
   [partnerId] = (await su.model('res.partner').create({ name: 'Ada & Sons', email: 'ada@example.test' })).ids;
   await auth.provisionPassword(TENANT, 'admin', adminPassword);
   await auth.provisionPassword(TENANT, 'report-member', memberPassword);
-  if (process.env.NEXA_TEST_REAL_PDF !== '1') {
+  if (process.env.SAMUD_TEST_REAL_PDF !== '1') {
     vi.spyOn(app.get(ReportPdfService), 'render').mockResolvedValue(
       new TextEncoder().encode('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'),
     );
@@ -148,7 +148,7 @@ describe('PDF reports through the API', () => {
     expect(result.status).toBe(200);
     expect(result.disposition).toContain('report-pack_pdf_action.print-');
     expect(Buffer.from(result.bytes).toString('ascii', 0, 5)).toBe('%PDF-');
-    if (process.env.NEXA_TEST_REAL_PDF === '1') {
+    if (process.env.SAMUD_TEST_REAL_PDF === '1') {
       expect(Buffer.from(result.bytes).toString('latin1').match(/\/Type\s*\/Page\b/g)?.length).toBeGreaterThan(1);
     }
   }, 30_000);
@@ -218,7 +218,7 @@ describe('PDF reports through the API', () => {
 
     const response = await postBinary(`reports/${reportId}/pdf`, { recordId: partnerId }, admin);
     expect(response.status).toBe(200);
-    if (process.env.NEXA_TEST_REAL_PDF !== '1') {
+    if (process.env.SAMUD_TEST_REAL_PDF !== '1') {
       expect(renderSpy).toHaveBeenCalledTimes(1);
       const [, layout] = renderSpy.mock.calls[0]!;
       expect(layout.headerHtml).toBe('<div>Ada &amp; Sons</div>');

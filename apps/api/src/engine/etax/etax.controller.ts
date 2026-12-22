@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Inject, NotFoundException, Param, Post, UnauthorizedException } from '@nestjs/common';
-import { ValidationError, type Env } from '@nexa/engine';
+import { ValidationError, type Env } from '@samud/engine';
 import { z } from 'zod';
 import { AuthService } from '../auth.service';
 import { EngineService } from '../engine.service';

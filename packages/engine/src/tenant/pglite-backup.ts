@@ -59,7 +59,7 @@ async function verifyDatabase(path: string): Promise<void> {
       text: "SELECT to_regclass('public.nx_model') AS metadata, to_regclass('public.nx_module') AS modules",
       params: [],
     });
-    if (!row?.metadata || !row.modules) throw new ValidationError('Backup does not contain a Nexa database');
+    if (!row?.metadata || !row.modules) throw new ValidationError('Backup does not contain a SAMUD database');
   } finally {
     await driver.close();
   }

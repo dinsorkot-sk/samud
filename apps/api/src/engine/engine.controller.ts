@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, StreamableFile, UnauthorizedException, Req } from '@nestjs/common';
-import { AccessError, ButtonService, EngineError, ensureServiceTables, EnvImpl, getAction, getMenus, getView, installedModuleDefs, MailAliasService, MailQueueService, MailTemplateService, MetadataStore, ModelRegistry, ModuleService, receiveWebhook, RecordsetImpl, ReportService, runPreview, userSecurity, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type FieldDef, type ModelDef, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode } from '@nexa/engine';
+import { AccessError, ButtonService, EngineError, ensureServiceTables, EnvImpl, getAction, getMenus, getView, installedModuleDefs, MailAliasService, MailQueueService, MailTemplateService, MetadataStore, ModelRegistry, ModuleService, receiveWebhook, RecordsetImpl, ReportService, runPreview, userSecurity, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type FieldDef, type ModelDef, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode } from '@samud/engine';
 import {
   buttonRequestSchema, callRequestSchema, copyRequestSchema, createRequestSchema, defaultGetRequestSchema, domainSchema, fieldsGetRequestSchema,
   nameSearchRequestSchema, onchangeRequestSchema, previewRequestSchema, readGroupRequestSchema, readRequestSchema, searchCountRequestSchema,
   searchReadRequestSchema, unlinkRequestSchema, writeRequestSchema, type ModelRequestContext,
-} from '@nexa/shared';
+} from '@samud/shared';
 import { z } from 'zod';
 import { EngineService } from './engine.service';
 import { assertStudioTarget, createStudioField, createStudioModel, modelName, setStudioRecName, studioExpressions, studioField, studioModel, studioRecName } from './studio-ops';

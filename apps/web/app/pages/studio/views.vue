@@ -10,7 +10,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Views, Buttons & Menus — Studio — Nexa ERP',
+  title: 'Views, Buttons & Menus — Studio — SAMUD ERP',
 });
 
 interface ViewNode {

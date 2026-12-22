@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Report Designer — Studio — Nexa ERP',
+  title: 'Report Designer — Studio — SAMUD ERP',
 });
 
 type PaperSize = 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal';
@@ -463,7 +463,7 @@ async function handleDownloadTestPdf(): Promise<void> {
     const baseURL = String(config.public.apiBase || '/api');
     const headers: Record<string, string> = {};
     if (auth.token.value) headers.Authorization = `Bearer ${auth.token.value}`;
-    if (tenant.value) headers['x-nexa-tenant'] = tenant.value;
+    if (tenant.value) headers['x-samud-tenant'] = tenant.value;
 
     const blob = await $fetch<Blob>(`/reports/${reportId}/pdf`, {
       baseURL,

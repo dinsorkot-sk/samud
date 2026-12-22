@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ValidationError } from '@nexa/engine';
+import { ValidationError } from '@samud/engine';
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
@@ -32,13 +32,13 @@ describe('Legacy tenants with removed modules (#36)', () => {
   });
 
   it('logs an unsupported warning at boot and refuses pack apply', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'nexa-legacy-'));
+    const dataDir = mkdtempSync(join(tmpdir(), 'samud-legacy-'));
     dirs.push(dataDir);
     const tenant = `legacy_${process.pid}`;
-    process.env.NEXA_DB = 'pglite';
-    process.env.NEXA_DATA_DIR = dataDir;
-    process.env.NEXA_TENANTS = tenant;
-    process.env.NEXA_MODULES = 'base';
+    process.env.SAMUD_DB = 'pglite';
+    process.env.SAMUD_DATA_DIR = dataDir;
+    process.env.SAMUD_TENANTS = tenant;
+    process.env.SAMUD_MODULES = 'base';
 
     const first = new EngineService();
     engines.push(first);

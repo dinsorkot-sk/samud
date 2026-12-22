@@ -1,12 +1,12 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
-import { ReportService, ServerActionService, getMenus, type MenuNode } from '@nexa/engine';
+import { ReportService, ServerActionService, getMenus, type MenuNode } from '@samud/engine';
 import { authMe, uiButtons } from '../src/engine/ui-buttons';
-import { getAction } from '@nexa/engine';
+import { getAction } from '@samud/engine';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -27,10 +27,10 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
   let profileId: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -123,7 +123,7 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     const [uid] = (
       await su.model('res.users').create({
         name: login,
-        login: `${login}@nexa.test`,
+        login: `${login}@samud.test`,
         company_id: mainCompanyId,
         company_ids: [mainCompanyId],
         group_ids: [{ op: 'set', ids: [groupId!] }],

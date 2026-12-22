@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { ModuleManifest } from '@nexa/engine';
-import { TENANT_HEADER, UID_HEADER } from '@nexa/shared';
+import type { ModuleManifest } from '@samud/engine';
+import { TENANT_HEADER, UID_HEADER } from '@samud/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { EngineService, MODULES } from '../src/engine/engine.service';
@@ -38,12 +38,12 @@ export function delegatedLinesSuite(pgUrl?: string) {
     let url: string;
     let admin: number, employee: number, source: number, order: number, line: number;
     beforeAll(async () => {
-      vi.stubEnv('NEXA_DB', pgUrl ? 'postgres' : 'pglite');
-      if (pgUrl) vi.stubEnv('NEXA_PG_URL', pgUrl);
-      vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-      vi.stubEnv('NEXA_TENANTS', tenant);
-      vi.stubEnv('NEXA_DEV_AUTH', '1');
-      vi.stubEnv('NEXA_MODULES', 'base,version_fixture');
+      vi.stubEnv('SAMUD_DB', pgUrl ? 'postgres' : 'pglite');
+      if (pgUrl) vi.stubEnv('SAMUD_PG_URL', pgUrl);
+      vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+      vi.stubEnv('SAMUD_TENANTS', tenant);
+      vi.stubEnv('SAMUD_DEV_AUTH', '1');
+      vi.stubEnv('SAMUD_MODULES', 'base,version_fixture');
       MODULES.push(fixture);
       try { app = await NestFactory.create(AppModule, { logger: false, abortOnError: false }); }
       finally { MODULES.splice(MODULES.indexOf(fixture), 1); }

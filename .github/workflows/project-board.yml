@@ -15,7 +15,7 @@ jobs:
   sync-project:
     runs-on: ubuntu-latest
     steps:
-      - name: Add new issues and pull requests to Nexa Kanban
+      - name: Add new issues and pull requests to the project board
         if: >-
           (github.event_name == 'issues' &&
             (github.event.action == 'opened' || github.event.action == 'reopened')) ||
@@ -66,7 +66,7 @@ jobs:
           project_id="$(jq -r '.data.user.projectV2.id // empty' <<< "$project_data")"
           status_field_id="$(jq -r '.data.user.projectV2.fields.nodes[] | select(.name == "Status") | .id' <<< "$project_data")"
           if [[ -z "$project_id" || -z "$status_field_id" ]]; then
-            echo "Could not find the Nexa Kanban project or its Status field."
+            echo "Could not find the project board or its Status field."
             exit 1
           fi
 
@@ -105,7 +105,7 @@ jobs:
             local number="$1" kind="$2" status="$3" content_id item_query cursor page item_id has_next option
             option="$(option_id "$status")"
             if [[ -z "$option" ]]; then
-              echo "Could not find Status option '$status' in Nexa Kanban."
+              echo "Could not find Status option '$status' in the project board."
               exit 1
             fi
 
@@ -197,7 +197,7 @@ jobs:
                   remove_label_if_present "$linked_number" status:todo
                   remove_label_if_present "$linked_number" status:doing
                   ensure_label "$linked_number" status:review fbca04
-                done < <(grep -Eio '(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+((dinsorkot-sk/nexa)?#)[0-9]+' <<< "${PR_BODY:-}" | grep -Eo '#[0-9]+' | tr -d '#' | sort -u || true)
+                done < <(grep -Eio '(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+((dinsorkot-sk/samud)?#)[0-9]+' <<< "${PR_BODY:-}" | grep -Eo '#[0-9]+' | tr -d '#' | sort -u || true)
                 ;;
               closed)
                 if [[ "$PR_MERGED" == "true" ]]; then

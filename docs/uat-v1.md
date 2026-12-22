@@ -9,7 +9,7 @@
 
 - No system PostgreSQL or Docker on this machine. Real-PostgreSQL runs use the harness in
   `packages/engine/test/pg/global-setup.ts` (embedded-postgres; CI uses a `postgres:17` service through
-  `NEXA_TEST_PG_URL`). Each tenant gets its own database.
+  `SAMUD_TEST_PG_URL`). Each tenant gets its own database.
 - Web E2E ran against the built API (`node apps/api/dist/main.js`, PGlite) and built web
   (`apps/web/.output/server/index.mjs`), as in CI.
 
@@ -19,11 +19,11 @@
 |---|---|---|
 | Staff flow UAT on real PG | `cd apps/api && pnpm exec vitest run -c vitest.pg.config.ts test/pg/uat-sales-accounting-23.test.ts` | 8 / 8 passed |
 | API real-PG suite | `cd apps/api && pnpm exec vitest run -c vitest.pg.config.ts` | 10 files, 76 passed |
-| API PG-only files (CI list) | `cd apps/api && pnpm exec vitest run test/credit-note-limit-19.test.ts test/postgres.test.ts` | 43 passed, 2 skipped (skips need `NEXA_TEST_PG_URL`) |
+| API PG-only files (CI list) | `cd apps/api && pnpm exec vitest run test/credit-note-limit-19.test.ts test/postgres.test.ts` | 43 passed, 2 skipped (skips need `SAMUD_TEST_PG_URL`) |
 | Engine real-PG suite | `cd packages/engine && pnpm exec vitest run -c vitest.pg.config.ts` | 32 files passed / 2 skipped; 346 passed, 2 skipped (opt-in backup-restore / engine-load probes) |
 | Scheduled jobs | `cd apps/api && pnpm exec vitest run test/scheduler-worker.test.ts` | 6 / 6 passed (PGlite) |
-| Playwright E2E | `pnpm build`, start API + web, `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm --filter @nexa/web test:e2e` | 8 / 8 passed (smoke + staff flow #17) |
-| Full API suite (#162 branch, before merge) | `pnpm --filter @nexa/api test` | 576 passed, 4 skipped, 0 failed |
+| Playwright E2E | `pnpm build`, start API + web, `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm --filter @samud/web test:e2e` | 8 / 8 passed (smoke + staff flow #17) |
+| Full API suite (#162 branch, before merge) | `pnpm --filter @samud/api test` | 576 passed, 4 skipped, 0 failed |
 
 ## Staff flow walked (real PostgreSQL, `test/pg/uat-sales-accounting-23.test.ts`)
 

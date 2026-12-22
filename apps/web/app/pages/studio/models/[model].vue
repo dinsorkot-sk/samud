@@ -12,7 +12,7 @@ const route = useRoute();
 const modelName = computed(() => decodeURIComponent(String(route.params.model ?? '')));
 
 useSeoMeta({
-  title: () => `${modelName.value} — Studio Model Designer — Nexa ERP`,
+  title: () => `${modelName.value} — Studio Model Designer — SAMUD ERP`,
 });
 
 interface StudioFieldItem {

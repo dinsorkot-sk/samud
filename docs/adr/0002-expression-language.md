@@ -10,7 +10,7 @@ and templates are all JS functions today, so a user can't create them from data.
 
 ## Decision
 
-### Layer 1: Nexa Expression (NX-Expr)
+### Layer 1: SAMUD Expression (NX-Expr)
 
 A small DSL that we parse and interpret ourselves (no `eval`, no `Function`).
 

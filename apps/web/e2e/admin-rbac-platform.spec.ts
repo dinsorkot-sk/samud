@@ -7,7 +7,7 @@ import {
   mockSseBus,
   signupTenantViaApi,
   type SignedUpTenant,
-} from './helpers/nexa';
+} from './helpers/samud';
 
 async function selectUiOption(page: Page, trigger: Locator, optionName: string | RegExp): Promise<void> {
   await trigger.click();
@@ -52,7 +52,7 @@ test.describe('Admin Console, RBAC & Platform Control Plane', () => {
     await expect(page.getByText(/Applied th_accounting \(v/)).toBeVisible({ timeout: 20_000 });
 
     // 2. Update company name and optional VAT field (available after th_accounting)
-    const updatedCompanyName = `Nexa E2E Co ${tenant.slug.slice(-4)}`;
+    const updatedCompanyName = `SAMUD E2E Co ${tenant.slug.slice(-4)}`;
     const nameInput = page.getByPlaceholder('Acme Thailand Co., Ltd.');
     await expect(nameInput).toBeEnabled({ timeout: 15_000 });
     await nameInput.fill(updatedCompanyName);

@@ -17,18 +17,18 @@ const metrics: MetricRow[] = [
 <template>
   <div
     role="img"
-    aria-label="Nexa ERP live dashboard preview showing Sales 82%, Stock 64%, VAT OK, WHT OK, and period 11/2569 locked"
+    aria-label="SAMUD ERP live dashboard preview showing Sales 82%, Stock 64%, VAT OK, WHT OK, and period 11/2569 locked"
     class="relative w-full max-w-md border border-cobalt-500/40 bg-default/90 font-mono text-xs shadow-lg backdrop-blur-xs dark:border-cobalt-400/40 dark:bg-cobalt-gray-950/90"
   >
     <div aria-hidden="true">
       <!-- Header bar -->
     <div class="flex items-center justify-between border-b border-cobalt-500/30 px-4 py-2.5 dark:border-cobalt-400/25">
-      <span class="tracking-wide text-toned">NEXA://dashboard</span>
+      <span class="tracking-wide text-toned">SAMUD://dashboard</span>
       <span class="text-[10px] tracking-widest text-cobalt-600 dark:text-cobalt-400">[ LIVE ]</span>
     </div>
 
     <!-- Metrics -->
-    <div class="space-y-3 px-4 py-4 nexa-tabular">
+    <div class="space-y-3 px-4 py-4 samud-tabular">
       <div
         v-for="item in metrics"
         :key="item.label"

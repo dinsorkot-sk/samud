@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   Body, ConflictException, Controller, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Req, UnauthorizedException,
 } from '@nestjs/common';
-import { AccessError, SUPERUSER_ID, userSecurity } from '@nexa/engine';
+import { AccessError, SUPERUSER_ID, userSecurity } from '@samud/engine';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { MAX_LOGIN_LENGTH } from './auth-requests';
@@ -211,7 +211,7 @@ export class PlatformController {
   }
 
   private async authorizePlatformAdmin(req: Request): Promise<void> {
-    if (matchesAdminKey(req.header('x-platform-admin-key'), process.env.NEXA_PLATFORM_ADMIN_KEY)) {
+    if (matchesAdminKey(req.header('x-platform-admin-key'), process.env.SAMUD_PLATFORM_ADMIN_KEY)) {
       return;
     }
     const caller = callerFrom(req);

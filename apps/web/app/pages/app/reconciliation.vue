@@ -9,7 +9,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Payment Reconciliation — Nexa ERP',
+  title: 'Payment Reconciliation — SAMUD ERP',
 });
 
 type Many2OneValue = number | [number, string] | { id?: number; display_name?: string; name?: string } | null | undefined;
@@ -58,7 +58,7 @@ const { t } = useI18n();
 const { canAccessReconciliation } = useStaffRole();
 
 useSeoMeta({
-  title: () => `${t('reconciliation.title')} — Nexa ERP`,
+  title: () => `${t('reconciliation.title')} — SAMUD ERP`,
 });
 
 const loading = ref(true);

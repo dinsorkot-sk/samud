@@ -5,7 +5,7 @@ import {
   injectAuthSession,
   signupTenantViaApi,
   type SignedUpTenant,
-} from './helpers/nexa';
+} from './helpers/samud';
 
 async function selectUiOption(page: Page, trigger: Locator, optionName: string | RegExp): Promise<void> {
   await trigger.click();

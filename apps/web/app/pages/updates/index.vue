@@ -4,8 +4,8 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Updates & Changelog — Nexa ERP',
-  description: 'บันทึกการอัปเดตและพัฒนาการของแพลตฟอร์ม Nexa ERP ตั้งแต่ Engine Core, Thai Starter Packs จนถึง AI Studio Copilot',
+  title: 'Updates & Changelog — SAMUD ERP',
+  description: 'บันทึกการอัปเดตและพัฒนาการของแพลตฟอร์ม SAMUD ERP ตั้งแต่ Engine Core, Thai Starter Packs จนถึง AI Studio Copilot',
 });
 
 interface ChangelogEntry {
@@ -41,7 +41,7 @@ const entries: ChangelogEntry[] = [
     category: 'platform',
     version: 'v1.0.0',
     title: 'v1.0 GA: Website Builder & eCommerce (PromptPay/Omise), Helpdesk, Email Marketing & Production Audit',
-    description: 'เปิดตัว Nexa ERP v1.0.0 GA ครบ 14 Official Thai Starter Packs แบบ Data-only 100% พร้อมร้านค้าออนไลน์ (/shop), ระบบ Helpdesk SLA, แคมเปญอีเมล และรายงานตรวจสอบความปลอดภัย/ประสิทธิภาพพร้อมคู่มือ Production สองภาษา',
+    description: 'เปิดตัว SAMUD ERP v1.0.0 GA ครบ 14 Official Thai Starter Packs แบบ Data-only 100% พร้อมร้านค้าออนไลน์ (/shop), ระบบ Helpdesk SLA, แคมเปญอีเมล และรายงานตรวจสอบความปลอดภัย/ประสิทธิภาพพร้อมคู่มือ Production สองภาษา',
     date: '2026-12-19',
     badge: {
       label: 'Latest · v1.0.0 GA',

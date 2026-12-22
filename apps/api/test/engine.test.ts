@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ButtonService, MailThreadService, ServerActionService } from '@nexa/engine';
-import { errorResponseSchema, TENANT_HEADER, UID_HEADER } from '@nexa/shared';
+import { ButtonService, MailThreadService, ServerActionService } from '@samud/engine';
+import { errorResponseSchema, TENANT_HEADER, UID_HEADER } from '@samud/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { EngineService } from '../src/engine/engine.service';
@@ -26,10 +26,10 @@ const post = (path: string, uid: number | null, body: unknown = {}, tenant?: str
 const errorType = (b: Record<string, unknown>) => errorResponseSchema.parse(b).error.type;
 
 beforeAll(async () => {
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', 't1');
-  vi.stubEnv('NEXA_MODULES', 'base');
-  vi.stubEnv('NEXA_DEV_AUTH', '1');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', 't1');
+  vi.stubEnv('SAMUD_MODULES', 'base');
+  vi.stubEnv('SAMUD_DEV_AUTH', '1');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());

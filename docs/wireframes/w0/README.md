@@ -1,4 +1,4 @@
-# W0: Nexa ERP SaaS Wireframes & UI Architecture
+# W0: SAMUD ERP SaaS Wireframes & UI Architecture
 
 Status: Design spec (pre-W1), split by domain/phase according to our agreed plan (`W1`–`W7` + `S1` SaaS Public & Tenant Onboarding), aligned with [nuxt-ui-templates/saas](https://github.com/nuxt-ui-templates/saas).
 Target UI library: **Nuxt 4 + Nuxt UI (`@nuxt/ui` v4.12.0) + `@nuxt/content`** — use Nuxt UI components directly without custom wrapper layers.
@@ -18,7 +18,7 @@ Theme preset: https://ui.nuxt.com/theme?doc=ddTfbpswFAbwV0FHqrRKxDo--A_mcrvaxaRJ
 
 ## Core Principles
 
-1. **Dual-surface SaaS Architecture:** Public marketing & onboarding (`public` / `auth` layouts on root domain `nexa.app`) separate cleanly from the tenant ERP workspace (`app` layout on `acme.nexa.app` or `/app`).
+1. **Dual-surface SaaS Architecture:** Public marketing & onboarding (`public` / `auth` layouts on root domain `samud.app`) separate cleanly from the tenant ERP workspace (`app` layout on `acme.samud.app` or `/app`).
 2. **Metadata-driven Workspace:** Never hard-code business modules (Sales, Invoices, Payments) in `apps/web` or engine. Menus come from `GET /api/ui/menus`, views from `GET /api/ui/view/:model/:type`, buttons from `POST /api/ui/buttons/:model`.
 3. **Backend-enforced Security:** ACLs (`ir.model.access`), Record Rules (`ir.rule`), Field `groups`/`writeGroups`, and Transition guards are enforced by `apps/api`. Frontend permissions only shape UX (hide/disable/readonly).
-4. **SaaS Tenant Lifecycle (`S1`):** Resolve `tenant` from subdomain (`acme.nexa.app` → `acme`) with fallback for `localhost`; support `/signup` (`POST /api/platform/signup`) with plan selection and `active`/`suspended` tenant status guard.
+4. **SaaS Tenant Lifecycle (`S1`):** Resolve `tenant` from subdomain (`acme.samud.app` → `acme`) with fallback for `localhost`; support `/signup` (`POST /api/platform/signup`) with plan selection and `active`/`suspended` tenant status guard.

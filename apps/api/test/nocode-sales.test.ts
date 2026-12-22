@@ -14,7 +14,7 @@ import 'reflect-metadata';
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { SchedulerService } from '@nexa/engine';
+import { SchedulerService } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -126,10 +126,10 @@ const year = () => today().slice(0, 4);
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', TENANT);
-  vi.stubEnv('NEXA_MODULES', 'base,mail,report');
-  vi.stubEnv('NEXA_BUS_HEARTBEAT_MS', '100');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', TENANT);
+  vi.stubEnv('SAMUD_MODULES', 'base,mail,report');
+  vi.stubEnv('SAMUD_BUS_HEARTBEAT_MS', '100');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -151,7 +151,7 @@ describe('T33 no-code Sales app, built over HTTP by an administrator', { timeout
   it('sets up companies, sales users and master data through the generic API', async () => {
     const [company] = await searchRead('res.company', [], ['id', 'currency_id']);
     ids.companyA = company!.id as number;
-    ids.companyB = await create('res.company', { name: 'Nexa Sales B' });
+    ids.companyB = await create('res.company', { name: 'SAMUD Sales B' });
     const usd = await ok('model/res.currency/search_read', { domain: [['name', '=', 'USD']], fields: ['id', 'active'], context: { activeTest: false } });
     ids.usd = ((usd.records as Json[])[0]!).id as number;
     await ok('model/res.currency/write', { ids: [ids.usd], values: { active: true } });

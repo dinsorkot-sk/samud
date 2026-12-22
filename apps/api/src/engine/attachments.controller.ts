@@ -4,7 +4,7 @@ import {
 import {
   AccessError, AttachmentService, checkRecordRules, ensureServiceTables, MissingRecordError,
   type Env, type SqlDriver,
-} from '@nexa/engine';
+} from '@samud/engine';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { EngineService } from './engine.service';

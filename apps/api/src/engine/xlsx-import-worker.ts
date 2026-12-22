@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { DATA_TRANSFER_LIMITS as limits, ValidationError } from '@nexa/engine';
+import { DATA_TRANSFER_LIMITS as limits, ValidationError } from '@samud/engine';
 import { CFB, SSF, read, utils, type CellObject, type WorkSheet } from 'xlsx';
 
 const MAX_XLSX_BYTES = 5 * 1024 * 1024;

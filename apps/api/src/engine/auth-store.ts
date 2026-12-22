@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
-import type { SchemaLockableSqlDriver, SqlDriver } from '@nexa/engine';
+import type { SchemaLockableSqlDriver, SqlDriver } from '@samud/engine';
 
 export interface AuthKey {
   /** Identifier for selecting an externally configured key. Database rows never contain the key itself. */
@@ -19,14 +19,14 @@ function subkey(key: AuthKey, usage: 'encrypt' | 'digest'): Buffer {
   if (!key.id || key.id.length > 64 || /[^A-Za-z0-9_-]/.test(key.id) || key.secret.byteLength !== 32) {
     throw new RangeError('Invalid authentication key configuration');
   }
-  return Buffer.from(hkdfSync('sha256', key.secret, 'nexa-auth-v1', usage, 32));
+  return Buffer.from(hkdfSync('sha256', key.secret, 'samud-auth-v1', usage, 32));
 }
 
 function authContext(key: AuthKey, tenant: string, purpose: string, subject: string): string {
   if (!/^[a-z0-9]/.test(tenant) || tenant.length > 63 || /[^a-z0-9_-]/.test(tenant) || !subject || subject.length > 256) {
     throw new RangeError('Invalid authentication context');
   }
-  return JSON.stringify(['nexa-auth-v1', key.id, tenant, purpose, subject]);
+  return JSON.stringify(['samud-auth-v1', key.id, tenant, purpose, subject]);
 }
 
 export function generateAuthSecret(): string {

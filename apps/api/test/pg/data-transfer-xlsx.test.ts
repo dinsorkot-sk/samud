@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import type { ModuleManifest } from '@nexa/engine';
+import type { ModuleManifest } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { CFB } from 'xlsx';
 import { AppModule } from '../../src/app.module';
@@ -82,12 +82,12 @@ async function login(tenant: string, username: string, password: string): Promis
 beforeAll(async () => {
   if (!databaseUrl) throw new Error('PostgreSQL test harness did not provide an isolated server');
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DB', 'postgres');
-  vi.stubEnv('NEXA_PG_URL', databaseUrl);
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', `${tenantA},${tenantB}`);
-  vi.stubEnv('NEXA_DEV_AUTH', '0');
-  vi.stubEnv('NEXA_MODULES', 'base,xlsx_pg');
+  vi.stubEnv('SAMUD_DB', 'postgres');
+  vi.stubEnv('SAMUD_PG_URL', databaseUrl);
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', `${tenantA},${tenantB}`);
+  vi.stubEnv('SAMUD_DEV_AUTH', '0');
+  vi.stubEnv('SAMUD_MODULES', 'base,xlsx_pg');
   MODULES.push(fixture);
   try { app = await NestFactory.create(AppModule, { logger: false, abortOnError: false }); }
   finally { MODULES.splice(MODULES.indexOf(fixture), 1); }

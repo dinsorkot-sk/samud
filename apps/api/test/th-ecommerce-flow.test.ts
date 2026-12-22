@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
@@ -35,11 +35,11 @@ describe('th_ecommerce V10-T1 pack + payment connectors flow', { timeout: 120_00
   };
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
-    vi.stubEnv('NEXA_DEV_AUTH', '1');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
+    vi.stubEnv('SAMUD_DEV_AUTH', '1');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -76,21 +76,21 @@ describe('th_ecommerce V10-T1 pack + payment connectors flow', { timeout: 120_00
 
     [uidUserA] = (await su.model('res.users').create({
       name: 'Shop Staff A',
-      login: 'shop.user.a@nexa.test',
+      login: 'shop.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [ecomUserGroupId!] }],
     })).ids;
     [uidManagerA] = (await su.model('res.users').create({
       name: 'Shop Manager A',
-      login: 'shop.mgr.a@nexa.test',
+      login: 'shop.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [ecomManagerGroupId!] }],
     })).ids;
     [uidManagerB] = (await su.model('res.users').create({
       name: 'Shop Manager B',
-      login: 'shop.mgr.b@nexa.test',
+      login: 'shop.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [ecomManagerGroupId!] }],

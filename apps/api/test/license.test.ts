@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { generateKeyPairSync } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { SUPERUSER_ID } from '@nexa/engine';
+import { SUPERUSER_ID } from '@samud/engine';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,11 +46,11 @@ async function request(
 }
 
 beforeAll(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'nexa-license-test-'));
+  dataDir = await mkdtemp(join(tmpdir(), 'samud-license-test-'));
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', dataDir);
-  vi.stubEnv('NEXA_TENANTS', 'default');
-  vi.stubEnv('NEXA_LICENSE_PUBLIC_KEY', PUBLIC_PEM);
+  vi.stubEnv('SAMUD_DATA_DIR', dataDir);
+  vi.stubEnv('SAMUD_TENANTS', 'default');
+  vi.stubEnv('SAMUD_LICENSE_PUBLIC_KEY', PUBLIC_PEM);
 
   app = await NestFactory.create(AppModule, { logger: false });
   await app.listen(0, '127.0.0.1');
@@ -78,7 +78,7 @@ afterAll(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
-describe('Nexa Ed25519 Licensing & Entitlements', () => {
+describe('SAMUD Ed25519 Licensing & Entitlements', () => {
   it('signs and verifies an NX1 license key offline and rejects tampered keys', () => {
     const payload: LicensePayload = {
       licenseId: 'lic_unit_1',

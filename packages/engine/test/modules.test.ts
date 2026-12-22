@@ -125,7 +125,7 @@ describe('module service', () => {
   });
 
   it('upgrade runs migrate hooks in order, re-loads data, respects noUpdate, drops stale data', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'nexa-mod-'));
+    const dir = await mkdtemp(join(tmpdir(), 'samud-mod-'));
     try {
       const v1 = new PgliteTenantManager({ rootDir: dir, catalog: new ModuleCatalog([base()]) });
       const h1 = await v1.create('up', ['base']);
@@ -245,7 +245,7 @@ describe('module service', () => {
 });
 
 const withDir = async (fn: (dir: string) => Promise<void>) => {
-  const dir = await mkdtemp(join(tmpdir(), 'nexa-mod-'));
+  const dir = await mkdtemp(join(tmpdir(), 'samud-mod-'));
   try { await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
 };
 const diskManager = (dir: string, mods: ModuleManifest[], warnings?: ModuleWarning[]) => {

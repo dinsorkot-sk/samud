@@ -109,7 +109,7 @@ function openTransferModal(mode: 'import' | 'export'): void {
 const exporting = ref(false);
 
 useSeoMeta({
-  title: () => `${actionMeta.value?.name || actionXmlId.value} — Nexa ERP`,
+  title: () => `${actionMeta.value?.name || actionXmlId.value} — SAMUD ERP`,
 });
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;

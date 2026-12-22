@@ -250,7 +250,7 @@ export function compileLifecycle(registry: Registry, row: LifecycleRow, strict: 
 export function buildIndex(
   registry: Registry,
   rows: readonly LifecycleRow[],
-  warn: (message: string) => void = (m) => console.warn(`[nexa] ${m}`),
+  warn: (message: string) => void = (m) => console.warn(`[samud] ${m}`),
   dateLockRows: readonly DateLockRow[] = [],
   fieldLockRows: readonly FieldLockRow[] = [],
 ): PolicyIndex {

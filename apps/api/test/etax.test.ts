@@ -32,14 +32,14 @@ function validTaxInvoiceInput(overrides: Partial<EtaxInvoiceInput> = {}): EtaxIn
     issueDate: '2026-05-15',
     currencyCode: 'THB',
     seller: {
-      name: 'บริษัท เน็กซ่า เทคโนโลยี จำกัด',
+      name: 'บริษัท สมุด เทคโนโลยี จำกัด',
       taxId: VALID_SELLER_TAX_ID,
       branchCode: '00000',
       street: '123 ถนนสุขุมวิท',
       city: 'กรุงเทพมหานคร',
       postalCode: '10110',
       countryCode: 'TH',
-      email: 'billing@nexa.co.th',
+      email: 'billing@samud.co.th',
     },
     buyer: {
       name: 'บริษัท สยาม คอมเมิร์ซ & ซัพพลาย จำกัด',
@@ -210,10 +210,10 @@ describe('EtaxController HTTP integration', () => {
 
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', 'etax_t1');
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', 'etax_t1');
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     app = await NestFactory.create(EtaxTestModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
@@ -276,7 +276,7 @@ describe('EtaxController HTTP integration', () => {
     // Configure seller company partner Tax ID, THB currency, and buyer partners
     const freshSu = (await engine.tenant('etax_t1')).env({ uid: 1 });
     const [company] = await freshSu.model('res.company').browse([companyId!]).read(['partner_id']);
-    await freshSu.model('res.company').browse([companyId!]).write({ name: 'บริษัท เน็กซ่า จำกัด' });
+    await freshSu.model('res.company').browse([companyId!]).write({ name: 'บริษัท สมุด จำกัด' });
     await freshSu.model('res.partner').browse([company!.partner_id as number]).write({
       vat: VALID_SELLER_TAX_ID,
       street: '100 Sukhumvit Rd',

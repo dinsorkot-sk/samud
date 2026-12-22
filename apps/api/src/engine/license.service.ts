@@ -51,7 +51,7 @@ export interface EffectiveLicense {
 const LICENSE_PREFIX = 'NX1';
 
 /**
- * Signs a Nexa license payload into an offline-verifiable `NX1.<payload>.<sig>` token.
+ * Signs a SAMUD license payload into an offline-verifiable `NX1.<payload>.<sig>` token.
  */
 export function signLicenseKey(payload: LicensePayload, privateKeyPem: string): string {
   const validated = licensePayloadSchema.parse(payload);
@@ -68,14 +68,14 @@ export function verifyLicenseKey(token: string, publicKeyPem: string): LicensePa
   const trimmed = token.trim();
   const parts = trimmed.split('.');
   if (parts.length !== 3 || parts[0] !== LICENSE_PREFIX || !parts[1] || !parts[2]) {
-    throw new Error('Invalid Nexa license key format');
+    throw new Error('Invalid SAMUD license key format');
   }
 
   const signingInput = `${parts[0]}.${parts[1]}`;
   const signature = Buffer.from(parts[2], 'base64url');
   const valid = verify(null, Buffer.from(signingInput, 'utf8'), createPublicKey(publicKeyPem), signature);
   if (!valid) {
-    throw new Error('Invalid Nexa license key signature');
+    throw new Error('Invalid SAMUD license key signature');
   }
 
   const decoded = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as unknown;
@@ -109,7 +109,7 @@ export class LicenseService {
   }
 
   getPublicKeyPem(): string | null {
-    const raw = process.env.NEXA_LICENSE_PUBLIC_KEY?.trim();
+    const raw = process.env.SAMUD_LICENSE_PUBLIC_KEY?.trim();
     if (!raw) return null;
     return raw.replace(/\\n/g, '\n');
   }
@@ -117,7 +117,7 @@ export class LicenseService {
   async activateKey(key: string): Promise<EffectiveLicense> {
     const publicKey = this.getPublicKeyPem();
     if (!publicKey) {
-      throw new Error('NEXA_LICENSE_PUBLIC_KEY is not configured on this server');
+      throw new Error('SAMUD_LICENSE_PUBLIC_KEY is not configured on this server');
     }
     const payload = verifyLicenseKey(key, publicKey);
     const trimmed = key.trim();
@@ -141,7 +141,7 @@ export class LicenseService {
   }
 
   resolveForTenant(tenantSlug: string, now = new Date()): EffectiveLicense {
-    const activeKey = process.env.NEXA_LICENSE_KEY?.trim() || this.cachedKey;
+    const activeKey = process.env.SAMUD_LICENSE_KEY?.trim() || this.cachedKey;
     const publicKey = this.getPublicKeyPem();
 
     if (activeKey && publicKey) {

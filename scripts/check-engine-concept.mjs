@@ -17,7 +17,7 @@ const RULES = [
   { name: 'pack-specific identifier', re: /['"`]th_(accounting|sales|crm|purchasing|inventory|hr|payroll|project|pos|mrp)['"`]/ },
 ];
 
-const ALLOW_MARKER = 'nexa-concept-allow';
+const ALLOW_MARKER = 'samud-concept-allow';
 
 function walk(dir) {
   const out = [];

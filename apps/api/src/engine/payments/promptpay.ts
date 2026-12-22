@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexa/engine';
+import { ValidationError } from '@samud/engine';
 
 export interface PromptPayPayloadInput {
   /** 10-digit Thai mobile number (e.g. 0812345678) or 13-digit Tax ID / National ID */

@@ -8,7 +8,7 @@ Scope: the first vertical in [team/BRIEF.md](../team/BRIEF.md). Odoo is a concep
 No jurisdiction is selected yet, so nothing here is a statutory-compliance claim.
 
 > Note (generic engine & starter packs): the earlier T30 engine modules (`uom`, `product`, `account_core`)
-> were removed from `@nexa/engine`. `apps/api/test/nocode-sales.test.ts` now models products and taxes via
+> were removed from `@samud/engine`. `apps/api/test/nocode-sales.test.ts` now models products and taxes via
 > Studio models, and production business content lives in the data-only starter packs
 > (`th-accounting`, `th-product`, `th-inventory`, `th-sales`, `th-purchasing`, `th-crm`) in `apps/api/packs/`
 > (see the v0.5 baseline table below).
@@ -27,9 +27,9 @@ not through the HTTP surface a tenant administrator uses · **Gap** = missing or
 | T3a + T3b (Thailand) over HTTP, real PostgreSQL | `apps/api`: `pnpm test:pg` | 12 passed |
 | Sales proof over HTTP, PGlite | `apps/api`: `npx vitest run test/nocode-sales.test.ts` | 15 passed, 1 todo (GAP-ACT-1) |
 
-Environment notes: the API suite needs `turbo run build --filter=@nexa/api^...` first (`@nexa/engine`
+Environment notes: the API suite needs `turbo run build --filter=@samud/api^...` first (`@samud/engine`
 resolves to `dist`). The PostgreSQL suites skip silently unless `@embedded-postgres/linux-x64`'s
-`postinstall` (symlink hydration) has run, or `NEXA_TEST_PG_URL` is set; pnpm blocks that script by
+`postinstall` (symlink hydration) has run, or `SAMUD_TEST_PG_URL` is set; pnpm blocks that script by
 default. The repository declares Node 26; these runs used Node 24.
 
 ## Workflow steps
@@ -68,7 +68,7 @@ default. The repository declares Node 26; these runs used Node 24.
 | ID | Status on `ea47369` | Pointer |
 |---|---|---|
 | GAP-ACT-1 | Closed: `mail_template` and `report` server actions work via single `ir.button` records | `packages/engine/src/services/actions.ts`; `apps/api/test/nocode-sales.test.ts` |
-| GAP-CRON-1 | Closed: `SchedulerWorker` calls `SchedulerService.runDue` per tenant when `NEXA_SCHEDULER=1` | `apps/api/src/engine/scheduler.worker.ts`; `test/scheduler-worker.test.ts` |
+| GAP-CRON-1 | Closed: `SchedulerWorker` calls `SchedulerService.runDue` per tenant when `SAMUD_SCHEDULER=1` | `apps/api/src/engine/scheduler.worker.ts`; `test/scheduler-worker.test.ts` |
 | GAP-AUTH-1 | Closed (T11): admin set/reset password and self-service change over HTTP; emailed invite still open | `engine.controller.ts` `auth/password`, `auth/users/:id/password`; `test/auth.test.ts` |
 | GAP-MAIL-2 | Open. Template queue is Settings-only | `packages/engine/src/mail/template.ts` `queue` |
 | GAP-REL-2 | Closed: onchange follows relations | `packages/engine/src/orm/recordset.ts` `onchange`; `apps/api/test/nocode-sales.test.ts` |
@@ -96,7 +96,7 @@ default. The repository declares Node 26; these runs used Node 24.
 
 > Baseline refresh (`V05-T1`). Reflects `apps/api/packs/`, `apps/web/app/pages/`, `apps/api/src/engine/`, and `packages/engine/src/` as of 2026-12-06. Percentages are functional scope estimates against Odoo 18 Community.
 
-| Module / Area | Nexa Surface (observed) | Est. % vs Odoo 18 CE | Key Gaps (target version) |
+| Module / Area | SAMUD Surface (observed) | Est. % vs Odoo 18 CE | Key Gaps (target version) |
 |---|---|---|---|
 | Engine Core (ORM, ACL, Rules, Workflow, NX-Expr) | `packages/engine/src/`: metadata ORM, domain compiler, QuickJS `NX-Expr`, ACL/record rules, lifecycle/transitions, `ir.cron`, `ir.automation`, `ir.actions.server`, `ir.button` (`lock_records`), `read_group` | ~55% | Scheduled/automation depth, report/print designer, FIFO/AVCO generic primitives (v0.6–v0.7) |
 | Dynamic UI & Studio | `apps/web/app/`: List, Kanban, Pivot, Graph, Form views; `/studio/models`, `/studio/views`, `/studio/copilot`, `/studio/marketplace`; Command Palette, Chatter, Attachments | ~50% | Custom report designer, offline POS view type, website builder (v0.7, v0.9, v1.0) |

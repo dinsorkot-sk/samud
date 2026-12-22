@@ -4,7 +4,7 @@ import {
   applyPacks,
   injectAuthSession,
   signupTenantViaApi,
-} from './helpers/nexa';
+} from './helpers/samud';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000';
 
@@ -93,7 +93,7 @@ test.describe('1. App Shell & UX (Real API)', () => {
       request,
       tenant.accessToken,
       '/api/model/res.company/create',
-      { values: { name: 'Nexa Branch Co., Ltd.' } },
+      { values: { name: 'SAMUD Branch Co., Ltd.' } },
     );
     const secondCompanyId = secondCompany.ids[0]!;
     await apiPostJson(
@@ -135,24 +135,24 @@ test.describe('1. App Shell & UX (Real API)', () => {
       .filter({ hasText: /Primary HQ Co\., Ltd\.|Company #/i })
       .first();
     await expect(companyTrigger).toBeVisible({ timeout: 15_000 });
-    await selectDropdownOption(page, companyTrigger, /Nexa Branch Co\., Ltd\./i);
+    await selectDropdownOption(page, companyTrigger, /SAMUD Branch Co\., Ltd\./i);
 
     await expect.poll(async () => {
       const cookies = await page.context().cookies(BASE_URL);
-      return cookies.find((c) => c.name === 'nexa_company_id')?.value;
+      return cookies.find((c) => c.name === 'samud_company_id')?.value;
     }).toBe(String(secondCompanyId));
     // the home card names the company (Sprint 1) instead of its id
-    await expect(page.getByText('Active company: Nexa Branch Co., Ltd.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Active company: SAMUD Branch Co., Ltd.', { exact: false })).toBeVisible();
 
     // Switch back to primary company
-    const switchedTrigger = page.locator('button').filter({ hasText: /Nexa Branch Co\., Ltd\./i }).first();
+    const switchedTrigger = page.locator('button').filter({ hasText: /SAMUD Branch Co\., Ltd\./i }).first();
     await selectDropdownOption(page, switchedTrigger, /Primary HQ Co\., Ltd\./i);
     await expect.poll(async () => {
       const cookies = await page.context().cookies(BASE_URL);
-      return cookies.find((c) => c.name === 'nexa_company_id')?.value;
+      return cookies.find((c) => c.name === 'samud_company_id')?.value;
     }).toBe(String(tenant.companyId));
 
-    // 1.3 Locale Switcher (EN <-> TH updates nexa_locale cookie & UI labels)
+    // 1.3 Locale Switcher (EN <-> TH updates samud_locale cookie & UI labels)
     const localeBtn = page.getByRole('button', { name: 'Switch language' });
     await expect(localeBtn).toBeVisible();
     await expect(localeBtn).toContainText('EN');
@@ -162,7 +162,7 @@ test.describe('1. App Shell & UX (Real API)', () => {
 
     await expect.poll(async () => {
       const cookies = await page.context().cookies(BASE_URL);
-      return cookies.find((c) => c.name === 'nexa_locale')?.value;
+      return cookies.find((c) => c.name === 'samud_locale')?.value;
     }).toBe('th');
     await expect(localeBtn).toContainText('TH');
     await expect(page.getByRole('heading', { name: 'Studio-First Workspace' })).toBeHidden();
@@ -172,7 +172,7 @@ test.describe('1. App Shell & UX (Real API)', () => {
     await page.getByRole('menuitem', { name: /English \(EN\)/ }).click();
     await expect.poll(async () => {
       const cookies = await page.context().cookies(BASE_URL);
-      return cookies.find((c) => c.name === 'nexa_locale')?.value;
+      return cookies.find((c) => c.name === 'samud_locale')?.value;
     }).toBe('en');
     await expect(page.getByRole('heading', { name: 'Studio-First Workspace' })).toBeVisible();
 
@@ -418,7 +418,7 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
     await fileInput.setInputFiles({
       name: 'e2e-spec-doc.txt',
       mimeType: 'text/plain',
-      buffer: Buffer.from('Hello from Nexa E2E attachment test'),
+      buffer: Buffer.from('Hello from SAMUD E2E attachment test'),
     });
     await expect(page.getByText('e2e-spec-doc.txt', { exact: true })).toBeVisible({ timeout: 10_000 });
 

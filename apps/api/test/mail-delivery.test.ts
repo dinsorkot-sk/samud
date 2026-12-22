@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { MailThreadService } from '@nexa/engine';
+import { MailThreadService } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { EngineService } from '../src/engine/engine.service';
@@ -20,8 +20,8 @@ async function post(path: string, body?: unknown, uid = adminId) {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      'X-Nexa-Tenant': TENANT,
-      'X-Nexa-Uid': String(uid),
+      'X-Samud-Tenant': TENANT,
+      'X-Samud-Uid': String(uid),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -31,10 +31,10 @@ async function post(path: string, body?: unknown, uid = adminId) {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', TENANT);
-  vi.stubEnv('NEXA_MODULES', 'base,mail');
-  vi.stubEnv('NEXA_DEV_AUTH', '1');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', TENANT);
+  vi.stubEnv('SAMUD_MODULES', 'base,mail');
+  vi.stubEnv('SAMUD_DEV_AUTH', '1');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -150,17 +150,17 @@ describe('mail delivery and inbound aliases', () => {
   });
 
   it('routes a trusted envelope alias exactly once and records an internal email note', async () => {
-    const alias = 'orders@nexa.example.test';
+    const alias = 'orders@samud.example.test';
     const mapping = await post('mail/aliases', {
       alias, model: 'res.partner', recordId: partnerId,
     }, adminId);
     expect(mapping.status).toBe(201);
     expect((await post('mail/aliases', {
-      alias: 'orders+unknown@nexa.example.test', model: 'res.partner', recordId: partnerId,
+      alias: 'orders+unknown@samud.example.test', model: 'res.partner', recordId: partnerId,
     }, memberId)).status).toBe(403);
 
     const input = {
-      alias: ' ORDERS@NEXA.EXAMPLE.TEST ',
+      alias: ' ORDERS@SAMUD.EXAMPLE.TEST ',
       messageId: '<upstream-message-42@example.test>',
       from: 'outside@example.test',
       subject: 'Re: Order',
@@ -184,14 +184,14 @@ describe('mail delivery and inbound aliases', () => {
     expect(messages.filter((message) => message.body.includes('Please review this order'))).toHaveLength(1);
     expect((await post('mail/inbound', {
       ...input,
-      alias: 'other@nexa.example.test',
+      alias: 'other@samud.example.test',
       messageId: '<upstream-message-43@example.test>',
     }, adminId)).status).toBe(422);
   });
 
   it('does not let aliases route to documents the authenticated administrator cannot write', async () => {
     const result = await post('mail/aliases', {
-      alias: 'missing@nexa.example.test', model: 'res.partner', recordId: 2_000_000_000,
+      alias: 'missing@samud.example.test', model: 'res.partner', recordId: 2_000_000_000,
     }, adminId);
     expect(result.status).toBe(403);
   });

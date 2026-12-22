@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { PgliteTenantManager, SchedulerService, SUPERUSER_ID } from '@nexa/engine';
+import { PgliteTenantManager, SchedulerService, SUPERUSER_ID } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { loadEngineConfig } from '../src/engine/config';
@@ -9,16 +9,16 @@ import { EngineService } from '../src/engine/engine.service';
 import { SchedulerWorker } from '../src/engine/scheduler.worker';
 
 describe('scheduler config', () => {
-  it('is off unless NEXA_SCHEDULER=1 and validates the interval', () => {
+  it('is off unless SAMUD_SCHEDULER=1 and validates the interval', () => {
     expect(loadEngineConfig({}).schedulerIntervalMs).toBeNull();
-    expect(loadEngineConfig({ NEXA_SCHEDULER: '0' }).schedulerIntervalMs).toBeNull();
-    expect(loadEngineConfig({ NEXA_SCHEDULER: '1' }).schedulerIntervalMs).toBe(60_000);
-    expect(loadEngineConfig({ NEXA_SCHEDULER: '1', NEXA_SCHEDULER_INTERVAL_MS: '500' }).schedulerIntervalMs).toBe(500);
-    expect(() => loadEngineConfig({ NEXA_SCHEDULER: 'yes' })).toThrow(/NEXA_SCHEDULER/);
-    expect(() => loadEngineConfig({ NEXA_SCHEDULER: '1', NEXA_SCHEDULER_INTERVAL_MS: '5' })).toThrow(/INTERVAL/);
+    expect(loadEngineConfig({ SAMUD_SCHEDULER: '0' }).schedulerIntervalMs).toBeNull();
+    expect(loadEngineConfig({ SAMUD_SCHEDULER: '1' }).schedulerIntervalMs).toBe(60_000);
+    expect(loadEngineConfig({ SAMUD_SCHEDULER: '1', SAMUD_SCHEDULER_INTERVAL_MS: '500' }).schedulerIntervalMs).toBe(500);
+    expect(() => loadEngineConfig({ SAMUD_SCHEDULER: 'yes' })).toThrow(/SAMUD_SCHEDULER/);
+    expect(() => loadEngineConfig({ SAMUD_SCHEDULER: '1', SAMUD_SCHEDULER_INTERVAL_MS: '5' })).toThrow(/INTERVAL/);
     expect(loadEngineConfig({}).transientRetentionMs).toBeNull();
-    expect(loadEngineConfig({ NEXA_TRANSIENT_RETENTION_SECONDS: '3600' }).transientRetentionMs).toBe(3_600_000);
-    expect(() => loadEngineConfig({ NEXA_TRANSIENT_RETENTION_SECONDS: '0' })).toThrow(/RETENTION/);
+    expect(loadEngineConfig({ SAMUD_TRANSIENT_RETENTION_SECONDS: '3600' }).transientRetentionMs).toBe(3_600_000);
+    expect(() => loadEngineConfig({ SAMUD_TRANSIENT_RETENTION_SECONDS: '0' })).toThrow(/RETENTION/);
   });
 });
 
@@ -29,7 +29,7 @@ it('vacuum deletes only expired transient records on scheduler ticks', async () 
   ] });
   const handle = await manager.open('vacuum');
   const worker = new SchedulerWorker({
-    config: loadEngineConfig({ NEXA_TENANTS: 'vacuum', NEXA_TRANSIENT_RETENTION_SECONDS: '3600' }),
+    config: loadEngineConfig({ SAMUD_TENANTS: 'vacuum', SAMUD_TRANSIENT_RETENTION_SECONDS: '3600' }),
     tenant: async () => handle,
   } as Pick<EngineService, 'config' | 'tenant'> as EngineService);
   try {
@@ -73,11 +73,11 @@ describe('scheduler worker (GAP-CRON-1)', () => {
   }
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', 'alpha,beta');
-    vi.stubEnv('NEXA_MODULES', 'base');
-    vi.stubEnv('NEXA_SCHEDULER', '1');
-    vi.stubEnv('NEXA_SCHEDULER_INTERVAL_MS', '100');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', 'alpha,beta');
+    vi.stubEnv('SAMUD_MODULES', 'base');
+    vi.stubEnv('SAMUD_SCHEDULER', '1');
+    vi.stubEnv('SAMUD_SCHEDULER_INTERVAL_MS', '100');
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.init();
     engine = app.get(EngineService);

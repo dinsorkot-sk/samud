@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { MailTransport, SqlDriver } from '@nexa/engine';
+import type { MailTransport, SqlDriver } from '@samud/engine';
 import type { AuthKeyRing } from './auth-config';
 import { openAuthValue, sealAuthValue, type AuthKey } from './auth-store';
 
@@ -78,10 +78,10 @@ export async function deliverOneInvitation(
     // The configured origin and emitted fragment are URL-encoded. Escape attribute delimiters for HTML.
     const href = link.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
     await transport.deliver({
-      messageId: '<nexa-invite-' + job.invitation_id + '@nexa.invalid>',
+      messageId: '<samud-invite-' + job.invitation_id + '@samud.invalid>',
       recipients: [job.email],
-      subject: 'Your Nexa invitation',
-      bodyHtml: '<p>You have been invited to Nexa. <a href="' + href + '">Accept invitation</a>. The link expires after 24 hours.</p>',
+      subject: 'Your SAMUD invitation',
+      bodyHtml: '<p>You have been invited to SAMUD. <a href="' + href + '">Accept invitation</a>. The link expires after 24 hours.</p>',
     });
     sent = true;
   } catch {

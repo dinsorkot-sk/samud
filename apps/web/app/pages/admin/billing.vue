@@ -5,7 +5,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Plan & Billing — Nexa ERP',
+  title: 'Plan & Billing — SAMUD ERP',
 });
 
 interface LicenseInfo {
