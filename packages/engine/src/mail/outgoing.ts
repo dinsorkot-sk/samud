@@ -69,7 +69,7 @@ export async function enqueueOutgoingMail(env: Env, input: OutgoingMailInput): P
         VALUES ($1, $2, $3, $2, $4, $5, 'pending', 0, now())
         ON CONFLICT (message_id, recipient_key) DO UPDATE SET message_id = EXCLUDED.message_id
         RETURNING id`,
-      params: [input.messageId, recipient, `<${randomUUID()}@nexa.local>`, input.subject, input.bodyHtml],
+      params: [input.messageId, recipient, `<${randomUUID()}@samud.local>`, input.subject, input.bodyHtml],
     });
     if (!rows[0]) throw new Error('Outgoing mail queue insert returned no row');
     ids.push(Number(rows[0].id));

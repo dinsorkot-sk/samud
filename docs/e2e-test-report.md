@@ -1,4 +1,4 @@
-# Nexa ERP — Playwright E2E Test Report
+# SAMUD ERP — Playwright E2E Test Report
 
 ## 1. Executive Summary
 
@@ -14,7 +14,7 @@
 | **Total Duration** | **4m 51s** (`291.4s`, `--workers=1`) |
 | **TypeScript Check (`apps/web/e2e/`)** | **PASS** (0 errors) |
 | **Engine Concept Gate (`pnpm check:concept`)** | **PASS** (`no business logic found in packages/engine`) |
-| **Environment** | Windows 11 · Node `v26.14.0` · pnpm `10.15.1` · Playwright `1.65.2` (Chromium) · NestJS API (`127.0.0.1:3001`, PGlite, `NEXA_MODULES=base`) · Nuxt Built Web (`127.0.0.1:3010`) |
+| **Environment** | Windows 11 · Node `v26.14.0` · pnpm `10.15.1` · Playwright `1.65.2` (Chromium) · NestJS API (`127.0.0.1:3001`, PGlite, `SAMUD_MODULES=base`) · Nuxt Built Web (`127.0.0.1:3010`) |
 
 ### Summary by Spec File
 
@@ -41,8 +41,8 @@
 pnpm build
 
 # 2. Typecheck E2E specs
-pnpm --filter @nexa/web exec tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck --types node `
-  e2e/helpers/nexa.ts e2e/smoke.spec.ts e2e/staff-flow.spec.ts `
+pnpm --filter @samud/web exec tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck --types node `
+  e2e/helpers/samud.ts e2e/smoke.spec.ts e2e/staff-flow.spec.ts `
   e2e/public-auth-portal.spec.ts e2e/studio-builder.spec.ts `
   e2e/admin-rbac-platform.spec.ts e2e/workspace-erp-flows.spec.ts
 
@@ -72,7 +72,7 @@ try {
   $env:PLAYWRIGHT_BASE_URL = 'http://127.0.0.1:3010'
   $env:PLAYWRIGHT_HTML_OPEN = 'never'
   $env:PLAYWRIGHT_JSON_OUTPUT_NAME = 'test-results/results.json'
-  pnpm --filter @nexa/web exec playwright test --workers=1 '--reporter=list,html,json'
+  pnpm --filter @samud/web exec playwright test --workers=1 '--reporter=list,html,json'
   $exitCode = $LASTEXITCODE
 } finally {
   if ($webProc -and -not $webProc.HasExited) { Stop-Process -Id $webProc.Id -Force -ErrorAction SilentlyContinue }
@@ -88,7 +88,7 @@ pnpm build
 cp apps/api/.env.example apps/api/.env
 node apps/api/dist/main.js &
 HOST=127.0.0.1 PORT=3000 node apps/web/.output/server/index.mjs &
-PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm --filter @nexa/web test:e2e
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 pnpm --filter @samud/web test:e2e
 ```
 
 ---
@@ -193,7 +193,7 @@ All 4 product bugs and 1 UX issue identified in the initial E2E verification run
 
 ## 6. Test-Side Adjustments Applied During Verification
 
-- **`public-auth-portal.spec.ts`**: Scoped `/login/verify` validation assertion to `[data-slot="error"]` (avoiding strict-mode collision with the subtitle paragraph containing identical helper copy) and cleared `sessionStorage.removeItem('nexa_mfa_challenge')` between `/login/verify?challengeToken=...` and `/login/recover` missing-session verification.
+- **`public-auth-portal.spec.ts`**: Scoped `/login/verify` validation assertion to `[data-slot="error"]` (avoiding strict-mode collision with the subtitle paragraph containing identical helper copy) and cleared `sessionStorage.removeItem('samud_mfa_challenge')` between `/login/verify?challengeToken=...` and `/login/recover` missing-session verification.
 - **`workspace-erp-flows.spec.ts`**:
   - Added `{ exact: true }` to the attachment upload visibility check (`e2e-spec-doc.txt`) so it does not collide with the transient upload toast (`Uploaded e2e-spec-doc.txt`).
   - In Test #35 (Thai Sales-to-Ledger & Reconciliation E2E, running end-to-end past SO creation for the first time after **BUG-04**):

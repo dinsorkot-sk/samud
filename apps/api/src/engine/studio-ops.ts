@@ -3,7 +3,7 @@
  * protected-model rules and the create operations. Callers must already have checked that the
  * actor is a Settings administrator.
  */
-import { EnvImpl, isThread, MetadataStore, ModelRegistry, ValidationError, type Env, type FieldDef, type MetadataWriter, type ResolvedModel, type TenantHandle } from '@nexa/engine';
+import { EnvImpl, isThread, MetadataStore, ModelRegistry, ValidationError, type Env, type FieldDef, type MetadataWriter, type ResolvedModel, type TenantHandle } from '@samud/engine';
 import { z } from 'zod';
 
 export const modelName = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/).max(120);

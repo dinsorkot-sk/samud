@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -154,10 +154,10 @@ describe('th_payroll V08-T2 starter pack — Thai SSO, PND1/PND1Kor, GL posting,
 
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
@@ -214,28 +214,28 @@ describe('th_payroll V08-T2 starter pack — Thai SSO, PND1/PND1Kor, GL posting,
 
     const [uidUserA] = (await su.model('res.users').create({
       name: 'Payroll Staff A',
-      login: 'payroll.user.a@nexa.test',
+      login: 'payroll.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [payrollUserGroupId!] }],
     })).ids;
     const [uidManagerA] = (await su.model('res.users').create({
       name: 'Payroll Manager A',
-      login: 'payroll.mgr.a@nexa.test',
+      login: 'payroll.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [payrollManagerGroupId!] }],
     })).ids;
     const [uidManagerB] = (await su.model('res.users').create({
       name: 'Payroll Manager B',
-      login: 'payroll.mgr.b@nexa.test',
+      login: 'payroll.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [payrollManagerGroupId!] }],
     })).ids;
     const [uidNonPayrollA] = (await su.model('res.users').create({
       name: 'Regular User A',
-      login: 'regular.a@nexa.test',
+      login: 'regular.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [baseGroupId!] }],

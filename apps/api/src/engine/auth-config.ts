@@ -7,10 +7,10 @@ export interface AuthKeyRing {
 }
 
 /** Optional process configuration. All API replicas serving a tenant must use the same key ring. */
-export function loadAuthKeyRing(raw = process.env.NEXA_AUTH_KEYRING): AuthKeyRing | undefined {
+export function loadAuthKeyRing(raw = process.env.SAMUD_AUTH_KEYRING): AuthKeyRing | undefined {
   if (raw === undefined) return undefined;
   // Report a fixed message, including for invalid JSON whose parser error can contain key material.
-  const invalid = () => new Error('Invalid NEXA_AUTH_KEYRING configuration');
+  const invalid = () => new Error('Invalid SAMUD_AUTH_KEYRING configuration');
   if (raw.length > 8192) throw invalid();
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw invalid(); }
@@ -37,9 +37,9 @@ export function loadAuthKeyRing(raw = process.env.NEXA_AUTH_KEYRING): AuthKeyRin
 
 
 /** Only explicitly configured HTTPS origins can receive invitation links. */
-export function loadInviteOrigins(raw = process.env.NEXA_AUTH_INVITE_ORIGINS): ReadonlyMap<string, string> {
+export function loadInviteOrigins(raw = process.env.SAMUD_AUTH_INVITE_ORIGINS): ReadonlyMap<string, string> {
   if (raw === undefined) return new Map();
-  const invalid = () => new Error('Invalid NEXA_AUTH_INVITE_ORIGINS configuration');
+  const invalid = () => new Error('Invalid SAMUD_AUTH_INVITE_ORIGINS configuration');
   try {
     if (raw.length > 16_384) throw invalid();
     const entries: unknown = JSON.parse(raw);

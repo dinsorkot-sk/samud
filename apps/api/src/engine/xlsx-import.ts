@@ -1,7 +1,7 @@
 import { extname, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { ServiceUnavailableException } from '@nestjs/common';
-import { ValidationError } from '@nexa/engine';
+import { ValidationError } from '@samud/engine';
 import type { XlsxMatrix, XlsxReply } from './xlsx-import-worker';
 
 const MAX_XLSX_BYTES = 5 * 1024 * 1024;

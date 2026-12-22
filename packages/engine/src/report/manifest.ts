@@ -72,7 +72,7 @@ export const reportRules = [];
 
 /**
  * Compatibility alias: report models, access and rules are bundled in `base`
- * so core-only (`NEXA_MODULES=base`) supports `ir.actions.report`.
+ * so core-only (`SAMUD_MODULES=base`) supports `ir.actions.report`.
  */
 export const reportModule: ModuleManifest = {
   name: 'report',

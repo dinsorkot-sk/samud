@@ -20,7 +20,7 @@ const modelTable = 'demo_document';
 const amountTable = companyValueTableName(modelTable, 'x_amount');
 
 async function withTenant(run: (handle: TenantHandle, manager: PgliteTenantManager) => Promise<void>, catalog?: ModuleCatalog) {
-  const rootDir = await mkdtemp(join(tmpdir(), 'nexa-company-values-'));
+  const rootDir = await mkdtemp(join(tmpdir(), 'samud-company-values-'));
   const manager = new PgliteTenantManager({ rootDir, models: async () => [company, document], catalog });
   try { await run(await manager.open('example'), manager); }
   finally {

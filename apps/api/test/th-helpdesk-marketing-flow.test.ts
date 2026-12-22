@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -26,10 +26,10 @@ describe('th_helpdesk & th_marketing V10-T2 starter packs', { timeout: 180_000 }
   let slaUrgentBId: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -56,21 +56,21 @@ describe('th_helpdesk & th_marketing V10-T2 starter packs', { timeout: 180_000 }
 
     const [uidHdUserA] = (await su.model('res.users').create({
       name: 'Support Agent A',
-      login: 'hd.user.a@nexa.test',
+      login: 'hd.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [hdUserGrp!] }],
     })).ids;
     const [uidHdMgrA] = (await su.model('res.users').create({
       name: 'Support Manager A',
-      login: 'hd.mgr.a@nexa.test',
+      login: 'hd.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [hdMgrGrp!] }],
     })).ids;
     const [uidHdMgrB] = (await su.model('res.users').create({
       name: 'Support Manager B',
-      login: 'hd.mgr.b@nexa.test',
+      login: 'hd.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [hdMgrGrp!] }],
@@ -78,21 +78,21 @@ describe('th_helpdesk & th_marketing V10-T2 starter packs', { timeout: 180_000 }
 
     const [uidMkUserA] = (await su.model('res.users').create({
       name: 'Marketing User A',
-      login: 'mk.user.a@nexa.test',
+      login: 'mk.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [mkUserGrp!] }],
     })).ids;
     const [uidMkMgrA] = (await su.model('res.users').create({
       name: 'Marketing Manager A',
-      login: 'mk.mgr.a@nexa.test',
+      login: 'mk.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [mkMgrGrp!] }],
     })).ids;
     const [uidMkMgrB] = (await su.model('res.users').create({
       name: 'Marketing Manager B',
-      login: 'mk.mgr.b@nexa.test',
+      login: 'mk.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [mkMgrGrp!] }],

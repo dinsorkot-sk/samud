@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Users & Invitations — Nexa ERP',
+  title: 'Users & Invitations — SAMUD ERP',
 });
 
 interface UserRecord {

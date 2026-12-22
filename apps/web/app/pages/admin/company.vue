@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Company Setup & Starter Packs — Nexa ERP',
+  title: 'Company Setup & Starter Packs — SAMUD ERP',
 });
 
 interface PackSummary {

@@ -6,7 +6,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Pricing — Nexa ERP',
+  title: 'Pricing — SAMUD ERP',
   description: 'Simple, transparent plans for growing teams. Start free or try Pro for 14 days.',
 });
 

@@ -236,7 +236,7 @@ export const mailMenus: ModuleManifest['menus'] = [
 
 /**
  * Compatibility alias: mail models, access, rules, data, actions and menus are bundled in `base`
- * so core-only (`NEXA_MODULES=base`) supports mail templates and chatter.
+ * so core-only (`SAMUD_MODULES=base`) supports mail templates and chatter.
  */
 export const mailModule: ModuleManifest = {
   name: 'mail',

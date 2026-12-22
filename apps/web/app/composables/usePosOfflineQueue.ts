@@ -35,7 +35,7 @@ export interface PosSyncSummary {
   syncedOrders: Array<{ clientUid: string; orderId?: number; receiptNo?: string }>;
 }
 
-const STORAGE_PREFIX = 'nexa_pos_offline_queue:';
+const STORAGE_PREFIX = 'samud_pos_offline_queue:';
 
 function generateClientUid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

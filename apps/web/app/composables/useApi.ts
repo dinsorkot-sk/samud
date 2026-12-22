@@ -36,16 +36,16 @@ function shouldInjectCompanyContext(path: string, method: string): boolean {
 export function useApi() {
   const config = useRuntimeConfig();
   const { tenant } = useTenantResolver();
-  const token = useCookie<string | null>('nexa_token', {
+  const token = useCookie<string | null>('samud_token', {
     default: () => null,
     sameSite: 'lax',
   });
-  const companyId = useCookie<number | null>('nexa_company_id', {
+  const companyId = useCookie<number | null>('samud_company_id', {
     default: () => null,
     sameSite: 'lax',
   });
   // read in the setup context (not after an await) to localize error messages
-  const localeCookie = useCookie<string | null>('nexa_locale');
+  const localeCookie = useCookie<string | null>('samud_locale');
 
   async function request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     const method = options.method ?? 'GET';
@@ -59,7 +59,7 @@ export function useApi() {
       headers.Authorization = `Bearer ${token.value}`;
     }
     if (tenant.value) {
-      headers['x-nexa-tenant'] = tenant.value;
+      headers['x-samud-tenant'] = tenant.value;
     }
 
     let body = options.body;
@@ -111,8 +111,8 @@ export function useApi() {
 
       if (status === 401 && !options.skipAuthRedirect) {
         token.value = null;
-        const me = useState('nexa_me', () => null);
-        const menus = useState('nexa_menus', () => []);
+        const me = useState('samud_me', () => null);
+        const menus = useState('samud_menus', () => []);
         me.value = null;
         menus.value = [];
 
@@ -126,7 +126,7 @@ export function useApi() {
       }
 
       if (status === 403 && code === 'TENANT_SUSPENDED') {
-        const suspended = useState<boolean>('nexa_tenant_suspended', () => false);
+        const suspended = useState<boolean>('samud_tenant_suspended', () => false);
         suspended.value = true;
       }
 

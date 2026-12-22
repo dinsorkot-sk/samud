@@ -432,7 +432,7 @@
           "x_body_html": "<h1>Welcome to Our Online Store</h1><p>Explore our latest products and pay seamlessly with PromptPay QR or credit card.</p>",
           "x_published": true,
           "x_seo_title": "Online Store — Home",
-          "x_seo_description": "Official online storefront powered by Nexa ERP.",
+          "x_seo_description": "Official online storefront powered by SAMUD ERP.",
           "x_active": true,
           "x_company_id": { "$param": "company" }
         }

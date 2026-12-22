@@ -33,7 +33,7 @@ useHead({
 const sidebarOpen = ref(false);
 const commandPaletteOpen = ref(false);
 // shared with pages (e.g. the home card) so they show company names, not ids
-const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
+const companyNames = useState<Record<number, string>>('samud_company_names', () => ({}));
 const tenantPlan = ref<string | null>(null);
 let unsubscribeBus: (() => void) | null = null;
 
@@ -173,7 +173,7 @@ const adminNavItems = computed<NavigationMenuItem[]>(() => {
   ];
 });
 
-const adminOpen = useCookie<string[]>('nexa_admin_nav_open', {
+const adminOpen = useCookie<string[]>('samud_admin_nav_open', {
   default: () => ['admin-studio'],
   sameSite: 'lax',
   maxAge: 60 * 60 * 24 * 365,
@@ -292,7 +292,7 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
       <template #header="{ collapsed }">
         <div class="flex items-center justify-between gap-2 w-full">
           <div v-if="!collapsed" class="flex items-center gap-2 min-w-0">
-            <NexaBrandMark size="sm" />
+            <SamudBrandMark size="sm" />
             <UBadge
               :label="planLabel"
               color="primary"

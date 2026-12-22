@@ -37,7 +37,7 @@ describe('field model', () => {
   });
 
   it('reopens a tenant with legacy magic timestamps', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'nexa-fields-'));
+    const dir = await mkdtemp(join(tmpdir(), 'samud-fields-'));
     const opts = { rootDir: dir, models: async (): Promise<ModelDef[]> => [{ name: 'x.legacy', origin: 'module', fields: { name: { type: 'char' } } }] };
     const first = new PgliteTenantManager(opts);
     const second = new PgliteTenantManager(opts);

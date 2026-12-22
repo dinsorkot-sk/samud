@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import {
   AccessError, MailThreadService, MissingRecordError, ServerActionService, UserError, ValidationError, userSecurity,
-} from '@nexa/engine';
+} from '@samud/engine';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { EngineService } from './engine.service';

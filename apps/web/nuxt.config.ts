@@ -31,13 +31,13 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api',
-      baseDomain: process.env.NUXT_PUBLIC_BASE_DOMAIN || 'nexa.app',
+      baseDomain: process.env.NUXT_PUBLIC_BASE_DOMAIN || 'samud.app',
       defaultTenant: process.env.NUXT_PUBLIC_DEFAULT_TENANT || 'default',
     },
   },
   routeRules: {
     '/api/**': {
-      proxy: `${process.env.NEXA_API_PROXY || 'http://127.0.0.1:3001'}/api/**`,
+      proxy: `${process.env.SAMUD_API_PROXY || 'http://127.0.0.1:3001'}/api/**`,
     },
   },
   typescript: {

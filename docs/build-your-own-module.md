@@ -1,8 +1,8 @@
-# Build Your Own Module in Nexa ERP
+# Build Your Own Module in SAMUD ERP
 
-Nexa ERP is a metadata-driven, multi-tenant ERP platform. Instead of hardcoding business logic into the core engine, Nexa separates **generic engine primitives** (`packages/engine`) from **business modules and packs**.
+SAMUD ERP is a metadata-driven, multi-tenant ERP platform. Instead of hardcoding business logic into the core engine, SAMUD separates **generic engine primitives** (`packages/engine`) from **business modules and packs**.
 
-Depending on what you are building, there are three ways to extend Nexa:
+Depending on what you are building, there are three ways to extend SAMUD:
 
 | Approach | Best For | Where It Lives | Requires Code Deploy? |
 |---|---|---|---|

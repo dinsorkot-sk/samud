@@ -72,7 +72,7 @@ export const enMessages = {
   },
   docs: {
     badge: 'USER MANUAL',
-    title: 'Nexa ERP User Manual',
+    title: 'SAMUD ERP User Manual',
     subtitle: 'Step-by-step guide from company setup and Thai Starter Packs to daily operations, No-Code Studio, and self-hosting CLI.',
     openWorkspace: 'Open Workspace',
     createWorkspace: 'Create Workspace',
@@ -90,7 +90,7 @@ export const enMessages = {
   updates: {
     badge: 'UPDATES',
     title: 'Updates & Changelog',
-    subtitle: 'Track new features, Thai ERP/accounting starter packs, and platform improvements in Nexa ERP.',
+    subtitle: 'Track new features, Thai ERP/accounting starter packs, and platform improvements in SAMUD ERP.',
     readManual: 'Read Manual',
     catAll: 'All',
     catPlatform: 'Platform & AI',
@@ -163,7 +163,7 @@ export const enMessages = {
     faq1A: 'When you sign up for Pro, your workspace is provisioned immediately with full multi-company and Thai accounting features. No credit card is required to start your trial.',
     faq2Q: 'Can I switch plans as my team grows?',
     faq2A: 'Yes. Workspace administrators can review current usage and change plans anytime from the Plan & Billing page in the Admin Console.',
-    faq3Q: 'Does Nexa support Thai VAT 7% and withholding tax?',
+    faq3Q: 'Does SAMUD support Thai VAT 7% and withholding tax?',
     faq3A: 'Yes. Pro and Enterprise workspaces include Thai accounting starter packs with 7% VAT, WHT rates, tax invoice/credit note numbering, and period lock dates.',
     faq4Q: 'How is tenant data isolated?',
     faq4A: 'Every tenant workspace operates in its own isolated database and subdomain context with role-based access control and company-scoped record rules.',

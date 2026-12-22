@@ -7,7 +7,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Online Storefront — Nexa ERP',
+  title: 'Online Storefront — SAMUD ERP',
 });
 
 interface WebsitePageRecord {

@@ -23,7 +23,7 @@ const api = useApi();
 const { tenant } = useTenantResolver();
 const toast = useToast();
 
-const recoveryState = useState<string>('nexa_recovery_token', () => '');
+const recoveryState = useState<string>('samud_recovery_token', () => '');
 const recoveryToken = ref('');
 const password = ref('');
 
@@ -41,12 +41,12 @@ onMounted(async () => {
   const fromQuery = typeof route.query.recoveryToken === 'string'
     ? route.query.recoveryToken
     : '';
-  const fromSession = sessionStorage.getItem('nexa_recovery_token') ?? '';
+  const fromSession = sessionStorage.getItem('samud_recovery_token') ?? '';
   recoveryToken.value = recoveryState.value || fromSession || fromQuery;
 
   if (recoveryToken.value) {
     recoveryState.value = recoveryToken.value;
-    sessionStorage.setItem('nexa_recovery_token', recoveryToken.value);
+    sessionStorage.setItem('samud_recovery_token', recoveryToken.value);
     await startEnrollment();
   }
 });
@@ -56,7 +56,7 @@ async function postEnrollEndpoint<T>(path: string, body: Record<string, unknown>
     const baseURL = String(config.public.apiBase || '/api');
     const headers: Record<string, string> = {};
     if (tenant.value) {
-      headers['x-nexa-tenant'] = tenant.value;
+      headers['x-samud-tenant'] = tenant.value;
     }
     try {
       return await $fetch<T>(path, {
@@ -130,7 +130,7 @@ async function confirmEnrollment() {
 
     recoveryState.value = '';
     if (import.meta.client) {
-      sessionStorage.removeItem('nexa_recovery_token');
+      sessionStorage.removeItem('samud_recovery_token');
     }
     auth.clearSession();
   } catch (err: unknown) {

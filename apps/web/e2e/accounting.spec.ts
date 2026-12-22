@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NexaApiError, oneId, today, uid, useSession } from './helpers/api';
+import { SamudApiError, oneId, today, uid, useSession } from './helpers/api';
 import { erpSeed, loadErpState, type ErpState, type Seed } from './helpers/erp';
 import { openRecord, pressButton } from './helpers/ui';
 
@@ -13,7 +13,7 @@ async function apiError(fn: () => Promise<unknown>): Promise<string> {
   try {
     await fn();
   } catch (e) {
-    if (e instanceof NexaApiError) return e.message;
+    if (e instanceof SamudApiError) return e.message;
     throw e;
   }
   throw new Error('expected the API call to be refused');

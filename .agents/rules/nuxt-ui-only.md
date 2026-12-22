@@ -11,7 +11,7 @@ All frontend work in `apps/web` MUST follow these rules:
 1. **Nuxt UI Components Only:**
    - Use only official **Nuxt UI** components (`UApp`, `UAuthForm`, `UDashboardGroup`, `UDashboardSidebar`, `UDashboardPanel`, `UDashboardNavbar`, `UDashboardSidebarToggle`, `UDashboardSidebarCollapse`, `UDashboardSearchButton`, `UNavigationMenu`, `UPageGrid`, `UPageCard`, `UTable`, `UForm`, `UFormField`, `UInput`, `USelectMenu`, `UCheckbox`, `UBadge`, `UButton`, `UCard`, `UModal`, `UDrawer`, `UTabs`, `UAlert`, `USkeleton`, `UPagination`, `UDropdownMenu`, etc.).
    - **Do not** build custom UI primitives (custom tables, modals, inputs, dropdowns, alerts, or badges).
-   - Thin wrapper components (e.g., `NexaTable`, `NexaForm`) are allowed **only** to bind Nexa Engine metadata (`fields_get`, `ui/view`, `ui/menus`) directly to Nuxt UI components.
+   - Thin wrapper components (e.g., `SamudTable`, `SamudForm`) are allowed **only** to bind SAMUD Engine metadata (`fields_get`, `ui/view`, `ui/menus`) directly to Nuxt UI components.
 
 2. **Template-First Layout:**
    - Base the application shell and page layouts on the **Nuxt UI Dashboard Template** (`UDashboardGroup` + `UDashboardSidebar` + `UDashboardPanel` + `UDashboardNavbar`).

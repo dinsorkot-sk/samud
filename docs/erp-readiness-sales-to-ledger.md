@@ -43,12 +43,12 @@ lock-date edits.
 
 ```bash
 pnpm install --frozen-lockfile
-npx turbo run build --filter=@nexa/api^...
+npx turbo run build --filter=@samud/api^...
 # on a fresh install, pnpm blocks embedded-postgres's postinstall; run it once:
 node node_modules/.pnpm/@embedded-postgres+linux-x64@*/node_modules/@embedded-postgres/linux-x64/scripts/hydrate-symlinks.js
 cd apps/api
 npx vitest run test/nocode-accounting.test.ts   # PGlite
-pnpm test:pg                                     # real PostgreSQL (embedded, or NEXA_TEST_PG_URL)
+pnpm test:pg                                     # real PostgreSQL (embedded, or SAMUD_TEST_PG_URL)
 ```
 
 Results at the time of writing (Node 24; the repository declares Node 26):
@@ -76,8 +76,8 @@ Gaps, in recommended order:
    user's password with `POST /api/auth/users/:id/password`; a signed-in user changes their own with
    `POST /api/auth/password` (current password required). Both revoke the user's sessions and API keys.
    Still missing: an emailed invitation link.
-3. **Scheduled jobs (GAP-CRON-1) — closed.** With `NEXA_SCHEDULER=1` the API runs a worker that runs
-   every tenant's due jobs each `NEXA_SCHEDULER_INTERVAL_MS` (default 60 s).
+3. **Scheduled jobs (GAP-CRON-1) — closed.** With `SAMUD_SCHEDULER=1` the API runs a worker that runs
+   every tenant's due jobs each `SAMUD_SCHEDULER_INTERVAL_MS` (default 60 s).
 4. **One-button email and print (GAP-ACT-1) — closed.** `mail_template` and `report` server actions
    work through single `ir.button` records (`apps/api/test/nocode-sales.test.ts`).
 5. **Error mapping (GAP-ERR-1) — closed in T11.** An expression that fails at run time now raises

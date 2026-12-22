@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import {
   AccessError, ModuleCatalog, ModuleService, PgTenantManager, PgliteTenantManager, SUPERUSER_ID, ValidationError, activeLangCodes, baseModule, mailModule,
   reportModule, withUserContext, type Env, type ModuleManifest, type TenantHandle,
-} from '@nexa/engine';
+} from '@samud/engine';
 import { loadEngineConfig, type EngineConfig } from './config';
 import { PlatformTenantRegistry } from './platform-tenants';
 
@@ -13,8 +13,8 @@ export const MODULES: ModuleManifest[] = [baseModule, mailModule, reportModule];
 const REMOVED_LEGACY_MODULES = new Set(['uom', 'product', 'account_core', 'sales_core']);
 
 /**
- * Owns the per-tenant engine instances. Tenants listed in NEXA_TENANTS or registered in the
- * platform tenant registry can be opened; a tenant is created (with NEXA_MODULES installed) on first use.
+ * Owns the per-tenant engine instances. Tenants listed in SAMUD_TENANTS or registered in the
+ * platform tenant registry can be opened; a tenant is created (with SAMUD_MODULES installed) on first use.
  */
 @Injectable()
 export class EngineService implements OnApplicationShutdown {
@@ -89,7 +89,7 @@ export class EngineService implements OnApplicationShutdown {
     return h;
   }
 
-  /** NEXA_DB selects the backend: PGlite data dirs (default) or one PostgreSQL database per tenant. */
+  /** SAMUD_DB selects the backend: PGlite data dirs (default) or one PostgreSQL database per tenant. */
   private createManager(): PgliteTenantManager | PgTenantManager {
     const common = {
       catalog: new ModuleCatalog(MODULES),

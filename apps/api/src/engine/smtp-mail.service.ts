@@ -1,20 +1,20 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
 import { z } from 'zod';
-import type { MailTransport } from '@nexa/engine';
+import type { MailTransport } from '@samud/engine';
 
 const smtpSettings = z.object({
-  NEXA_SMTP_TENANT: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
-  NEXA_SMTP_HOST: z.string().max(253).regex(/^[a-z0-9][a-z0-9.-]*$/i),
-  NEXA_SMTP_PORT: z.string().regex(/^[0-9]{1,5}$/).transform(Number).pipe(z.number().min(1).max(65_535)).default(587),
-  NEXA_SMTP_FROM: z.email(),
-  NEXA_SMTP_USER: z.string().min(1).optional(),
-  NEXA_SMTP_PASSWORD: z.string().min(1).optional(),
-}).refine((settings) => Boolean(settings.NEXA_SMTP_USER) === Boolean(settings.NEXA_SMTP_PASSWORD));
+  SAMUD_SMTP_TENANT: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
+  SAMUD_SMTP_HOST: z.string().max(253).regex(/^[a-z0-9][a-z0-9.-]*$/i),
+  SAMUD_SMTP_PORT: z.string().regex(/^[0-9]{1,5}$/).transform(Number).pipe(z.number().min(1).max(65_535)).default(587),
+  SAMUD_SMTP_FROM: z.email(),
+  SAMUD_SMTP_USER: z.string().min(1).optional(),
+  SAMUD_SMTP_PASSWORD: z.string().min(1).optional(),
+}).refine((settings) => Boolean(settings.SAMUD_SMTP_USER) === Boolean(settings.SAMUD_SMTP_PASSWORD));
 
 function smtpForTenant(tenant: string): z.output<typeof smtpSettings> | undefined {
   const settings = smtpSettings.safeParse(process.env);
-  return settings.success && settings.data.NEXA_SMTP_TENANT === tenant ? settings.data : undefined;
+  return settings.success && settings.data.SAMUD_SMTP_TENANT === tenant ? settings.data : undefined;
 }
 
 export function inviteSmtpConfigured(tenant: string): boolean {
@@ -32,11 +32,11 @@ export class SmtpMailService {
   configuredTransportFor(tenant: string): MailTransport | undefined {
     const config = smtpForTenant(tenant);
     if (!config) return undefined;
-    const from = config.NEXA_SMTP_FROM;
-    const secure = config.NEXA_SMTP_PORT === 465;
+    const from = config.SAMUD_SMTP_FROM;
+    const secure = config.SAMUD_SMTP_PORT === 465;
     const transport = createTransport({
-      host: config.NEXA_SMTP_HOST,
-      port: config.NEXA_SMTP_PORT,
+      host: config.SAMUD_SMTP_HOST,
+      port: config.SAMUD_SMTP_PORT,
       secure,
       requireTLS: !secure,
       connectionTimeout: 10_000,
@@ -44,8 +44,8 @@ export class SmtpMailService {
       socketTimeout: 15_000,
       disableFileAccess: true,
       disableUrlAccess: true,
-      ...(config.NEXA_SMTP_USER && config.NEXA_SMTP_PASSWORD
-        ? { auth: { user: config.NEXA_SMTP_USER, pass: config.NEXA_SMTP_PASSWORD } }
+      ...(config.SAMUD_SMTP_USER && config.SAMUD_SMTP_PASSWORD
+        ? { auth: { user: config.SAMUD_SMTP_USER, pass: config.SAMUD_SMTP_PASSWORD } }
         : {}),
     });
     return {

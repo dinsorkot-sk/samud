@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
-import { AccessError, SUPERUSER_ID, userSecurity, ValidationError, type Env, type SqlDriver, type TenantHandle } from '@nexa/engine';
+import { AccessError, SUPERUSER_ID, userSecurity, ValidationError, type Env, type SqlDriver, type TenantHandle } from '@samud/engine';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { EngineService } from './engine.service';
 import { advanceTotpStep, authDigest, ensureAuthStore, generateAuthSecret, openAuthValue, sealAuthValue, type AuthKey } from './auth-store';

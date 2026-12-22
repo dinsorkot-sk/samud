@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Studio Copilot — Nexa ERP',
+  title: 'Studio Copilot — SAMUD ERP',
 });
 
 interface CopilotFieldSpec {

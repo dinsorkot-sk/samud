@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { TenantHandle } from '@nexa/engine';
+import type { TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -22,10 +22,10 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
   let mainCompanyId: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -85,7 +85,7 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
 
   it('applies th_inventory on a fresh tenant as a non-superuser Settings admin', async () => {
     const t2 = `inv_admin_${Date.now().toString(36)}`;
-    vi.stubEnv('NEXA_TENANTS', `${TENANT},${t2}`);
+    vi.stubEnv('SAMUD_TENANTS', `${TENANT},${t2}`);
     const e2 = new EngineService();
     try {
       const h2 = await e2.tenant(t2);
@@ -143,7 +143,7 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
         { op: 'create', values: { x_name: 'Petty cash', x_account_id: cashAcc.id, x_debit: 0, x_credit: 400, x_currency_id: currencyId, x_company_currency_id: currencyId, x_company_id: mainCompanyId, x_amount_currency: -400 } },
       ],
     });
-    const { ButtonService } = await import('@nexa/engine');
+    const { ButtonService } = await import('@samud/engine');
     await expect(new ButtonService(env).execute('x_move', badMove.ids, { action: 'th_accounting.move_post' }))
       .rejects.toThrow(/Unbalanced entry/);
 
@@ -222,7 +222,7 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
     const env = handle.env({ uid: 1 });
     const [company] = await env.model('res.company').browse([mainCompanyId]).read(['currency_id']);
     const currencyId = company!.currency_id as number;
-    const { ButtonService } = await import('@nexa/engine');
+    const { ButtonService } = await import('@samud/engine');
     const bs = new ButtonService(env);
 
     const accounts = await env.model('x_account').searchRead([['x_company_id', '=', mainCompanyId]], ['x_code']);
@@ -364,7 +364,7 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
     ).rejects.toThrow(/company mismatch/i);
 
     // Lifecycle & posting: open -> posted locks statement and its lines
-    const { ButtonService } = await import('@nexa/engine');
+    const { ButtonService } = await import('@samud/engine');
     const bs = new ButtonService(env);
     await bs.execute('x_bank_statement', stmt.ids, { action: 'th_accounting.bank_statement_post' });
     const [postedStmt] = await stmt.read(['x_state']);
@@ -378,7 +378,7 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
     const su = handle.env({ uid: 1 });
     const [company] = await su.model('res.company').browse([mainCompanyId]).read(['currency_id']);
     const currencyId = company!.currency_id as number;
-    const { ButtonService } = await import('@nexa/engine');
+    const { ButtonService } = await import('@samud/engine');
 
     // 1. Form views expose x_journal_id, x_wht_form, x_wht_rate, and lock dates (#121)
     const views = await handle.driver.query<{ xml_id: string; arch: unknown }>({
@@ -493,9 +493,9 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
 
     const unitUom = uoms.find((u) => u.x_name === 'Units')!;
     const tmpl = await env.model('x_product_template').create({
-      x_name: 'Nexa Hoodie', x_type: 'product', x_list_price: 500, x_uom_id: unitUom.id, x_tax_id: vat7.id,
+      x_name: 'SAMUD Hoodie', x_type: 'product', x_list_price: 500, x_uom_id: unitUom.id, x_tax_id: vat7.id,
       x_variant_ids: [
-        { op: 'create', values: { x_name: 'Nexa Hoodie (L / Navy)', x_sku: 'HD-L-NV', x_variant_attrs: 'Size: L, Color: Navy', x_uom_id: unitUom.id, x_tax_id: vat7.id, x_list_price: 500, x_price_extra: 50 } },
+        { op: 'create', values: { x_name: 'SAMUD Hoodie (L / Navy)', x_sku: 'HD-L-NV', x_variant_attrs: 'Size: L, Color: Navy', x_uom_id: unitUom.id, x_tax_id: vat7.id, x_list_price: 500, x_price_extra: 50 } },
       ],
     });
     const [variant] = await env.model('x_product').searchRead([['x_template_id', '=', tmpl.ids[0]]], ['x_effective_price']);

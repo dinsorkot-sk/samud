@@ -16,7 +16,7 @@ export function useTenantResolver(): TenantResolution {
 
   const tenant = computed<string | null>(() => {
     const host = hostname.value;
-    const baseDomain = String(config.public.baseDomain || 'nexa.app').toLowerCase();
+    const baseDomain = String(config.public.baseDomain || 'samud.app').toLowerCase();
     const defaultTenant = String(config.public.defaultTenant || 'default');
 
     if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {

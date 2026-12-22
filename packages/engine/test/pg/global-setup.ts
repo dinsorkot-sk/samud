@@ -26,22 +26,22 @@ function freePort(): Promise<number> {
 
 /**
  * Starts one embedded PostgreSQL server per test run (random port, data dir in the OS temp folder) and
- * tears it down afterwards. NEXA_TEST_PG_URL points the suite at an existing server instead. If the
+ * tears it down afterwards. SAMUD_TEST_PG_URL points the suite at an existing server instead. If the
  * binaries cannot start, the suite is skipped with the reason printed.
  */
 export default async function setup(project: TestProject): Promise<(() => Promise<void>) | void> {
-  const external = process.env.NEXA_TEST_PG_URL;
+  const external = process.env.SAMUD_TEST_PG_URL;
   if (external) {
     project.provide('pgUrl', external);
     return;
   }
-  const dir = await mkdtemp(join(tmpdir(), 'nexa-pg-'));
+  const dir = await mkdtemp(join(tmpdir(), 'samud-pg-'));
   const password = randomBytes(12).toString('hex');
   let pg: { initialise(): Promise<void>; start(): Promise<void>; stop(): Promise<void> } | undefined;
   try {
     const { default: EmbeddedPostgres } = await import('embedded-postgres');
     const port = await freePort();
-    const durableLoad = process.env.NEXA_RUN_ENGINE_LOAD === '1' && process.env.NEXA_ENGINE_LOAD_DURABLE === '1';
+    const durableLoad = process.env.SAMUD_RUN_ENGINE_LOAD === '1' && process.env.SAMUD_ENGINE_LOAD_DURABLE === '1';
     const server = new EmbeddedPostgres({
       databaseDir: join(dir, 'data'), port, user: 'postgres', password, persistent: false,
       authMethod: 'scram-sha-256',

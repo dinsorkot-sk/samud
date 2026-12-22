@@ -1,5 +1,5 @@
 import { createParamDecorator, UnauthorizedException, type ExecutionContext } from '@nestjs/common';
-import { TENANT_HEADER, UID_HEADER } from '@nexa/shared';
+import { TENANT_HEADER, UID_HEADER } from '@samud/shared';
 import type { Request } from 'express';
 
 export interface Caller {

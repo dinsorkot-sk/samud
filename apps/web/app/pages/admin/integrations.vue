@@ -7,7 +7,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Integrations — Nexa ERP',
+  title: 'Integrations — SAMUD ERP',
 });
 
 interface WebhookEndpoint {
@@ -532,7 +532,7 @@ onMounted(() => {
         variant="subtle"
         icon="i-lucide-shield-check"
         title="HMAC-SHA256 Signed Outbox Delivery"
-        description="Outgoing webhook actions enqueue events into nx_webhook_outbox and are delivered asynchronously with X-Nexa-Signature, X-Nexa-Timestamp, and Idempotency-Key headers. Destinations are configured via NEXA_WEBHOOK_DESTINATIONS on the API server."
+        description="Outgoing webhook actions enqueue events into nx_webhook_outbox and are delivered asynchronously with X-Samud-Signature, X-Samud-Timestamp, and Idempotency-Key headers. Destinations are configured via SAMUD_WEBHOOK_DESTINATIONS on the API server."
       />
 
       <UCard>

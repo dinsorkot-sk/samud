@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, ConfigParameterService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ConfigParameterService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -28,10 +28,10 @@ describe('th_sales V06-T4 sales-to-stock bridge', { timeout: 240_000 }, () => {
   const oneId = (v: unknown): number => Number(Array.isArray(v) ? v[0] : v);
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', `${TENANT},${TENANT_DEP}`);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', `${TENANT},${TENANT_DEP}`);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -57,14 +57,14 @@ describe('th_sales V06-T4 sales-to-stock bridge', { timeout: 240_000 }, () => {
 
     const [mgrId] = (await su.model('res.users').create({
       name: 'Warehouse Manager',
-      login: 'bridge.wh.mgr@nexa.test',
+      login: 'bridge.wh.mgr@samud.test',
       company_id: companyId,
       company_ids: [companyId!],
       group_ids: [{ op: 'set', ids: [mgrGroupId!] }],
     })).ids;
     [salesUid] = (await su.model('res.users').create({
       name: 'Sales Rep',
-      login: 'bridge.sales@nexa.test',
+      login: 'bridge.sales@samud.test',
       company_id: companyId,
       company_ids: [companyId!],
       group_ids: [{ op: 'set', ids: [salesGroupId!] }],

@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
 
 export const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000';
-export const PASSWORD = 'NexaE2E-Passw0rd!';
+export const PASSWORD = 'SamudE2E-Passw0rd!';
 
 export type Values = Record<string, unknown>;
 export type Domain = unknown[];
@@ -15,19 +15,19 @@ export function uid(prefix = ''): string {
 export const oneId = (v: unknown): number => (Array.isArray(v) ? v[0] : v) as number;
 export const today = (): string => new Date().toISOString().slice(0, 10);
 
-/** Error raised by the Nexa API with its HTTP status and message (codes like CN-POSTED-LOCKED live in the message). */
-export class NexaApiError extends Error {
+/** Error raised by the SAMUD API with its HTTP status and message (codes like CN-POSTED-LOCKED live in the message). */
+export class SamudApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly body: unknown) {
     super(message);
   }
 }
 
-/** Thin JSON client for the Nexa engine API, authenticated with a bearer token, through the web proxy (/api). */
-export class NexaApi {
+/** Thin JSON client for the SAMUD engine API, authenticated with a bearer token, through the web proxy (/api). */
+export class SamudApi {
   constructor(private readonly ctx: APIRequestContext, public readonly token: string, public readonly tenant: string) {}
 
-  static async create(token: string, tenant: string): Promise<NexaApi> {
-    return new NexaApi(await pwRequest.newContext({ baseURL: BASE_URL }), token, tenant);
+  static async create(token: string, tenant: string): Promise<SamudApi> {
+    return new SamudApi(await pwRequest.newContext({ baseURL: BASE_URL }), token, tenant);
   }
 
   async dispose(): Promise<void> {
@@ -48,7 +48,7 @@ export class NexaApi {
     const json = text ? (JSON.parse(text) as Values) : {};
     if (!res.ok()) {
       const err = (json.error ?? json) as { message?: unknown };
-      throw new NexaApiError(res.status(), String(err.message ?? text), json);
+      throw new SamudApiError(res.status(), String(err.message ?? text), json);
     }
     return json as T;
   }
@@ -113,7 +113,7 @@ export async function signupWorkspace(name = 'บริษัท ทดสอบ
   expect(res.status(), await res.text()).toBe(201);
   const body = (await res.json()) as { accessToken: string };
   await ctx.dispose();
-  const api = await NexaApi.create(body.accessToken, tenant);
+  const api = await SamudApi.create(body.accessToken, tenant);
   const me = await api.me();
   await api.dispose();
   return { tenant, email, password: PASSWORD, token: body.accessToken, companyId: me.companyId };
@@ -138,8 +138,8 @@ export async function apiLogin(tenant: string, login: string, password: string, 
 /** Put a session token in the browser (same cookies the login page sets) and pick the UI language. */
 export async function useSession(page: Page, token: string, locale: 'th' | 'en' = 'th'): Promise<void> {
   await page.context().addCookies([
-    { name: 'nexa_token', value: token, url: BASE_URL },
-    { name: 'nexa_locale', value: locale, url: BASE_URL },
+    { name: 'samud_token', value: token, url: BASE_URL },
+    { name: 'samud_locale', value: locale, url: BASE_URL },
   ]);
 }
 

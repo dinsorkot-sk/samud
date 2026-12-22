@@ -1,4 +1,4 @@
-import type { SqlDriver } from '@nexa/engine';
+import type { SqlDriver } from '@samud/engine';
 import { authDigest, type AuthKey } from './auth-store';
 
 const MAX_BUCKETS = 10_000;

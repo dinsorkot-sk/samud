@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ConfigParameterService, MetadataStore } from '@nexa/engine';
+import { ConfigParameterService, MetadataStore } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type ArchiveFixture, bootArchiveTenant, idOf } from './archive-fixture';
 

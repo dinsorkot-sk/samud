@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Injectable, ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
-import type { PdfLayout } from '@nexa/engine';
+import type { PdfLayout } from '@samud/engine';
 import { chromium, type Browser } from 'playwright';
 
 const MAX_HTML_BYTES = 1_000_000;

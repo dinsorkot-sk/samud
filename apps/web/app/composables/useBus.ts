@@ -230,7 +230,7 @@ export function useBus(options: UseBusOptions = {}) {
       };
 
       if (tenant.value) {
-        headers['x-nexa-tenant'] = tenant.value;
+        headers['x-samud-tenant'] = tenant.value;
       }
       if (lastEventId.value) {
         headers['Last-Event-ID'] = lastEventId.value;

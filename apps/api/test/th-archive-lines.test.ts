@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ServerActionService, type Env } from '@nexa/engine';
+import { ServerActionService, type Env } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type ArchiveFixture, bootArchiveTenant, idOf } from './archive-fixture';
 

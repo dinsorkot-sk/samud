@@ -8,7 +8,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Studio Home — Nexa ERP',
+  title: 'Studio Home — SAMUD ERP',
 });
 
 interface StudioModelsResponse {
@@ -36,12 +36,12 @@ const { menuLabel } = useMenuLabel();
 // Quick Launch: search, tabs (all / pinned / one per top-level app) and pins remembered per browser.
 const search = ref('');
 const activeTab = ref<string>('all');
-const pinned = useCookie<string[]>('nexa_quick_launch_pins', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+const pinned = useCookie<string[]>('samud_quick_launch_pins', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
 const isPinned = (xmlId: string) => pinned.value.includes(xmlId);
 function togglePin(xmlId: string): void {
   pinned.value = isPinned(xmlId) ? pinned.value.filter((id) => id !== xmlId) : [...pinned.value, xmlId];
 }
-const companyNames = useState<Record<number, string>>('nexa_company_names', () => ({}));
+const companyNames = useState<Record<number, string>>('samud_company_names', () => ({}));
 const activeCompanyName = computed(() => {
   const id = auth.activeCompany.value;
   return id === null ? '' : companyNames.value[id] || t('appShell.companyFallback', { id });
@@ -90,7 +90,7 @@ function flattenMenus(nodes: MenuNode[], parentPath: string[] = []): FlatMenuRow
 // Role home: people whose role has a home screen (ir: res.groups.home_action) land on their work queue once per
 // session; administrators keep this page and get a shortcut instead.
 const homeAction = computed(() => auth.me.value?.homeAction ?? null);
-const homeRedirected = useState<boolean>('nexa_home_redirected', () => false);
+const homeRedirected = useState<boolean>('samud_home_redirected', () => false);
 if (import.meta.client) {
   watch(
     () => [homeAction.value, auth.isAdmin.value] as const,
@@ -295,7 +295,7 @@ async function refreshWorkspace(): Promise<void> {
             color="neutral"
             variant="subtle"
             size="xs"
-            class="font-mono nexa-tabular"
+            class="font-mono samud-tabular"
           />
         </div>
         <div v-if="flatMenus.length > 0" class="mt-3 flex flex-col gap-3">

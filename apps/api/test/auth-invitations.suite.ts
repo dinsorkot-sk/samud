@@ -19,7 +19,7 @@ vi.mock('nodemailer', async (importOriginal) => {
   return {
     ...real,
     createTransport(options: { host?: string; port?: number; secure?: boolean; auth?: unknown }) {
-      if (options.host !== '127.0.0.1' || options.port !== Number(process.env.NEXA_SMTP_PORT) || options.auth || options.secure) {
+      if (options.host !== '127.0.0.1' || options.port !== Number(process.env.SAMUD_SMTP_PORT) || options.auth || options.secure) {
         throw new Error('Refused SMTP transport outside the loopback fixture');
       }
       return real.createTransport({ ...options, auth: undefined, requireTLS: false, ignoreTLS: true });
@@ -119,21 +119,21 @@ export function authInvitationsSuite(pgUrl?: string) {
     beforeAll(async () => {
       smtp = await smtpMock();
       vi.stubEnv('NODE_ENV', 'test');
-      vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-      vi.stubEnv('NEXA_TENANTS', primary + ',' + secondary);
-      vi.stubEnv('NEXA_DB', pgUrl ? 'postgres' : 'pglite');
-      if (pgUrl) vi.stubEnv('NEXA_PG_URL', pgUrl);
-      vi.stubEnv('NEXA_DEV_AUTH', '0');
-      vi.stubEnv('NEXA_MODULES', 'base');
-      vi.stubEnv('NEXA_AUTH_KEYRING', JSON.stringify({ active: 'fixture', keys: { fixture: Buffer.alloc(32, 11).toString('base64url') } }));
-      vi.stubEnv('NEXA_AUTH_INVITE_ORIGINS', JSON.stringify({ [primary]: 'https://invite.example.test', [secondary]: 'https://other.example.test' }));
-      vi.stubEnv('NEXA_AUTH_INVITE_WORKER', '0');
-      vi.stubEnv('NEXA_SMTP_TENANT', primary);
-      vi.stubEnv('NEXA_SMTP_HOST', '127.0.0.1');
-      vi.stubEnv('NEXA_SMTP_PORT', String(smtp.port));
-      vi.stubEnv('NEXA_SMTP_FROM', 'sender@example.test');
-      vi.stubEnv('NEXA_SMTP_USER', undefined);
-      vi.stubEnv('NEXA_SMTP_PASSWORD', undefined);
+      vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+      vi.stubEnv('SAMUD_TENANTS', primary + ',' + secondary);
+      vi.stubEnv('SAMUD_DB', pgUrl ? 'postgres' : 'pglite');
+      if (pgUrl) vi.stubEnv('SAMUD_PG_URL', pgUrl);
+      vi.stubEnv('SAMUD_DEV_AUTH', '0');
+      vi.stubEnv('SAMUD_MODULES', 'base');
+      vi.stubEnv('SAMUD_AUTH_KEYRING', JSON.stringify({ active: 'fixture', keys: { fixture: Buffer.alloc(32, 11).toString('base64url') } }));
+      vi.stubEnv('SAMUD_AUTH_INVITE_ORIGINS', JSON.stringify({ [primary]: 'https://invite.example.test', [secondary]: 'https://other.example.test' }));
+      vi.stubEnv('SAMUD_AUTH_INVITE_WORKER', '0');
+      vi.stubEnv('SAMUD_SMTP_TENANT', primary);
+      vi.stubEnv('SAMUD_SMTP_HOST', '127.0.0.1');
+      vi.stubEnv('SAMUD_SMTP_PORT', String(smtp.port));
+      vi.stubEnv('SAMUD_SMTP_FROM', 'sender@example.test');
+      vi.stubEnv('SAMUD_SMTP_USER', undefined);
+      vi.stubEnv('SAMUD_SMTP_PASSWORD', undefined);
       app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
       await app.listen(0, '127.0.0.1');
       base = await app.getUrl();
@@ -224,7 +224,7 @@ export function authInvitationsSuite(pgUrl?: string) {
       const [company] = (await tenant.env({ uid: 1 }).model('res.company').search([])).ids;
       const messageCount = smtp.messages.length;
       try {
-        vi.stubEnv('NEXA_SMTP_TENANT', secondary);
+        vi.stubEnv('SAMUD_SMTP_TENANT', secondary);
         const queued = await create('secondary-worker@example.test', secondaryAdmin, { companyId: company });
         expect(queued.status).toBe(202);
         const outbox = () => tenant.driver.query<{ attempts: number; payload: string | null; leased: boolean; sent: boolean; canceled: boolean }>({
@@ -235,19 +235,19 @@ export function authInvitationsSuite(pgUrl?: string) {
         const before = await outbox();
         expect(before).toEqual([{ attempts: 0, payload: expect.any(String), leased: false, sent: false, canceled: false }]);
 
-        vi.stubEnv('NEXA_SMTP_TENANT', primary);
+        vi.stubEnv('SAMUD_SMTP_TENANT', primary);
         await tick();
         expect(await outbox()).toEqual(before);
         expect(smtp.messages).toHaveLength(messageCount);
 
-        vi.stubEnv('NEXA_SMTP_TENANT', secondary);
+        vi.stubEnv('SAMUD_SMTP_TENANT', secondary);
         const matchingWorker = new AuthInviteWorker(engine, app.get(SmtpMailService));
         await matchingWorker.tick();
         expect(await outbox()).toEqual([{ attempts: 1, payload: null, leased: false, sent: true, canceled: false }]);
         expect(smtp.messages).toHaveLength(messageCount + 1);
         expect(getToken('https://other.example.test')).toMatch(/^nxi1\.invite_secondary\./);
       } finally {
-        vi.stubEnv('NEXA_SMTP_TENANT', primary);
+        vi.stubEnv('SAMUD_SMTP_TENANT', primary);
       }
     });
 

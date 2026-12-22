@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PgliteTenantManager, type ModelDef, type SqlDriver } from '@nexa/engine';
+import { PgliteTenantManager, type ModelDef, type SqlDriver } from '@samud/engine';
 import { expect, it } from 'vitest';
 import { reserveAuthAttempt } from '../src/engine/auth-rate';
 import { advanceTotpStep, ensureAuthStore, sealAuthValue } from '../src/engine/auth-store';
@@ -16,7 +16,7 @@ const generation = '00000000-0000-4000-8000-000000000100';
 const query = (db: SqlDriver, text: string, params: unknown[] = []) => db.query({ text, params });
 
 it('upgrades a persisted PGlite tenant without changing existing credentials or token behavior', async () => {
-  const rootDir = await mkdtemp(join(tmpdir(), 'nexa-authstore-'));
+  const rootDir = await mkdtemp(join(tmpdir(), 'samud-authstore-'));
   let manager = new PgliteTenantManager({ rootDir, models });
   try {
     const legacy = (await manager.open(tenant)).driver;

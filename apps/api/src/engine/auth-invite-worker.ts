@@ -20,7 +20,7 @@ export class AuthInviteWorker implements OnApplicationBootstrap, OnModuleDestroy
   ) {}
 
   onApplicationBootstrap(): void {
-    if (!this.keys || !this.origins.size || process.env.NEXA_AUTH_INVITE_WORKER === '0') return;
+    if (!this.keys || !this.origins.size || process.env.SAMUD_AUTH_INVITE_WORKER === '0') return;
     this.timer = setInterval(() => { void this.tick(); }, 5_000);
     this.timer.unref();
   }

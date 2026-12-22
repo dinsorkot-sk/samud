@@ -28,13 +28,13 @@ async function request(method: 'GET' | 'POST', path: string, body?: unknown, tok
 }
 
 beforeAll(async () => {
-  registryDir = await mkdtemp(join(tmpdir(), 'nexa-platform-test-'));
+  registryDir = await mkdtemp(join(tmpdir(), 'samud-platform-test-'));
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_REGISTRY_DIR', registryDir);
-  vi.stubEnv('NEXA_TENANTS', 'dev');
-  vi.stubEnv('NEXA_MODULES', 'base');
-  vi.stubEnv('NEXA_PORTAL_MODELS', 'res.partner');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_REGISTRY_DIR', registryDir);
+  vi.stubEnv('SAMUD_TENANTS', 'dev');
+  vi.stubEnv('SAMUD_MODULES', 'base');
+  vi.stubEnv('SAMUD_PORTAL_MODELS', 'res.partner');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -73,7 +73,7 @@ describe('platform tenant signup & lifecycle', () => {
     signupToken = res.body.accessToken as string;
   }, 30_000);
 
-  it('rejects duplicate tenant slugs and static NEXA_TENANTS slugs with 409', async () => {
+  it('rejects duplicate tenant slugs and static SAMUD_TENANTS slugs with 409', async () => {
     const dupDynamic = await request('POST', 'platform/signup', {
       tenant: slug,
       name: 'Another Admin',
@@ -86,7 +86,7 @@ describe('platform tenant signup & lifecycle', () => {
     const dupStatic = await request('POST', 'platform/signup', {
       tenant: 'dev',
       name: 'Dev Admin',
-      email: 'dev@nexa.local',
+      email: 'dev@samud.local',
       password: adminPassword,
       plan: 'starter',
     });
@@ -144,7 +144,7 @@ describe('platform tenant signup & lifecycle', () => {
     expect(meViaLogin.status).toBe(200);
   });
 
-  it('serves portal links of a signup tenant (not listed in NEXA_TENANTS)', async () => {
+  it('serves portal links of a signup tenant (not listed in SAMUD_TENANTS)', async () => {
     const created = await request('POST', 'model/res.partner/create', { values: { name: 'Portal Buyer' } }, signupToken);
     expect(created.status).toBe(200);
     const id = (created.body.ids as number[])[0];

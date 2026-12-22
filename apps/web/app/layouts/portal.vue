@@ -10,14 +10,14 @@ function printDocument(): void {
   <div class="min-h-screen flex flex-col">
     <header class="border-b border-default bg-default">
       <UContainer class="h-14 flex items-center justify-between gap-4">
-        <NexaBrandMark size="sm" subtitle="// PORTAL" />
+        <SamudBrandMark size="sm" subtitle="// PORTAL" />
         <UButton
           label="Print / Download PDF"
           icon="i-lucide-printer"
           color="neutral"
           variant="outline"
           size="sm"
-          class="nexa-no-print"
+          class="samud-no-print"
           @click="printDocument"
         />
       </UContainer>

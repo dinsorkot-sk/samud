@@ -41,7 +41,7 @@ const maskClass = computed(() =>
   <div
     aria-hidden="true"
     :class="[
-      'nexa-no-print pointer-events-none absolute inset-0 overflow-hidden select-none',
+      'samud-no-print pointer-events-none absolute inset-0 overflow-hidden select-none',
       maskClass,
     ]"
   >

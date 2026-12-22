@@ -1,6 +1,6 @@
 import { Catch, HttpException, HttpStatus, Logger, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
-import { AccessError, ConcurrencyError, EngineError, MissingRecordError, UserError, ValidationError } from '@nexa/engine';
-import type { ErrorResponse } from '@nexa/shared';
+import { AccessError, ConcurrencyError, EngineError, MissingRecordError, UserError, ValidationError } from '@samud/engine';
+import type { ErrorResponse } from '@samud/shared';
 import type { Response } from 'express';
 import { ZodError } from 'zod';
 

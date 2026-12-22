@@ -5,7 +5,7 @@ import type { CompiledSql } from '../../src/contracts/index.js';
 import { installAccountingProof } from '../accounting-nocode-fixture.js';
 import { pgManager, pgUrl } from './helpers.js';
 
-const run = process.env.NEXA_RUN_ENGINE_LOAD === '1';
+const run = process.env.SAMUD_RUN_ENGINE_LOAD === '1';
 
 function positiveInteger(name: string, fallback: number, maximum: number, minimum = 1): number {
   const raw = process.env[name];
@@ -19,27 +19,27 @@ function positiveInteger(name: string, fallback: number, maximum: number, minimu
 }
 
 function loadConfig() {
-  const rawWorkers = process.env.NEXA_ENGINE_LOAD_WORKERS;
+  const rawWorkers = process.env.SAMUD_ENGINE_LOAD_WORKERS;
   const workers = rawWorkers === undefined || rawWorkers.trim() === ''
     ? [1, 4]
     : rawWorkers.split(',').map((part) => {
       const value = part.trim();
       if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 6) {
-        throw new Error(`NEXA_ENGINE_LOAD_WORKERS must be comma-separated integers from 1 to 6; received ${JSON.stringify(rawWorkers)}`);
+        throw new Error(`SAMUD_ENGINE_LOAD_WORKERS must be comma-separated integers from 1 to 6; received ${JSON.stringify(rawWorkers)}`);
       }
       return Number(value);
     });
   if (workers.length === 0 || new Set(workers).size !== workers.length) {
-    throw new Error('NEXA_ENGINE_LOAD_WORKERS must contain at least one unique worker count');
+    throw new Error('SAMUD_ENGINE_LOAD_WORKERS must contain at least one unique worker count');
   }
-  const operationsPerPhase = positiveInteger('NEXA_ENGINE_LOAD_OPERATIONS', 32, 500);
+  const operationsPerPhase = positiveInteger('SAMUD_ENGINE_LOAD_OPERATIONS', 32, 500);
   if (Math.max(...workers) > operationsPerPhase) {
-    throw new Error('NEXA_ENGINE_LOAD_OPERATIONS must be at least the highest worker count');
+    throw new Error('SAMUD_ENGINE_LOAD_OPERATIONS must be at least the highest worker count');
   }
   return {
     workers,
     operationsPerPhase,
-    historyDocuments: positiveInteger('NEXA_ENGINE_LOAD_HISTORY', 32, 2_000, 0),
+    historyDocuments: positiveInteger('SAMUD_ENGINE_LOAD_HISTORY', 32, 2_000, 0),
   };
 }
 
@@ -77,8 +77,8 @@ describe.skipIf(!run)('PostgreSQL engine load baseline', () => {
   it('measures invoice searches and posting with distinct drafts', async () => {
     // Parse and validate all knobs before constructing a manager or opening a database.
     const config = loadConfig();
-    if (process.env.NEXA_TEST_PG_URL) throw new Error('The load probe requires the isolated test server, not NEXA_TEST_PG_URL');
-    if (!pgUrl) throw new Error('NEXA_RUN_ENGINE_LOAD=1 requires the isolated PostgreSQL test server (pgUrl injection is empty)');
+    if (process.env.SAMUD_TEST_PG_URL) throw new Error('The load probe requires the isolated test server, not SAMUD_TEST_PG_URL');
+    if (!pgUrl) throw new Error('SAMUD_RUN_ENGINE_LOAD=1 requires the isolated PostgreSQL test server (pgUrl injection is empty)');
     const manager = pgManager({ catalog: new ModuleCatalog([baseModule]), poolMax: 6 });
     try {
       const tenant = await manager.create('engine-load', ['base']);
@@ -86,7 +86,7 @@ describe.skipIf(!run)('PostgreSQL engine load baseline', () => {
         text: "SELECT current_setting('fsync') AS fsync, current_setting('synchronous_commit') AS synchronous_commit, current_setting('full_page_writes') AS full_page_writes",
         params: [],
       });
-      if (process.env.NEXA_ENGINE_LOAD_DURABLE === '1') {
+      if (process.env.SAMUD_ENGINE_LOAD_DURABLE === '1') {
         expect(durability).toEqual({ fsync: 'on', synchronous_commit: 'on', full_page_writes: 'on' });
       }
       const root = tenant.env({ uid: 1 });

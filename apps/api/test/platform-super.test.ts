@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { SUPERUSER_ID } from '@nexa/engine';
+import { SUPERUSER_ID } from '@samud/engine';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,13 +39,13 @@ async function request(
 }
 
 beforeAll(async () => {
-  registryDir = await mkdtemp(join(tmpdir(), 'nexa-platform-super-test-'));
+  registryDir = await mkdtemp(join(tmpdir(), 'samud-platform-super-test-'));
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_REGISTRY_DIR', registryDir);
-  vi.stubEnv('NEXA_TENANTS', 'default');
-  vi.stubEnv('NEXA_MODULES', 'base');
-  vi.stubEnv('NEXA_PLATFORM_ADMIN_KEY', ADMIN_KEY);
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_REGISTRY_DIR', registryDir);
+  vi.stubEnv('SAMUD_TENANTS', 'default');
+  vi.stubEnv('SAMUD_MODULES', 'base');
+  vi.stubEnv('SAMUD_PLATFORM_ADMIN_KEY', ADMIN_KEY);
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -65,7 +65,7 @@ describe('platform control plane, pack export & studio copilot', () => {
   let defaultRegularToken = '';
 
   // Each test below opens one in-memory PGlite tenant (bootstrap + install of base on first use),
-  // kept in memory via NEXA_DATA_DIR=:memory: while NEXA_REGISTRY_DIR persists platform-tenants.json.
+  // kept in memory via SAMUD_DATA_DIR=:memory: while SAMUD_REGISTRY_DIR persists platform-tenants.json.
   const TENANT_OPEN_TIMEOUT = 45_000;
 
   it('provisions a tenant through platform signup', async () => {

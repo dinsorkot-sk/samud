@@ -7,14 +7,14 @@ Used on root domain for `/` (Landing), `/pricing`, `/docs/**`, `/changelog` (ins
 
 ```text
 +------------------------------------------------------------------+
-| [NEXA ERP]    Features   Pricing   Docs     [Sign in] [Sign up]  |
+| [SAMUD ERP]   Features   Pricing   Docs     [Sign in] [Sign up]  |
 |------------------------------------------------------------------|
 |                                                                  |
 |                          <slot />                                |
 |              (Landing / Pricing / Nuxt Content Docs)             |
 |                                                                  |
 |------------------------------------------------------------------|
-| (c) Nexa ERP   |  Product  |  Resources  |  Legal  | [DarkMode]  |
+| (c) SAMUD ERP  |  Product  |  Resources  |  Legal  | [DarkMode]  |
 +------------------------------------------------------------------+
 ```
 - **Nuxt UI:** `UHeader`, `UNavigationMenu`, `UMain`, `UFooter`, `UFooterColumns`, `UColorModeButton`, `UButton`.
@@ -43,7 +43,7 @@ Used for all authenticated tenant workspace (`/app/**`), Studio (`/studio/**`), 
 
 ```text
 +----------------------+-------------------------------------------+
-| NEXA ERP [PlanBadge] | [Toggle] Breadcrumb  [Company v] [User v] |
+| SAMUD ERP [PlanBadge] | [Toggle] Breadcrumb  [Company v] [User v] |
 |----------------------|-------------------------------------------|
 | ADMIN CONSOLE        |                                           |
 | (if admin group)     |                                           |
@@ -69,7 +69,7 @@ Used for `/portal` (token-scoped external document viewer, no internal sidebar).
 
 ```text
 +------------------------------------------------------------------+
-| NEXA PORTAL                             [Print / Download PDF]   |
+| SAMUD PORTAL                            [Print / Download PDF]   |
 |------------------------------------------------------------------|
 |                                                                  |
 |                          <slot />                                |

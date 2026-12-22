@@ -4,8 +4,8 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Docs & User Manual — Nexa ERP',
-  description: 'คู่มือการใช้งาน Nexa ERP ตั้งแต่เริ่มต้นติดตั้ง Starter Pack การใช้งานประจำวัน ไปจนถึง No-Code Studio และ Self-Hosting',
+  title: 'Docs & User Manual — SAMUD ERP',
+  description: 'คู่มือการใช้งาน SAMUD ERP ตั้งแต่เริ่มต้นติดตั้ง Starter Pack การใช้งานประจำวัน ไปจนถึง No-Code Studio และ Self-Hosting',
 });
 
 interface ManualStep {
@@ -226,11 +226,11 @@ const sections: ManualSection[] = [
       },
       {
         label: 'ตั้งรหัสผ่าน admin ครั้งแรกของ tenant',
-        code: 'pnpm --filter @nexa/api auth:provision dev admin',
+        code: 'pnpm --filter @samud/api auth:provision dev admin',
       },
       {
         label: 'สำรองข้อมูล Tenant (PGlite / Postgres)',
-        code: 'pnpm --filter @nexa/api tenant:backup backup-offline dev /secure/nexa-backup',
+        code: 'pnpm --filter @samud/api tenant:backup backup-offline dev /secure/samud-backup',
       },
       {
         label: 'ตรวจสอบ Typecheck และ Build ทั้ง Monorepo',

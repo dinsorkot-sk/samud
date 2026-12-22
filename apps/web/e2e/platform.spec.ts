@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { NexaApi, NexaApiError, PASSWORD, apiLogin, uid, useSession, type Workspace } from './helpers/api';
+import { SamudApi, SamudApiError, PASSWORD, apiLogin, uid, useSession, type Workspace } from './helpers/api';
 import { erpSeed, loadErpState, type ErpState } from './helpers/erp';
 import { trackConsoleErrors, waitForHydration } from './helpers/ui';
 
@@ -23,14 +23,14 @@ test.describe('Studio', () => {
     await page.getByPlaceholder('Sales Order').fill('ค่าใช้จ่ายพนักงาน');
     await page.getByRole('button', { name: 'Create Model' }).click();
     await expect(page.getByText(name).first()).toBeVisible();
-    const api = await NexaApi.create(ws.token, ws.tenant);
+    const api = await SamudApi.create(ws.token, ws.tenant);
     const models = await api.get<{ models: { model?: string; name?: string }[] }>('/studio/models');
     expect(JSON.stringify(models)).toContain(name);
     await api.dispose();
   });
 
   test('เพิ่มฟิลด์ให้โมเดลที่สร้างเองผ่าน Studio (Add Field)', async ({ page }) => {
-    const api = await NexaApi.create(ws.token, ws.tenant);
+    const api = await SamudApi.create(ws.token, ws.tenant);
     const model = `x_e2e_${uid()}`.slice(0, 30);
     await api.post('/studio/model', { name: model, description: 'ทะเบียนทรัพย์สิน' });
     await useSession(page, ws.token);
@@ -53,7 +53,7 @@ test.describe('Studio', () => {
   });
 
   test('สร้างวิวรายการให้โมเดลใหม่ผ่าน Studio API แล้วเปิดดูได้จาก UI view endpoint', async () => {
-    const api = await NexaApi.create(ws.token, ws.tenant);
+    const api = await SamudApi.create(ws.token, ws.tenant);
     const model = `x_e2e_${uid()}`.slice(0, 30);
     await api.post('/studio/model', { name: model, description: 'บันทึกการเยี่ยมลูกค้า' });
     await api.post('/studio/field', { model, name: 'x_note', type: 'char', label: 'บันทึก' });
@@ -85,9 +85,9 @@ test.describe('ผู้ดูแลระบบ (admin)', () => {
   });
 
   test('ส่งคำเชิญผู้ใช้ใหม่ผ่าน API', async () => {
-    test.skip(true, 'invitation delivery needs NEXA_AUTH_INVITE_ORIGINS (HTTPS origin per tenant) and SMTP; E2E tenants are created at run time');
+    test.skip(true, 'invitation delivery needs SAMUD_AUTH_INVITE_ORIGINS (HTTPS origin per tenant) and SMTP; E2E tenants are created at run time');
     const ws = st.plain;
-    const api = await NexaApi.create(ws.token, ws.tenant);
+    const api = await SamudApi.create(ws.token, ws.tenant);
     const invite = await api.post<{ id?: string; invitationId?: string }>('/auth/invitations', {
       password: PASSWORD, email: `staff.${uid()}@${ws.tenant}.example.com`, companyId: ws.companyId, role: 'internal',
     });
@@ -106,7 +106,7 @@ test.describe('ผู้ดูแลระบบ (admin)', () => {
   test('record rule: พนักงานขายเห็นเฉพาะใบเสนอราคาที่ตนเป็นผู้ขาย (ไม่เห็นของ admin)', async () => {
     const seed = await erpSeed();
     const so = await seed.saleOrder(1, 100);
-    const sales = await NexaApi.create(st.salesUser.token, st.tenant);
+    const sales = await SamudApi.create(st.salesUser.token, st.tenant);
     const visible = await sales.searchRead('x_sale_order', [['id', '=', so.orderId]], ['id']);
     const adminVisible = await seed.api.searchRead('x_sale_order', [['id', '=', so.orderId]], ['id']);
     expect(adminVisible).toHaveLength(1);
@@ -134,7 +134,7 @@ test.describe('ผู้ดูแลระบบ (admin)', () => {
     const key = (await dialog.locator('input, code, pre').first().evaluate((el) => (el as HTMLInputElement).value || el.textContent || '')).trim();
     expect(key).toMatch(/^nx/);
     await dialog.getByRole('button', { name: 'Done' }).click();
-    const viaKey = await NexaApi.create(key, ws.tenant);
+    const viaKey = await SamudApi.create(key, ws.tenant);
     expect((await viaKey.me()).uid).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Revoke' }).first().click();
     await page.getByRole('button', { name: 'Revoke key' }).click();
@@ -153,7 +153,7 @@ test.describe('พอร์ทัลลูกค้า', () => {
         model: 'x_sale_order', recordId: so.orderId, fields: ['x_name', 'x_state'], expiresInDays: 1,
       })).token;
     } catch (e) {
-      test.skip(e instanceof NexaApiError && /sharing is disabled/i.test(e.message), 'API started without NEXA_PORTAL_MODELS=x_sale_order');
+      test.skip(e instanceof SamudApiError && /sharing is disabled/i.test(e.message), 'API started without SAMUD_PORTAL_MODELS=x_sale_order');
       throw e;
     }
     await page.goto(`/portal?token=${encodeURIComponent(token)}`);
@@ -212,14 +212,14 @@ test.describe('ภาษา TH / EN', () => {
     await page.getByRole('menuitem', { name: /English/i }).click();
     await expect(page.getByText('สร้างรายการใหม่')).toHaveCount(0);
     const cookies = await page.context().cookies();
-    expect(cookies.find((c) => c.name === 'nexa_locale')?.value).toBe('en');
+    expect(cookies.find((c) => c.name === 'samud_locale')?.value).toBe('en');
   });
 });
 
 test.describe('Navigation smoke', () => {
   test('ทุกเมนูใน /ui/menus เปิดได้โดยไม่มี console error', async ({ page }) => {
     test.setTimeout(240_000);
-    const api = await NexaApi.create(st.token, st.tenant);
+    const api = await SamudApi.create(st.token, st.tenant);
     const { menus } = await api.get<{ menus: { action?: string; children: unknown[] }[] }>('/ui/menus');
     await api.dispose();
     const actions: string[] = [];
@@ -258,7 +258,7 @@ test.describe('Navigation smoke', () => {
 
   test('ผู้ใช้ที่เข้าสู่ระบบด้วยรหัสผ่านใหม่ของพนักงานขายเห็นเมนูขายแต่ไม่เห็น Settings', async () => {
     const token = await apiLogin(st.tenant, st.salesUser.login, PASSWORD);
-    const api = await NexaApi.create(token, st.tenant);
+    const api = await SamudApi.create(token, st.tenant);
     const { menus } = await api.get<{ menus: { name: string }[] }>('/ui/menus');
     expect(menus.map((m) => m.name)).not.toContain('Settings');
     await api.dispose();

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -18,7 +18,7 @@ describe('th_wholesale_delivery_demo: demo data drives the whole Phase 1 flow', 
   const makeUser = async (login: string, groupCode: string): Promise<Env> => {
     const [groupId] = (await su().model('res.groups').search([['code', '=', groupCode]], { limit: 1 })).ids;
     const [uid] = (await su().model('res.users').create({
-      name: login, login: `${login}@nexa.test`, company_id: companyId, company_ids: [companyId], group_ids: [{ op: 'set', ids: [groupId!] }],
+      name: login, login: `${login}@samud.test`, company_id: companyId, company_ids: [companyId], group_ids: [{ op: 'set', ids: [groupId!] }],
     })).ids;
     return handle.env({ uid: uid!, companyIds: [companyId] });
   };
@@ -31,10 +31,10 @@ describe('th_wholesale_delivery_demo: demo data drives the whole Phase 1 flow', 
   };
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
     engine = new EngineService();
     packs = new PacksService();
     handle = await engine.tenant(TENANT);

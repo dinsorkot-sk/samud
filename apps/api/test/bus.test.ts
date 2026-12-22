@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { MailThreadService } from '@nexa/engine';
+import { MailThreadService } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -74,19 +74,19 @@ function sse(path: string, headers: Record<string, string> = {}): Promise<SseCli
   });
 }
 
-const dev = (uid: number) => ({ 'X-Nexa-Tenant': TENANT, 'X-Nexa-Uid': String(uid) });
+const dev = (uid: number) => ({ 'X-Samud-Tenant': TENANT, 'X-Samud-Uid': String(uid) });
 const posted = (events: SseEvent[]) => events.filter((e) => e.event === 'mail.message.posted');
 const settle = () => new Promise((r) => setTimeout(r, 150));
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', TENANT);
-  vi.stubEnv('NEXA_MODULES', 'base,mail');
-  vi.stubEnv('NEXA_DEV_AUTH', '1');
-  vi.stubEnv('NEXA_BUS_MAX_PER_USER', '2');
-  vi.stubEnv('NEXA_BUS_HEARTBEAT_MS', '100');
-  vi.stubEnv('NEXA_BUS_REAUTH_MS', '100');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', TENANT);
+  vi.stubEnv('SAMUD_MODULES', 'base,mail');
+  vi.stubEnv('SAMUD_DEV_AUTH', '1');
+  vi.stubEnv('SAMUD_BUS_MAX_PER_USER', '2');
+  vi.stubEnv('SAMUD_BUS_HEARTBEAT_MS', '100');
+  vi.stubEnv('SAMUD_BUS_REAUTH_MS', '100');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());

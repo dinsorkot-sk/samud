@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { WEBHOOK_CODE, type WebhookEvent } from '@nexa/engine';
+import { WEBHOOK_CODE, type WebhookEvent } from '@samud/engine';
 
 export type WebhookSenders = ReadonlyMap<string, ReadonlyMap<string, (event: WebhookEvent) => Promise<void>>>;
 
@@ -11,10 +11,10 @@ export function loadWebhookSenders(raw: string | undefined, tenants: ReadonlySet
   const result = new Map<string, Map<string, (event: WebhookEvent) => Promise<void>>>();
   if (!raw?.trim()) return result;
   let data: unknown;
-  try { data = JSON.parse(raw); } catch { throw new Error('NEXA_WEBHOOK_DESTINATIONS must be valid JSON'); }
-  if (!object(data)) throw new Error('NEXA_WEBHOOK_DESTINATIONS must map tenants to destination codes');
+  try { data = JSON.parse(raw); } catch { throw new Error('SAMUD_WEBHOOK_DESTINATIONS must be valid JSON'); }
+  if (!object(data)) throw new Error('SAMUD_WEBHOOK_DESTINATIONS must map tenants to destination codes');
   for (const [tenant, entries] of Object.entries(data)) {
-    if (!tenants.has(tenant) || !object(entries)) throw new Error('Invalid tenant in NEXA_WEBHOOK_DESTINATIONS');
+    if (!tenants.has(tenant) || !object(entries)) throw new Error('Invalid tenant in SAMUD_WEBHOOK_DESTINATIONS');
     const senders = new Map<string, (event: WebhookEvent) => Promise<void>>();
     for (const [code, entry] of Object.entries(entries)) {
       if (!WEBHOOK_CODE.test(code) || !object(entry) || Object.keys(entry).some((key) => key !== 'url' && key !== 'secret')
@@ -34,8 +34,8 @@ export function loadWebhookSenders(raw: string | undefined, tenants: ReadonlySet
           headers: {
             'content-type': 'application/json',
             'idempotency-key': event.eventId,
-            'x-nexa-timestamp': timestamp,
-            'x-nexa-signature': signature,
+            'x-samud-timestamp': timestamp,
+            'x-samud-signature': signature,
           },
         });
         await response.body?.cancel();

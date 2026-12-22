@@ -5,7 +5,7 @@ import {
   injectAuthSession,
   signupTenantViaApi,
   type SignedUpTenant,
-} from './helpers/nexa';
+} from './helpers/samud';
 import { waitForHydration } from './helpers/ui';
 
 test.describe('v0.9 POS Offline-Capable Checkout & Auto-Sync', () => {

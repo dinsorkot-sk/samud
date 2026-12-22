@@ -72,7 +72,7 @@ export const thMessages = {
   },
   docs: {
     badge: 'USER MANUAL',
-    title: 'คู่มือการใช้งาน Nexa ERP',
+    title: 'คู่มือการใช้งาน SAMUD ERP',
     subtitle: 'แนวทางเริ่มต้นใช้งานแบบเป็นขั้นตอน ตั้งแต่การตั้งค่าบริษัทและติดตั้ง Thai Starter Pack, การใช้งานประจำวัน, ไปจนถึง No-Code Studio และคำสั่งดูแลระบบ',
     openWorkspace: 'เปิด Workspace',
     createWorkspace: 'สร้าง Workspace ใหม่',
@@ -90,7 +90,7 @@ export const thMessages = {
   updates: {
     badge: 'UPDATES',
     title: 'อัปเดตและ Changelog',
-    subtitle: 'ติดตามการอัปเดตฟีเจอร์ใหม่ แพ็กเกจบัญชี/ERP ไทย และการปรับปรุงประสิทธิภาพของ Nexa ERP',
+    subtitle: 'ติดตามการอัปเดตฟีเจอร์ใหม่ แพ็กเกจบัญชี/ERP ไทย และการปรับปรุงประสิทธิภาพของ SAMUD ERP',
     readManual: 'อ่านคู่มือ',
     catAll: 'ทั้งหมด',
     catPlatform: 'Platform & AI',

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -25,10 +25,10 @@ describe('th_inventory V06-T4 T3 core inventory', { timeout: 180_000 }, () => {
   let productSerialId: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', `${TENANT},${TENANT_DEP}`);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', `${TENANT},${TENANT_DEP}`);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -58,21 +58,21 @@ describe('th_inventory V06-T4 T3 core inventory', { timeout: 180_000 }, () => {
 
     const [uidUserA] = (await su.model('res.users').create({
       name: 'Warehouse Staff A',
-      login: 'wh.user.a@nexa.test',
+      login: 'wh.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [invUserGroupId!] }],
     })).ids;
     const [uidMgrA] = (await su.model('res.users').create({
       name: 'Warehouse Manager A',
-      login: 'wh.mgr.a@nexa.test',
+      login: 'wh.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [invMgrGroupId!] }],
     })).ids;
     const [uidUserB] = (await su.model('res.users').create({
       name: 'Warehouse Staff B',
-      login: 'wh.user.b@nexa.test',
+      login: 'wh.user.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [invUserGroupId!] }],
@@ -409,7 +409,7 @@ describe('th_inventory V06-T4 T3 core inventory', { timeout: 180_000 }, () => {
     const [invMgrGroupId] = (await su.model('res.groups').search([['code', '=', 'th_inventory.manager']], { limit: 1 })).ids;
     const [uidMgrB] = (await su.model('res.users').create({
       name: 'Warehouse Manager B',
-      login: 'wh.mgr.b@nexa.test',
+      login: 'wh.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [invMgrGroupId!] }],
@@ -799,7 +799,7 @@ describe('th_inventory V06-T4 T3 core inventory', { timeout: 180_000 }, () => {
     const [accUserGroupId] = (await su.model('res.groups').search([['code', '=', 'th_accounting.user']], { limit: 1 })).ids;
     const [uidAccUser] = (await su.model('res.users').create({
       name: 'Accountant A',
-      login: 'acc.user.a@nexa.test',
+      login: 'acc.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [accUserGroupId!] }],

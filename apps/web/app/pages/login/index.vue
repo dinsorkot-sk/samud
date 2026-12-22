@@ -30,7 +30,7 @@ const isSubdomainLocked = computed(() => {
   if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
     return false;
   }
-  const baseDomain = String(config.public.baseDomain || 'nexa.app').toLowerCase();
+  const baseDomain = String(config.public.baseDomain || 'samud.app').toLowerCase();
   return host.endsWith('.localhost') || host.endsWith(`.${baseDomain}`);
 });
 
@@ -112,18 +112,18 @@ async function onSubmit(event: FormSubmitEvent<LoginFormState>) {
       },
       {
         skipAuthRedirect: true,
-        headers: { 'x-nexa-tenant': effectiveTenant },
+        headers: { 'x-samud-tenant': effectiveTenant },
       },
     );
 
     if ('challengeToken' in response) {
-      const challengeState = useState<string>('nexa_mfa_challenge', () => '');
-      const redirectState = useState<string>('nexa_mfa_redirect', () => '/app');
+      const challengeState = useState<string>('samud_mfa_challenge', () => '');
+      const redirectState = useState<string>('samud_mfa_redirect', () => '/app');
       challengeState.value = response.challengeToken;
       redirectState.value = redirectTarget.value;
       if (import.meta.client) {
-        sessionStorage.setItem('nexa_mfa_challenge', response.challengeToken);
-        sessionStorage.setItem('nexa_mfa_redirect', redirectTarget.value);
+        sessionStorage.setItem('samud_mfa_challenge', response.challengeToken);
+        sessionStorage.setItem('samud_mfa_redirect', redirectTarget.value);
       }
       await navigateTo('/login/verify');
       return;
@@ -145,7 +145,7 @@ async function onSubmit(event: FormSubmitEvent<LoginFormState>) {
 
 <template>
   <UAuthForm
-    title="Sign in to Nexa"
+    title="Sign in to SAMUD"
     icon="i-lucide-lock"
     :fields="fields"
     :validate="validate"

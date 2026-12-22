@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { activateThbCurrency, applyPacks, injectAuthSession, signupTenantViaApi } from './helpers/nexa';
+import { activateThbCurrency, applyPacks, injectAuthSession, signupTenantViaApi } from './helpers/samud';
 
 /**
  * UX sprints 1–6: Pack Marketplace one-click install + checklist, company default language,
@@ -66,8 +66,8 @@ test.describe('UX: Marketplace, language and Developer Mode', () => {
     await expect(page.getByText('Company saved', { exact: true })).toBeVisible({ timeout: 15_000 });
 
     // a user who never chose a language follows the company
-    await page.context().clearCookies({ name: 'nexa_locale_chosen' });
-    await setLocaleCookies(page, { nexa_locale: 'en' });
+    await page.context().clearCookies({ name: 'samud_locale_chosen' });
+    await setLocaleCookies(page, { samud_locale: 'en' });
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: 'พื้นที่ทำงาน Studio-First' })).toBeVisible({ timeout: 15_000 });
 
@@ -82,7 +82,7 @@ test.describe('UX: Marketplace, language and Developer Mode', () => {
     test.setTimeout(120_000);
     const tenant = await signupTenantViaApi(request, { prefix: 'uxi18n' });
     await injectAuthSession(page, tenant.accessToken, { companyId: tenant.companyId, locale: 'en' });
-    await setLocaleCookies(page, { nexa_locale_chosen: 'true' });
+    await setLocaleCookies(page, { samud_locale_chosen: 'true' });
 
     await page.goto('/app');
     await expect(page.getByRole('button', { name: 'Studio Builder' })).toBeVisible({ timeout: 15_000 });
@@ -103,7 +103,7 @@ test.describe('UX: Marketplace, language and Developer Mode', () => {
     test.setTimeout(90_000);
     const tenant = await signupTenantViaApi(request, { prefix: 'uxdev' });
     await injectAuthSession(page, tenant.accessToken, { companyId: tenant.companyId, locale: 'en' });
-    await setLocaleCookies(page, { nexa_locale_chosen: 'true' });
+    await setLocaleCookies(page, { samud_locale_chosen: 'true' });
 
     await page.goto('/app');
     const table = page.getByRole('table');

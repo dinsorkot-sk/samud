@@ -9,8 +9,8 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Create Workspace — Nexa ERP',
-  description: 'Create a new Nexa ERP tenant workspace.',
+  title: 'Create Workspace — SAMUD ERP',
+  description: 'Create a new SAMUD ERP tenant workspace.',
 });
 
 const route = useRoute();
@@ -18,7 +18,7 @@ const api = useApi();
 const auth = useAuthStore();
 const config = useRuntimeConfig();
 
-const baseDomain = computed(() => String(config.public.baseDomain || 'nexa.app'));
+const baseDomain = computed(() => String(config.public.baseDomain || 'samud.app'));
 
 const VALID_PLANS = new Set(['starter', 'pro', 'enterprise']);
 const queryPlan = typeof route.query.plan === 'string' ? route.query.plan.toLowerCase() : '';
@@ -115,7 +115,7 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
       },
       {
         headers: {
-          'x-nexa-tenant': payload.tenant.toLowerCase(),
+          'x-samud-tenant': payload.tenant.toLowerCase(),
         },
         skipAuthRedirect: true,
       },
@@ -141,7 +141,7 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
 
 <template>
   <UAuthForm
-    title="Create your Nexa workspace"
+    title="Create your SAMUD workspace"
     description="Set up your isolated ERP tenant and administrator account."
     icon="i-lucide-building-2"
     :schema="schema"

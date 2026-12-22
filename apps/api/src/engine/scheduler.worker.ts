@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
-import { deliverWebhooks, SchedulerService, SUPERUSER_ID, vacuumTransientModels } from '@nexa/engine';
+import { deliverWebhooks, SchedulerService, SUPERUSER_ID, vacuumTransientModels } from '@samud/engine';
 import { EngineService } from './engine.service';
 import { loadWebhookSenders, type WebhookSenders } from './webhook-delivery';
 
@@ -8,8 +8,8 @@ const BATCH = 10;
 const MAX_BATCHES_PER_TICK = 20;
 
 /**
- * Scheduler worker (GAP-CRON-1). Enabled with NEXA_SCHEDULER=1: every NEXA_SCHEDULER_INTERVAL_MS it
- * runs the due scheduled jobs (ir.cron / time automations) of each tenant in NEXA_TENANTS.
+ * Scheduler worker (GAP-CRON-1). Enabled with SAMUD_SCHEDULER=1: every SAMUD_SCHEDULER_INTERVAL_MS it
+ * runs the due scheduled jobs (ir.cron / time automations) of each tenant in SAMUD_TENANTS.
  * Ticks never overlap. Several API instances may run it: jobs are claimed with FOR UPDATE SKIP LOCKED,
  * so a due job runs once. A job runs as its configured user; the superuser env only claims and dispatches.
  */
@@ -24,7 +24,7 @@ export class SchedulerWorker implements OnApplicationBootstrap, OnModuleDestroy 
   private readonly reported = new Set<string>();
 
   constructor(@Inject(EngineService) private readonly engine: EngineService) {
-    this.webhookSenders = loadWebhookSenders(process.env.NEXA_WEBHOOK_DESTINATIONS, engine.config.tenants);
+    this.webhookSenders = loadWebhookSenders(process.env.SAMUD_WEBHOOK_DESTINATIONS, engine.config.tenants);
   }
 
   onApplicationBootstrap(): void {

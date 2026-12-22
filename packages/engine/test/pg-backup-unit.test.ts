@@ -48,7 +48,7 @@ describe('PostgreSQL backup unit behavior with fake database and process boundar
       if (sql.includes('pg_catalog.pg_database')) return { rows: [] };
       return { rows: [] };
     });
-    root = await mkdtemp(join(tmpdir(), 'nexa-pg-backup-unit-'));
+    root = await mkdtemp(join(tmpdir(), 'samud-pg-backup-unit-'));
   });
 
   it('backs up, verifies the archive hash, then restores to a different cluster', async () => {

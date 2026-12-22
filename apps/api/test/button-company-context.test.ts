@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ensureServiceTables, userSecurity, type EnvImpl, type TenantHandle } from '@nexa/engine';
-import { TENANT_HEADER, UID_HEADER } from '@nexa/shared';
+import { ensureServiceTables, userSecurity, type EnvImpl, type TenantHandle } from '@samud/engine';
+import { TENANT_HEADER, UID_HEADER } from '@samud/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { EngineService } from '../src/engine/engine.service';
@@ -49,11 +49,11 @@ async function expectCount(id: number, company: number, value: number) {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('NEXA_DB', 'pglite');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', tenant);
-  vi.stubEnv('NEXA_MODULES', 'base');
-  vi.stubEnv('NEXA_DEV_AUTH', '1');
+  vi.stubEnv('SAMUD_DB', 'pglite');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', tenant);
+  vi.stubEnv('SAMUD_MODULES', 'base');
+  vi.stubEnv('SAMUD_DEV_AUTH', '1');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());

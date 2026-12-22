@@ -1,4 +1,4 @@
-import type { Cell } from '@nexa/engine';
+import type { Cell } from '@samud/engine';
 import { utils, write } from 'xlsx';
 
 /**

@@ -1,5 +1,5 @@
 import { Controller, Get, HttpException, HttpStatus, Inject, Logger, Req, Res, UnauthorizedException, type OnModuleDestroy } from '@nestjs/common';
-import { BUS_LIMITS, BusHub, parseRecordChannel, type BusEvent, type BusSubscription } from '@nexa/engine';
+import { BUS_LIMITS, BusHub, parseRecordChannel, type BusEvent, type BusSubscription } from '@samud/engine';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
@@ -11,11 +11,11 @@ const positiveInt = (fallback: number, max: number) => z.coerce.number().int().m
 /** Limits of the SSE bus endpoint (overridable for tests and deployments). */
 export function busConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
-    maxPerUser: positiveInt(5, 100).parse(env.NEXA_BUS_MAX_PER_USER ?? 5),
-    maxTotal: positiveInt(1_000, 100_000).parse(env.NEXA_BUS_MAX_TOTAL ?? 1_000),
-    heartbeatMs: positiveInt(25_000, 300_000).parse(env.NEXA_BUS_HEARTBEAT_MS ?? 25_000),
+    maxPerUser: positiveInt(5, 100).parse(env.SAMUD_BUS_MAX_PER_USER ?? 5),
+    maxTotal: positiveInt(1_000, 100_000).parse(env.SAMUD_BUS_MAX_TOTAL ?? 1_000),
+    heartbeatMs: positiveInt(25_000, 300_000).parse(env.SAMUD_BUS_HEARTBEAT_MS ?? 25_000),
     /** the bearer token is re-validated (revocation / expiry / archived user) at this interval */
-    reauthMs: positiveInt(60_000, 3_600_000).parse(env.NEXA_BUS_REAUTH_MS ?? 60_000),
+    reauthMs: positiveInt(60_000, 3_600_000).parse(env.SAMUD_BUS_REAUTH_MS ?? 60_000),
   };
 }
 
@@ -32,7 +32,7 @@ const MAX_BUFFERED = 1024 * 1024;
 
 /**
  * Server-Sent Events endpoint of the realtime bus. Authenticated like every other route (bearer session
- * or API key; development headers only with NEXA_DEV_AUTH); the tenant comes from the credential.
+ * or API key; development headers only with SAMUD_DEV_AUTH); the tenant comes from the credential.
  * Each connection follows its user's own channels plus explicit, readable `?channel=model,id` records.
  * Events carry ids only: clients refetch through the normal (access-checked) API.
  */

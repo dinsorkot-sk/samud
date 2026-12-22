@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -27,10 +27,10 @@ describe('th_crm V06-T5 pipeline depth', { timeout: 120_000 }, () => {
   let stageLostId: number;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', `${TENANT},${TENANT_NO_SALES}`);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', `${TENANT},${TENANT_NO_SALES}`);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     engine = new EngineService();
     packs = new PacksService();
@@ -62,42 +62,42 @@ describe('th_crm V06-T5 pipeline depth', { timeout: 120_000 }, () => {
 
     const [uidA] = (await su.model('res.users').create({
       name: 'CRM Rep A',
-      login: 'crm.a@nexa.test',
+      login: 'crm.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [crmGroupId!] }],
     })).ids;
     const [uidB] = (await su.model('res.users').create({
       name: 'CRM Rep B',
-      login: 'crm.b@nexa.test',
+      login: 'crm.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [crmGroupId!] }],
     })).ids;
     const [uidCrmSalesA] = (await su.model('res.users').create({
       name: 'CRM+Sales Rep A',
-      login: 'crm.sales.a@nexa.test',
+      login: 'crm.sales.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [crmGroupId!, salesGroupId!] }],
     })).ids;
     const [uidCrmSalesB] = (await su.model('res.users').create({
       name: 'CRM+Sales Rep B',
-      login: 'crm.sales.b@nexa.test',
+      login: 'crm.sales.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [crmGroupId!, salesGroupId!] }],
     })).ids;
     const [uidSalesOtherA] = (await su.model('res.users').create({
       name: 'Sales Rep Other A',
-      login: 'sales.other.a@nexa.test',
+      login: 'sales.other.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [salesGroupId!] }],
     })).ids;
     const [uidNoCrm] = (await su.model('res.users').create({
       name: 'Warehouse Clerk',
-      login: 'nocrm@nexa.test',
+      login: 'nocrm@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [baseGroupId!] }],
@@ -185,7 +185,7 @@ describe('th_crm V06-T5 pipeline depth', { timeout: 120_000 }, () => {
 
     const [uidAB] = (await su.model('res.users').create({
       name: 'CRM Multi-Company',
-      login: 'crm.ab@nexa.test',
+      login: 'crm.ab@samud.test',
       company_id: companyA,
       company_ids: [companyA!, companyB!],
       group_ids: [{ op: 'set', ids: [crmGroupId!] }],

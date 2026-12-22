@@ -1,4 +1,4 @@
-# Nexa ERP
+# SAMUD ERP
 
 **Metadata-driven No-Code/Low-Code ERP & Thai SME Accounting Platform**
 
@@ -14,7 +14,7 @@
 
 ## English
 
-Nexa ERP is a multi-tenant, metadata-driven ERP platform built for growing businesses and Thai SMEs. Instead of hardcoding business models, its engine dynamically generates schemas, access controls, workflows, and multi-view UIs from metadata—paired with official Thai accounting/operations starter packs and an AI Studio Copilot.
+SAMUD ERP is a multi-tenant, metadata-driven ERP platform built for growing businesses and Thai SMEs. Instead of hardcoding business models, its engine dynamically generates schemas, access controls, workflows, and multi-view UIs from metadata—paired with official Thai accounting/operations starter packs and an AI Studio Copilot.
 
 ### Key Capabilities
 
@@ -52,13 +52,13 @@ pnpm dev
 ```sh
 # Provision initial admin password for a tenant (after build)
 pnpm build
-pnpm --filter @nexa/api auth:provision dev admin
+pnpm --filter @samud/api auth:provision dev admin
 
 # Backup / recover a tenant (PGlite or PostgreSQL)
-pnpm --filter @nexa/api tenant:backup backup-offline dev /secure/nexa-backup
+pnpm --filter @samud/api tenant:backup backup-offline dev /secure/samud-backup
 
 # Issue an offline Ed25519 commercial license key
-pnpm --filter @nexa/api license:issue --edition pro --holder "Acme Co." --private-key-file /secure/ed25519.pem
+pnpm --filter @samud/api license:issue --edition pro --holder "Acme Co." --private-key-file /secure/ed25519.pem
 
 # Verify repository health
 pnpm lint
@@ -69,7 +69,7 @@ pnpm build
 
 ### Licensing
 
-Nexa ERP uses an **Open Core** model:
+SAMUD ERP uses an **Open Core** model:
 - **Core Platform** (`packages/core`, `packages/engine`, `packages/shared`, base runtime): [Apache-2.0](LICENSE)
 - **Commercial Modules** (Official Thai Starter Packs `apps/api/packs/th-*.json`, AI Studio Copilot, Tenant Control Plane, Pack Export): [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md)
 
@@ -79,7 +79,7 @@ Nexa ERP uses an **Open Core** model:
 
 ## ภาษาไทย
 
-**Nexa ERP** คือแพลตฟอร์ม ERP และระบบบัญชีสำหรับ SME ไทยแบบ **No-Code/Low-Code** ที่ขับเคลื่อนด้วย Metadata Engine สามารถสร้าง Model, ฟิลด์, สิทธิ์การใช้งาน, เวิร์กโฟลว์ และหน้าจออัตโนมัติโดยไม่ต้องเขียนโค้ดซ้ำซ้อน พร้อมแพ็กเกจมาตรฐานไทยและ AI Studio Copilot
+**SAMUD ERP** คือแพลตฟอร์ม ERP และระบบบัญชีสำหรับ SME ไทยแบบ **No-Code/Low-Code** ที่ขับเคลื่อนด้วย Metadata Engine สามารถสร้าง Model, ฟิลด์, สิทธิ์การใช้งาน, เวิร์กโฟลว์ และหน้าจออัตโนมัติโดยไม่ต้องเขียนโค้ดซ้ำซ้อน พร้อมแพ็กเกจมาตรฐานไทยและ AI Studio Copilot
 
 ### จุดเด่นของระบบ
 
@@ -105,10 +105,10 @@ pnpm dev
 ```sh
 # ตั้งรหัสผ่าน admin ครั้งแรกของ tenant
 pnpm build
-pnpm --filter @nexa/api auth:provision dev admin
+pnpm --filter @samud/api auth:provision dev admin
 
 # สำรองข้อมูล tenant
-pnpm --filter @nexa/api tenant:backup backup-offline dev /secure/nexa-backup
+pnpm --filter @samud/api tenant:backup backup-offline dev /secure/samud-backup
 
 # ตรวจสอบคุณภาพโค้ดทั้งหมด
 pnpm lint && pnpm typecheck && pnpm test && pnpm build

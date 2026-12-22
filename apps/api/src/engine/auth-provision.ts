@@ -51,13 +51,13 @@ function hiddenInput(prompt: string): Promise<string> {
 async function main(): Promise<void> {
   const [tenant, login] = process.argv.slice(2);
   if (!tenant || !login || process.argv.length !== 4) {
-    throw new Error('Usage: pnpm --filter @nexa/api auth:provision -- <tenant> <login>');
+    throw new Error('Usage: pnpm --filter @samud/api auth:provision -- <tenant> <login>');
   }
   const application = await NestFactory.createApplicationContext(AppModule, { logger: false });
   try {
     const engine = application.get(EngineService);
     const auth = application.get(AuthService);
-    if (!engine.config.tenants.has(tenant)) throw new Error('Tenant is not configured in NEXA_TENANTS');
+    if (!engine.config.tenants.has(tenant)) throw new Error('Tenant is not configured in SAMUD_TENANTS');
     const password = await hiddenInput('New password (12–1024 characters): ');
     const confirmation = await hiddenInput('Confirm password: ');
     if (password !== confirmation) throw new Error('Passwords do not match');

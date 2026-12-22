@@ -41,9 +41,9 @@ export function studioMenuSuite(pgUrl?: string): void {
 
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    if (pgUrl) { vi.stubEnv('NEXA_DB', 'postgres'); vi.stubEnv('NEXA_PG_URL', pgUrl); } else { vi.stubEnv('NEXA_DB', 'pglite'); vi.stubEnv('NEXA_DATA_DIR', ':memory:'); }
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    if (pgUrl) { vi.stubEnv('SAMUD_DB', 'postgres'); vi.stubEnv('SAMUD_PG_URL', pgUrl); } else { vi.stubEnv('SAMUD_DB', 'pglite'); vi.stubEnv('SAMUD_DATA_DIR', ':memory:'); }
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
     base = new URL(await app.getUrl());

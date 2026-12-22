@@ -1,14 +1,14 @@
-# Nexa ERP v1.0 — Production Deployment Guide (EN / TH)
+# SAMUD ERP v1.0 — Production Deployment Guide (EN / TH)
 
-คู่มือการติดตั้งและดูแลรักษาระบบ **Nexa ERP** สำหรับสภาพแวดล้อม Production (ภาษาอังกฤษและภาษาไทย)
+คู่มือการติดตั้งและดูแลรักษาระบบ **SAMUD ERP** สำหรับสภาพแวดล้อม Production (ภาษาอังกฤษและภาษาไทย)
 
 ---
 
 ## 1. Production Architecture / สถาปัตยกรรมระบบ Production
 
-Nexa ERP runs as four logical components backed by **PostgreSQL 17** using a **database-per-tenant** isolation model (`nexa_<tenant>`):
+SAMUD ERP runs as four logical components backed by **PostgreSQL 17** using a **database-per-tenant** isolation model (`samud_<tenant>`):
 
-ระบบ Nexa ERP ประกอบด้วย 4 ส่วนหลัก โดยใช้ฐานข้อมูล **PostgreSQL 17** แบบแยกฐานข้อมูลต่อหนึ่ง Tenant (`nexa_<tenant>`) เพื่อความปลอดภัยสูงสุด:
+ระบบ SAMUD ERP ประกอบด้วย 4 ส่วนหลัก โดยใช้ฐานข้อมูล **PostgreSQL 17** แบบแยกฐานข้อมูลต่อหนึ่ง Tenant (`samud_<tenant>`) เพื่อความปลอดภัยสูงสุด:
 
 ```text
                     ┌──────────────────────────┐
@@ -23,38 +23,38 @@ Nexa ERP runs as four logical components backed by **PostgreSQL 17** using a **d
                                         │             │
                       ┌─────────────────▼──┐     ┌────▼───────────────────┐
                       │   PostgreSQL 17    │     │  Scheduler Worker      │
-                      │  (nexa_<tenant>    │◀────│  (NEXA_SCHEDULER=1)    │
+                      │  (samud_<tenant>    │◀────│  (SAMUD_SCHEDULER=1)    │
                       │   per tenant DB)   │     │  ir.cron / automations │
                       └────────────────────┘     └────────────────────────┘
 ```
 
 - **NestJS API (`apps/api`):** Stateless HTTP API serving `/api/*`, `/health`, Studio, Pack applier, Auth/MFA, and Playwright PDF rendering.
 - **Nuxt Web (`apps/web`):** Built Nuxt 3 SSR server (`.output/server/index.mjs`) serving the public site, dynamic ERP workspace, Studio, and Admin Console.
-- **PostgreSQL 17:** Primary database server. The configured database role must have `CREATEDB` so new tenant databases (`nexa_<tenant>`) can be provisioned on first use.
-- **Scheduler Worker:** Runs `ir.cron`, time-based automations, outbound webhook delivery, and transient record cleanup. Enable `NEXA_SCHEDULER=1` on one or more API replicas (jobs are claimed atomically so multiple instances are safe).
+- **PostgreSQL 17:** Primary database server. The configured database role must have `CREATEDB` so new tenant databases (`samud_<tenant>`) can be provisioned on first use.
+- **Scheduler Worker:** Runs `ir.cron`, time-based automations, outbound webhook delivery, and transient record cleanup. Enable `SAMUD_SCHEDULER=1` on one or more API replicas (jobs are claimed atomically so multiple instances are safe).
 
 ---
 
 ## 2. Required Environment Variables / ตัวแปรสภาพแวดล้อมที่จำเป็น
 
-Copy `apps/api/.env.example` as your starting template. Never enable `NEXA_DEV_AUTH=1` in production.
+Copy `apps/api/.env.example` as your starting template. Never enable `SAMUD_DEV_AUTH=1` in production.
 
-คัดลอกไฟล์ `apps/api/.env.example` เป็นต้นแบบ และ **ห้ามเปิด `NEXA_DEV_AUTH=1` ใน Production เด็ดขาด**
+คัดลอกไฟล์ `apps/api/.env.example` เป็นต้นแบบ และ **ห้ามเปิด `SAMUD_DEV_AUTH=1` ใน Production เด็ดขาด**
 
 | Variable | Required | Production Example | Description (EN / TH) |
 | --- | --- | --- | --- |
 | `PORT` | Yes | `3001` | API listen port / พอร์ตของเซิร์ฟเวอร์ API |
-| `NEXA_DB` | Yes | `postgres` | Database driver (`postgres` for production; `pglite` is dev/CI only) / ไดรเวอร์ฐานข้อมูล (ใช้ `postgres` สำหรับ Production) |
-| `NEXA_PG_URL` | Yes | `postgres://nexa:STRONG_PW@pg:5432/postgres` | PostgreSQL 17 admin connection URL (role requires `CREATEDB`) / URL เชื่อมต่อ PostgreSQL 17 (สิทธิ์ `CREATEDB`) |
-| `NEXA_TENANTS` | Yes | `acme,subsidiary` | Comma-separated allowlist of tenant slugs / รายชื่อ Tenant ที่อนุญาต (คั่นด้วยจุลภาค) |
-| `NEXA_MODULES` | Yes | `base,mail,report` | Platform modules installed per tenant (`report` requires Playwright Chromium) / โมดูลแพลตฟอร์มพื้นฐาน |
-| `NEXA_DEV_AUTH` | Yes | `0` | Must be `0` in production to enforce bearer tokens / ต้องเป็น `0` เสมอใน Production |
-| `NEXA_SCHEDULER` | Yes | `1` | Enable background cron & time automations / เปิดใช้งานตัวรันงานตั้งเวลาอัตโนมัติ |
-| `NEXA_SCHEDULER_INTERVAL_MS` | No | `60000` | Poll interval in ms (`100..3600000`) / รอบเวลาตรวจสอบงาน (มิลลิวินาที) |
-| `NEXA_TRANSIENT_RETENTION_SECONDS` | Recommended | `3600` | Auto-cleanup age for transient wizard records / ระยะเวลาเก็บข้อมูลชั่วคราวก่อนลบอัตโนมัติ |
-| `NEXA_PORTAL_MODELS` | Optional | `x_sale_order,x_sale_invoice` | Comma-separated models eligible for read-only Customer Portal links / โมเดลที่อนุญาตให้แชร์ลิงก์ Portal |
-| `NEXA_WEBHOOK_DESTINATIONS` | Optional | `{}` | JSON map of admin-managed HTTPS webhook URLs & secrets per tenant / การตั้งค่า Webhook ปลายทาง |
-| `NEXA_SMTP_TENANT` / `HOST` / `PORT` / `FROM` / `USER` / `PASSWORD` | Recommended | `smtp.example.com:587` | Outbound SMTP relay for user invitations & mail templates (port `465` uses implicit TLS) / ตั้งค่า SMTP สำหรับส่งอีเมลเชิญผู้ใช้และเอกสาร |
+| `SAMUD_DB` | Yes | `postgres` | Database driver (`postgres` for production; `pglite` is dev/CI only) / ไดรเวอร์ฐานข้อมูล (ใช้ `postgres` สำหรับ Production) |
+| `SAMUD_PG_URL` | Yes | `postgres://samud:STRONG_PW@pg:5432/postgres` | PostgreSQL 17 admin connection URL (role requires `CREATEDB`) / URL เชื่อมต่อ PostgreSQL 17 (สิทธิ์ `CREATEDB`) |
+| `SAMUD_TENANTS` | Yes | `acme,subsidiary` | Comma-separated allowlist of tenant slugs / รายชื่อ Tenant ที่อนุญาต (คั่นด้วยจุลภาค) |
+| `SAMUD_MODULES` | Yes | `base,mail,report` | Platform modules installed per tenant (`report` requires Playwright Chromium) / โมดูลแพลตฟอร์มพื้นฐาน |
+| `SAMUD_DEV_AUTH` | Yes | `0` | Must be `0` in production to enforce bearer tokens / ต้องเป็น `0` เสมอใน Production |
+| `SAMUD_SCHEDULER` | Yes | `1` | Enable background cron & time automations / เปิดใช้งานตัวรันงานตั้งเวลาอัตโนมัติ |
+| `SAMUD_SCHEDULER_INTERVAL_MS` | No | `60000` | Poll interval in ms (`100..3600000`) / รอบเวลาตรวจสอบงาน (มิลลิวินาที) |
+| `SAMUD_TRANSIENT_RETENTION_SECONDS` | Recommended | `3600` | Auto-cleanup age for transient wizard records / ระยะเวลาเก็บข้อมูลชั่วคราวก่อนลบอัตโนมัติ |
+| `SAMUD_PORTAL_MODELS` | Optional | `x_sale_order,x_sale_invoice` | Comma-separated models eligible for read-only Customer Portal links / โมเดลที่อนุญาตให้แชร์ลิงก์ Portal |
+| `SAMUD_WEBHOOK_DESTINATIONS` | Optional | `{}` | JSON map of admin-managed HTTPS webhook URLs & secrets per tenant / การตั้งค่า Webhook ปลายทาง |
+| `SAMUD_SMTP_TENANT` / `HOST` / `PORT` / `FROM` / `USER` / `PASSWORD` | Recommended | `smtp.example.com:587` | Outbound SMTP relay for user invitations & mail templates (port `465` uses implicit TLS) / ตั้งค่า SMTP สำหรับส่งอีเมลเชิญผู้ใช้และเอกสาร |
 
 ### Build & Start Commands / คำสั่ง Build และเริ่มระบบ
 
@@ -63,8 +63,8 @@ Copy `apps/api/.env.example` as your starting template. Never enable `NEXA_DEV_A
 pnpm install --frozen-lockfile
 pnpm build
 
-# 2. (If using NEXA_MODULES=base,mail,report) Ensure Playwright Chromium is installed
-pnpm --filter @nexa/api exec playwright install chromium
+# 2. (If using SAMUD_MODULES=base,mail,report) Ensure Playwright Chromium is installed
+pnpm --filter @samud/api exec playwright install chromium
 
 # 3. Start NestJS API
 NODE_ENV=production node apps/api/dist/main.js
@@ -108,21 +108,21 @@ Packs **must** be applied in dependency order (Tier 1 → Tier 4):
 
 ## 4. Backup & Restore / การสำรองและกู้คืนข้อมูล
 
-Because Nexa uses **one PostgreSQL database per tenant (`nexa_<tenant>`)**, backups and restores can be performed cleanly per tenant without affecting other tenants:
+Because SAMUD uses **one PostgreSQL database per tenant (`samud_<tenant>`)**, backups and restores can be performed cleanly per tenant without affecting other tenants:
 
-เนื่องจาก Nexa แยกฐานข้อมูลต่อ Tenant (`nexa_<tenant>`) จึงสามารถสำรองและกู้คืนข้อมูลแยกแต่ละบริษัทได้อย่างอิสระ:
+เนื่องจาก SAMUD แยกฐานข้อมูลต่อ Tenant (`samud_<tenant>`) จึงสามารถสำรองและกู้คืนข้อมูลแยกแต่ละบริษัทได้อย่างอิสระ:
 
 ```bash
 # Backup a single tenant (custom compressed format)
 pg_dump --format=custom --no-owner --no-acl \
-  --dbname="postgres://nexa:STRONG_PW@pg:5432/nexa_acme" \
-  --file="backup_nexa_acme_$(date +%Y%m%d_%H%M%S).dump"
+  --dbname="postgres://samud:STRONG_PW@pg:5432/samud_acme" \
+  --file="backup_samud_acme_$(date +%Y%m%d_%H%M%S).dump"
 
 # Restore into a fresh tenant database
-createdb -h pg -U nexa nexa_acme_restore
+createdb -h pg -U samud samud_acme_restore
 pg_restore --no-owner --no-acl --clean --if-exists \
-  --dbname="postgres://nexa:STRONG_PW@pg:5432/nexa_acme_restore" \
-  "backup_nexa_acme_20261218_000000.dump"
+  --dbname="postgres://samud:STRONG_PW@pg:5432/samud_acme_restore" \
+  "backup_samud_acme_20261218_000000.dump"
 ```
 
 - **Schedule:** Run automated daily `pg_dump` snapshots + PostgreSQL WAL archiving (PITR) to encrypted off-site object storage.
@@ -133,7 +133,7 @@ pg_restore --no-owner --no-acl --clean --if-exists \
 ## 5. Security Hardening Checklist / รายการตรวจสอบความปลอดภัย
 
 - [ ] **TLS & Reverse Proxy:** Terminate TLS 1.2/1.3 at your reverse proxy (Nginx/Caddy/Cloudflare/ALB) and enforce HTTPS + HSTS.
-- [ ] **Disable Dev Auth:** Confirm `NEXA_DEV_AUTH=0` in all production environments.
+- [ ] **Disable Dev Auth:** Confirm `SAMUD_DEV_AUTH=0` in all production environments.
 - [ ] **Enforce MFA (TOTP):** Require all `base.group_system` administrators and accounting/finance users to enroll TOTP MFA (`/mfa/enroll`).
 - [ ] **Least-Privilege RBAC:** Assign users only the pack groups they need (e.g., `th_sales.user`, `th_accounting.user`) rather than `base.group_system`.
 - [ ] **Database Credentials:** Use strong, unique PostgreSQL credentials stored in a secrets manager; restrict PostgreSQL port `5432` to private VPC subnets only.
@@ -149,5 +149,5 @@ pg_restore --no-owner --no-acl --clean --if-exists \
 | **API Liveness / Readiness** | `GET /health` | HTTP `200 OK` with `{"status":"ok"}` (`apps/api/src/health/health.controller.ts`) |
 | **Web SSR Liveness** | `GET /login` | HTTP `200 OK` (HTML response) |
 | **PostgreSQL Connectivity** | `pg_isready -h pg -p 5432` | Exit code `0` (`accepting connections`) |
-| **Scheduler Health** | Monitor API logs for `NEXA_SCHEDULER` tick errors & `ir.cron` lag | Zero unhandled cron/webhook failures |
+| **Scheduler Health** | Monitor API logs for `SAMUD_SCHEDULER` tick errors & `ir.cron` lag | Zero unhandled cron/webhook failures |
 | **PDF Renderer Pressure** | Monitor HTTP `503` responses on report PDF endpoints | Scale API replicas or dedicate a report-rendering instance if `503` spikes |

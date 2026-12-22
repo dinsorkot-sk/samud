@@ -126,5 +126,5 @@ export type OnchangeRequest = z.input<typeof onchangeRequestSchema>
 export type ErrorResponse = z.infer<typeof errorResponseSchema>
 
 /** Headers of the development authentication (replaced by real sessions later). */
-export const TENANT_HEADER = 'x-nexa-tenant'
-export const UID_HEADER = 'x-nexa-uid'
+export const TENANT_HEADER = 'x-samud-tenant'
+export const UID_HEADER = 'x-samud-uid'

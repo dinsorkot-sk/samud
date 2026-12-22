@@ -7,7 +7,7 @@ definePageMeta({
 });
 
 useSeoMeta({
-  title: 'Pack Marketplace — Studio — Nexa ERP',
+  title: 'Pack Marketplace — Studio — SAMUD ERP',
 });
 
 interface PackParamSpec {
@@ -138,7 +138,7 @@ async function copyExportJson(): Promise<void> {
 
 function downloadExportJson(): void {
   if (!exportedJson.value) return;
-  const fileName = `${exportedPack.value?.name || 'nexa-tenant-pack'}.json`;
+  const fileName = `${exportedPack.value?.name || 'samud-tenant-pack'}.json`;
   const blob = new Blob([exportedJson.value], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -207,7 +207,7 @@ function missingRequirements(pack: PackSummary, seen = new Set<string>()): PackS
 
 // After a successful install the pack's checklist stays on screen until dismissed
 const checklistPack = ref<PackSummary | null>(null);
-const checklistDone = useCookie<string[]>('nexa_pack_checklist_done', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+const checklistDone = useCookie<string[]>('samud_pack_checklist_done', { default: () => [], sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
 const itemKey = (pack: PackSummary, i: number) => `${pack.name}:${i}`;
 function toggleItem(pack: PackSummary, i: number): void {
   const key = itemKey(pack, i);
@@ -465,7 +465,7 @@ async function applyPack(pack: PackSummary, offerRole = true): Promise<boolean> 
               <div>
                 <h2 class="text-base font-semibold">Export Tenant App as Pack</h2>
                 <p class="text-xs text-muted mt-0.5">
-                  Export your custom Studio models, fields, and views as a reusable Nexa Starter Pack JSON.
+                  Export your custom Studio models, fields, and views as a reusable SAMUD Starter Pack JSON.
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">

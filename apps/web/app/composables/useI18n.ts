@@ -31,12 +31,12 @@ function resolvePath(obj: Record<string, unknown>, path: string): string | undef
 }
 
 export function useI18n() {
-  const localeCookie = useCookie<SupportedLocale>('nexa_locale', {
+  const localeCookie = useCookie<SupportedLocale>('samud_locale', {
     default: () => 'en',
     sameSite: 'lax',
   });
 
-  const localeChosen = useCookie<boolean>('nexa_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+  const localeChosen = useCookie<boolean>('samud_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
 
   const locale = computed<SupportedLocale>({
     get: () => (localeCookie.value === 'th' ? 'th' : 'en'),

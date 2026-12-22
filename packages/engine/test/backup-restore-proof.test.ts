@@ -13,7 +13,7 @@ const diskBackedRestoreTimeoutMs = 180_000;
 
 describe('PGlite tenant snapshot proof', () => {
   it('backs up and recovers a disk-backed tenant into a new root with manifest checks', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'nexa-offline-recovery-'));
+    const workspace = await mkdtemp(join(tmpdir(), 'samud-offline-recovery-'));
     const live = join(workspace, 'live');
     const archive = join(workspace, 'archive');
     const staging = join(workspace, 'staging');
@@ -54,7 +54,7 @@ describe('PGlite tenant snapshot proof', () => {
   }, diskBackedRestoreTimeoutMs);
 
   it('restores engine metadata, posted data and attachment bytes from offline storage', async () => {
-    const rootDir = await mkdtemp(join(tmpdir(), 'nexa-snapshot-proof-'));
+    const rootDir = await mkdtemp(join(tmpdir(), 'samud-snapshot-proof-'));
     const tenant = 'snapshot-source';
     const manager = new PgliteTenantManager({ rootDir });
     try {

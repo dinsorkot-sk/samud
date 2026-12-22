@@ -43,7 +43,7 @@ const footerColumns = computed<FooterColumn[]>(() => [
   <div class="min-h-screen flex flex-col">
     <UHeader to="/">
       <template #title>
-        <NexaBrandMark size="sm" />
+        <SamudBrandMark size="sm" />
       </template>
 
       <UNavigationMenu :items="navItems" />
@@ -71,7 +71,7 @@ const footerColumns = computed<FooterColumn[]>(() => [
             // ERP_FOR_THAI_SME
           </span>
           <p class="text-sm text-muted">
-            &copy; {{ new Date().getFullYear() }} Nexa ERP. All rights reserved.
+            &copy; {{ new Date().getFullYear() }} SAMUD ERP. All rights reserved.
           </p>
         </div>
       </template>

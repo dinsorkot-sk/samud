@@ -1,4 +1,4 @@
-import type { Env, TenantHandle } from '@nexa/engine';
+import type { Env, TenantHandle } from '@samud/engine';
 import { vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
@@ -29,10 +29,10 @@ export async function bootArchiveTenant(
   extraCompanies: string[] = [],
 ): Promise<ArchiveFixture> {
   vi.stubEnv('NODE_ENV', 'test');
-  vi.stubEnv('NEXA_DB', 'pglite');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', tenant);
-  vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('SAMUD_DB', 'pglite');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', tenant);
+  vi.stubEnv('SAMUD_MODULES', 'base');
   const engine = new EngineService();
   const packs = new PacksService();
   const handle = await engine.tenant(tenant);

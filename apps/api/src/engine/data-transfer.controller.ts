@@ -2,8 +2,8 @@ import { Body, Controller, HttpCode, Inject, Param, Post, UnauthorizedException 
 import {
   DATA_TRANSFER_LIMITS, DataExportService, DataImportService, ExportTemplateService, SavedFilterService, ValidationError, parseCsv, toCsv,
   type Domain, type Env,
-} from '@nexa/engine';
-import { domainSchema } from '@nexa/shared';
+} from '@samud/engine';
+import { domainSchema } from '@samud/shared';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { EngineService } from './engine.service';

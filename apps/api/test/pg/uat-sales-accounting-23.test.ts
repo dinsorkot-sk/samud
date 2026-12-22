@@ -2,10 +2,10 @@
  * #23 UAT: the staff sales -> accounting flow on a real PostgreSQL server (one database per tenant), run as a
  * sales user and an accountant: quotation -> confirm -> delivery -> tax invoice (per-branch numbering) -> payment
  * -> credit note -> debit note -> VAT report (PP.30) -> trial balance. Results are recorded in docs/uat-v1.md.
- * Run with `pnpm --filter @nexa/api test:pg` (embedded PostgreSQL, or NEXA_TEST_PG_URL).
+ * Run with `pnpm --filter @samud/api test:pg` (embedded PostgreSQL, or SAMUD_TEST_PG_URL).
  */
 import 'reflect-metadata';
-import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { EngineService } from '../../src/engine/engine.service';
 import { PacksService } from '../../src/engine/packs.service';
@@ -36,10 +36,10 @@ const today = new Date().toISOString().slice(0, 10);
   const readMove = async (id: number, fields: string[]) => (await su.model('x_move').browse(id).read(fields))[0]!;
 
   beforeAll(async () => {
-    vi.stubEnv('NEXA_DB', 'postgres');
-    vi.stubEnv('NEXA_PG_URL', url!);
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'postgres');
+    vi.stubEnv('SAMUD_PG_URL', url!);
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
     engine = new EngineService();
     const packs = new PacksService();
     handle = await engine.tenant(TENANT);

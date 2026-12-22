@@ -1,4 +1,4 @@
-# Gap analysis: Nexa engine core vs Odoo 18 (no-code target)
+# Gap analysis: SAMUD engine core vs Odoo 18 (no-code target)
 
 > Snapshot. For the current status of the Sales → ledger vertical see [erp-capability-matrix.md](./erp-capability-matrix.md).
 

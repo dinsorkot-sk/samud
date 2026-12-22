@@ -80,5 +80,5 @@ it('loads active and retained key IDs without including bad configuration in err
   expect(ring?.active.id).toBe('active');
   expect(ring?.rate.id).toBe('previous');
   expect(ring?.get('missing')).toBeUndefined();
-  expect(() => loadAuthKeyRing('{ "invalid-synthetic-value')).toThrow(/^Invalid NEXA_AUTH_KEYRING configuration$/);
+  expect(() => loadAuthKeyRing('{ "invalid-synthetic-value')).toThrow(/^Invalid SAMUD_AUTH_KEYRING configuration$/);
 });

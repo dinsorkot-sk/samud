@@ -951,7 +951,7 @@ export class RecordsetImpl implements Recordset {
 
   /** fromContext: the names come from request-context defaults, which elevation never bypasses. */
   private async checkFieldWrite(names: string[], fromContext = false): Promise<void> {
-    const engineSetInverse = this.env.context.__nexa_engine_set_inverse;
+    const engineSetInverse = this.env.context.__samud_engine_set_inverse;
     const engineSet = engineSetInverse instanceof Set ? engineSetInverse as Set<string> : new Set<string>();
     const hidden = await hiddenFields(this.env, this.model);
     for (const n of names) if (!engineSet.has(n) && hidden.has(n)) throw new AccessError(`Field '${this.model}.${n}' is restricted`);
@@ -1283,7 +1283,7 @@ export class RecordsetImpl implements Recordset {
           case 'create': {
             const engineEnv = co.env.withContext({
               ...co.env.context,
-              __nexa_engine_set_inverse: new Set([inv]),
+              __samud_engine_set_inverse: new Set([inv]),
             }) as EnvImpl;
             await (engineEnv.model(f.comodel!) as RecordsetImpl).create({ ...c.values, [inv]: id });
             break;

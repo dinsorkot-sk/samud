@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@nexa/engine';
+import { ButtonService, ServerActionService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -31,10 +31,10 @@ describe('th_hr V08-T1 starter pack lifecycle', { timeout: 120_000 }, () => {
 
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('NEXA_DB', 'pglite');
-    vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-    vi.stubEnv('NEXA_TENANTS', TENANT);
-    vi.stubEnv('NEXA_MODULES', 'base');
+    vi.stubEnv('SAMUD_DB', 'pglite');
+    vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+    vi.stubEnv('SAMUD_TENANTS', TENANT);
+    vi.stubEnv('SAMUD_MODULES', 'base');
 
     app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
     await app.listen(0, '127.0.0.1');
@@ -83,28 +83,28 @@ describe('th_hr V08-T1 starter pack lifecycle', { timeout: 120_000 }, () => {
 
     const [uidHrUserA] = (await su.model('res.users').create({
       name: 'HR Staff A',
-      login: 'hr.user.a@nexa.test',
+      login: 'hr.user.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [hrUserGroupId!] }],
     })).ids;
     const [uidHrManagerA] = (await su.model('res.users').create({
       name: 'HR Manager A',
-      login: 'hr.mgr.a@nexa.test',
+      login: 'hr.mgr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [hrManagerGroupId!] }],
     })).ids;
     const [uidHrManagerB] = (await su.model('res.users').create({
       name: 'HR Manager B',
-      login: 'hr.mgr.b@nexa.test',
+      login: 'hr.mgr.b@samud.test',
       company_id: companyB,
       company_ids: [companyB!],
       group_ids: [{ op: 'set', ids: [hrManagerGroupId!] }],
     })).ids;
     const [uidNonHrA] = (await su.model('res.users').create({
       name: 'Regular Employee A',
-      login: 'nonhr.a@nexa.test',
+      login: 'nonhr.a@samud.test',
       company_id: companyA,
       company_ids: [companyA!],
       group_ids: [{ op: 'set', ids: [baseGroupId!] }],
@@ -174,7 +174,7 @@ describe('th_hr V08-T1 starter pack lifecycle', { timeout: 120_000 }, () => {
       x_name: 'Somchai Jaidee',
       x_tax_id: '1100700123456',
       x_sso_no: '1100700123456',
-      x_email: 'somchai@nexa.test',
+      x_email: 'somchai@samud.test',
       x_phone: '081-234-5678',
       x_department_id: deptId,
       x_job_title: 'Senior Software Engineer',

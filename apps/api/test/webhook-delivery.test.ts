@@ -26,8 +26,8 @@ describe('outbound webhook requests', () => {
     expect(target.href).toBe(url);
     expect(options).toMatchObject({ redirect: 'error', method: 'POST', body: JSON.stringify(event) });
     expect(headers.get('idempotency-key')).toBe(event.eventId);
-    expect(headers.get('x-nexa-signature')).toBe(createHmac('sha256', secret)
-      .update(`${headers.get('x-nexa-timestamp')}.${options.body}`).digest('hex'));
+    expect(headers.get('x-samud-signature')).toBe(createHmac('sha256', secret)
+      .update(`${headers.get('x-samud-timestamp')}.${options.body}`).digest('hex'));
     send.mockResolvedValue(new Response(null, { status: 503 }));
     await expect(senders.get('alpha')!.get('notice')!(event)).rejects.toThrow(/unsuccessful/);
   });
@@ -44,10 +44,10 @@ it('requires a bearer credential and handles an incoming action once through HTT
   const tenant = 'webhook-proof';
   const password = 'synthetic-webhook-password-first-run';
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DB', 'pglite');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', tenant);
-  vi.stubEnv('NEXA_MODULES', 'base');
+  vi.stubEnv('SAMUD_DB', 'pglite');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', tenant);
+  vi.stubEnv('SAMUD_MODULES', 'base');
   const app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   try {
     await app.listen(0, '127.0.0.1');

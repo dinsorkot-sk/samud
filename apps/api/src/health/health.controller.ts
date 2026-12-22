@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import type { HealthResponse } from '@nexa/shared';
+import type { HealthResponse } from '@samud/shared';
 
 @Controller('health')
 export class HealthController {

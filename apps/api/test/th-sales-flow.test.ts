@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ConfigParameterService, ServerActionService, type Env } from '@nexa/engine';
+import { ConfigParameterService, ServerActionService, type Env } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
@@ -48,10 +48,10 @@ function oneId(value: unknown): number {
 
 beforeAll(async () => {
   vi.stubEnv('NODE_ENV', 'production');
-  vi.stubEnv('NEXA_DATA_DIR', ':memory:');
-  vi.stubEnv('NEXA_TENANTS', `${TENANT},${GUARD_TENANT}`);
-  vi.stubEnv('NEXA_MODULES', 'base,report');
-  vi.stubEnv('NEXA_PORTAL_MODELS', 'x_sale_order');
+  vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
+  vi.stubEnv('SAMUD_TENANTS', `${TENANT},${GUARD_TENANT}`);
+  vi.stubEnv('SAMUD_MODULES', 'base,report');
+  vi.stubEnv('SAMUD_PORTAL_MODELS', 'x_sale_order');
   app = await NestFactory.create(AppModule, { logger: false, abortOnError: false });
   await app.listen(0, '127.0.0.1');
   base = new URL(await app.getUrl());
@@ -64,7 +64,7 @@ beforeAll(async () => {
   if (thbId) await su.model('res.company').browse(companyId).write({ currency_id: thbId });
   await auth.provisionPassword(TENANT, 'admin', ADMIN_PASS);
 
-  if (process.env.NEXA_TEST_REAL_PDF !== '1') {
+  if (process.env.SAMUD_TEST_REAL_PDF !== '1') {
     vi.spyOn(app.get(ReportPdfService), 'render').mockResolvedValue(
       new TextEncoder().encode('%PDF-1.7\n%mock\n%%EOF\n'),
     );

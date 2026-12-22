@@ -113,7 +113,7 @@ interface RunState {
 }
 
 function logHostError(actionKey: string, error: unknown): void {
-  console.error(`[nexa] server action '${actionKey}' failed in a host call`, error);
+  console.error(`[samud] server action '${actionKey}' failed in a host call`, error);
 }
 
 const TYPES = new Set<ServerActionType>(['update_record', 'create_record', 'post_message', 'multi', 'script', 'call_method', 'transition', 'match', 'unmatch', 'webhook', 'send_mail', 'mail_template', 'report']);
