@@ -1,12 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { localizeFields, localizeLabel } from '../app/utils/metaLabel';
+import { localizeFields, localizeLabel, paymentStateKey } from '../app/utils/metaLabel';
 
 const packs = join(__dirname, '..', '..', '..', 'apps', 'api', 'packs');
 const THAI = /[\u0E00-\u0E7F]/;
 
-interface PackField { label?: string; selection?: Array<[string, string]> }
+interface PackField { label?: string; help?: string; selection?: Array<[string, string]> }
 interface PackStep {
   field?: PackField;
   view?: { arch?: unknown };
@@ -31,6 +31,7 @@ function shippedLabels(): string[] {
     const pack = JSON.parse(readFileSync(join(packs, file), 'utf8')) as { steps?: PackStep[] };
     for (const step of pack.steps ?? []) {
       add(step.field?.label);
+      add(step.field?.help);
       for (const option of step.field?.selection ?? []) add(option[1]);
       walk(step.view?.arch);
       for (const card of step.menu?.context?.nx_cards ?? []) add(card.label);
@@ -56,5 +57,15 @@ describe('Thai labels of server metadata', () => {
     expect(th.selection[1]![1]).toBe('My own step');
     expect(localizeFields(fields, 'en')).toEqual(fields);
     expect(localizeLabel('constructor', 'th')).toBe('constructor');
+  });
+
+  it('gives the two numbers of an invoice different names', () => {
+    expect(localizeLabel('Document Reference', 'th')).not.toBe(localizeLabel('Invoice Number', 'th'));
+  });
+
+  it('names a payment status, and leaves other fields and codes as they are', () => {
+    expect(paymentStateKey('x_payment_status', 'not_paid')).toBe('staff.paymentState.not_paid');
+    expect(paymentStateKey('x_payment_status', 'other')).toBeNull();
+    expect(paymentStateKey('x_note', 'paid')).toBeNull();
   });
 });

@@ -401,6 +401,13 @@ const numberStep = computed(() => {
     />
 
     <UInput
+      v-else-if="fieldMeta.type === 'char' && isReadonly && paymentStateKey(fieldName, modelValue)"
+      :model-value="t(paymentStateKey(fieldName, modelValue)!)"
+      disabled
+      class="w-full"
+    />
+
+    <UInput
       v-else-if="fieldMeta.type === 'char'"
       v-model="textValue"
       :disabled="isReadonly"

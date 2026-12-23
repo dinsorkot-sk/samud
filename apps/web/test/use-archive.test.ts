@@ -128,8 +128,9 @@ describe('pages use the archive helpers', () => {
   });
 
   it('one2many lines never send a child archive flag and show it read-only', () => {
-    expect(lines.match(/withoutArchiveFlag\(/g)?.length).toBe(2);
-    expect(lines).toContain('col === archiveField.value');
+    // every line write goes through this one function
+    expect(lines).toMatch(/function writableLineValues[\s\S]*?return withoutArchiveFlag\(/);
+    expect(lines).toContain('field === archiveField.value');
     expect(lines.match(/:disabled="cellDisabled\(col\)"/g)?.length).toBe(2);
   });
 
