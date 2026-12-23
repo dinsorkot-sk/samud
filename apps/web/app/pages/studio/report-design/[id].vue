@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ApiError } from '~/composables/useApi';
 import {
-  DESIGN_BANDS, findBlock, fromEditor, moveBlock, nextId, pieceHtml, placeBlock, placeColumn, removeBlock, shiftBlock, toEditor,
-  type DesignAlign, type DesignBand, type DropTarget, type EditorBlock, type EditorDesign, type ReportDesign,
+  columnWidths, contentHeight, DESIGN_BANDS, DESIGN_WIDTH_MM, findBlock, fitBox, freeStyles, fromEditor, growBox, MAX_BAND_MM, MAX_REPEAT_MM, minSize, moveBlock, newBox, nextId,
+  overlapping, pieceHtml, placeBlock, placeColumn, removeBlock, resizeColumn, setBox, setColumnWidth, setPaper, shiftBlock, toEditor, toFree, toRows,
+  type DesignAlign, type DesignBand, type DesignBox, type DropTarget, type EditorBlock, type EditorDesign, type Measured, type ReportDesign,
 } from '~/utils/report-design';
 
 definePageMeta({ layout: 'app', middleware: ['auth', 'admin', 'company-context'] });
@@ -25,7 +26,14 @@ interface Sample {
   css: string;
   fontCss: string;
 }
-interface Drag { x: number; y: number; pointer: number; label: string; key?: string; id?: number; column?: string; moving: boolean; cx: number; cy: number; frame: number }
+type Edge = 'e' | 's' | 'se';
+interface Dragged {
+  label: string; key?: string; id?: number; column?: string;
+  /** detailed mode: an edge of a piece, of a column or of a part of the page */
+  edge?: Edge; columnEdge?: string; bandEdge?: DesignBand;
+}
+interface Drag extends Dragged { x: number; y: number; pointer: number; moving: boolean; cx: number; cy: number; frame: number; gx: number; gy: number; exact: boolean }
+type Apply = { apply: (value: EditorDesign) => void };
 interface Indicator { left: number; top: number; width: number; height: number }
 
 const COLORS = ['#1d5fd1', '#18794e', '#b42318', '#8a4b08', '#1b2432'];
@@ -76,6 +84,10 @@ const column = computed(() => {
   const key = selected.value && 'column' in selected.value ? selected.value.column : null;
   return design.value?.columns.find((item) => item.key === key) ?? null;
 });
+const free = computed(() => design.value?.mode === 'free');
+const styles = computed(() => (design.value && free.value ? freeStyles(design.value) : null));
+const widths = computed(() => (design.value ? columnWidths(design.value.columns) : null));
+const overlaps = computed(() => (design.value && block.value && free.value ? overlapping(design.value, block.value.id).map((item) => pieceLabel(item.key)) : []));
 const usedPieces = computed(() => new Set(design.value ? DESIGN_BANDS.flatMap((band) => design.value!.bands[band].flat().map((item) => item.key)) : []));
 const freeColumns = computed(() => (sample.value?.columns ?? []).filter((item) => !design.value?.columns.some((used) => used.key === item.key)));
 const recordOptions = computed(() => {
@@ -196,14 +208,20 @@ function reset(): void {
 }
 
 function newBlock(value: EditorDesign, key: string): EditorBlock {
-  return { id: nextId(value), key, align: 'L', ...(pieces.value.get(key)?.canHide ? { hide: true } : {}) };
+  return {
+    id: nextId(value), key, align: 'L', ...(pieces.value.get(key)?.canHide ? { hide: true } : {}),
+    ...(value.mode === 'free' ? { box: newBox(value, 'sum', key) } : {}),
+  };
 }
 
 function addPiece(key: string): void {
   if (skipClick) return;
   change((value) => {
+    settle(value);
     const item = newBlock(value, key);
-    if (placeBlock(value, item, { band: 'sum', row: value.bands.sum.length, at: null })) selected.value = { block: item.id };
+    if (!placeBlock(value, item, { band: 'sum', row: value.bands.sum.length, at: null })) return;
+    if (item.box) setBox(value, item.id, 'sum', item.box);
+    selected.value = { block: item.id };
   });
 }
 
@@ -233,7 +251,12 @@ function shiftColumn(step: -1 | 1): void {
 }
 
 function onBlockKey(event: KeyboardEvent, id: number): void {
-  const actions: Record<string, () => void> = {
+  const nudge = (x: number, y: number) => () => changeBox(id, (box) => (
+    event.shiftKey ? growBox(box, box.w + x, box.h + y, design.value!.size) : { ...box, x: box.x + x, y: box.y + y }));
+  const actions: Record<string, () => void> = free.value ? {
+    Enter: () => {}, ' ': () => {}, Delete: removeSelected,
+    ArrowUp: nudge(0, -1), ArrowDown: nudge(0, 1), ArrowLeft: nudge(-1, 0), ArrowRight: nudge(1, 0),
+  } : {
     Enter: () => {}, ' ': () => {},
     ArrowUp: () => change((value) => moveBlock(value, id, -1)),
     ArrowDown: () => change((value) => moveBlock(value, id, 1)),
@@ -257,6 +280,223 @@ function onColumnKey(event: KeyboardEvent, key: string): void {
   else if (event.key === 'ArrowRight') shiftColumn(1);
   else if (event.key === 'Delete') removeSelected();
   void nextTick(() => desk.value?.querySelector<HTMLElement>(`[data-column="${key}"]`)?.focus());
+}
+
+// --- detailed mode -------------------------------------------------------------------------------
+/** Screen pixels per millimetre of paper. */
+function pxPerMm(): number {
+  return desk.value!.querySelector('[data-sheet]')!.getBoundingClientRect().width / (design.value!.size === 'A4' ? 210 : 148);
+}
+
+/** Where everything is on the canvas now, in millimetres. */
+function measure(): Measured {
+  const k = pxPerMm();
+  const boxes: Measured['boxes'] = new Map();
+  const heights = {} as Measured['heights'];
+  for (const bandEl of desk.value!.querySelectorAll<HTMLElement>('[data-band]')) {
+    const from = bandEl.getBoundingClientRect();
+    heights[bandEl.dataset.band as DesignBand] = from.height / k;
+    for (const cell of bandEl.querySelectorAll<HTMLElement>('[data-block]')) {
+      const rect = cell.getBoundingClientRect();
+      const style = getComputedStyle(cell);
+      const table = cell.tagName === 'TD';
+      const pad = (side: 'Left' | 'Top' | 'Bottom') => (table ? (parseFloat(style[`padding${side}`]) / 96) * 25.4 : 0);
+      const height = rect.height / k - pad('Top') - pad('Bottom');
+      boxes.set(Number(cell.dataset.block), {
+        x: (rect.left - from.left) / k + pad('Left'), y: (rect.top - from.top) / k + pad('Top'), w: rect.width / k - pad('Left'),
+        // the code itself is 32 mm in the simple mode, the caption below it takes the rest
+        h: table && cell.dataset.piece === 'qr' ? Math.min(height, 37) : height,
+      });
+    }
+  }
+  const all = [...desk.value!.querySelectorAll<HTMLElement>('[data-column]')].map((cell) => [cell.dataset.column!, cell.getBoundingClientRect().width] as const);
+  const total = all.reduce((sum, [, width]) => sum + width, 0);
+  return { boxes, heights, columns: new Map(all.map(([key, width]) => [key, (width / total) * 100])) };
+}
+
+/** A text longer than its box pushes the rest down. Before the next step, store what is on the screen, so pieces do not jump. */
+function settle(value: EditorDesign): void {
+  if (value.mode !== 'free' || !desk.value) return;
+  const seen = measure();
+  for (const band of DESIGN_BANDS) {
+    if (seen.heights[band] - value.heights![band] < 0.3) continue;
+    for (const item of value.bands[band].flat()) {
+      const box = seen.boxes.get(item.id);
+      if (box) setBox(value, item.id, band, box);
+    }
+    value.heights![band] = Math.max(contentHeight(value, band), Math.min(MAX_BAND_MM[value.size], Math.round(seen.heights[band] * 10) / 10));
+  }
+}
+
+function changeBox(id: number, edit: (box: DesignBox) => DesignBox): void {
+  change((value) => {
+    settle(value);
+    const found = findBlock(value, id);
+    if (found?.block.box) setBox(value, id, found.band, edit(found.block.box));
+  });
+}
+
+function setMeasure(name: keyof DesignBox, event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const value = input.valueAsNumber;
+  if (block.value && Number.isFinite(value)) {
+    const next = (box: DesignBox) => ({ ...box, [name]: value });
+    changeBox(block.value.id, (box) => (name === 'w' || name === 'h' ? growBox(box, next(box).w, next(box).h, design.value!.size) : next(box)));
+  }
+  // show what was accepted
+  if (block.value?.box) input.value = String(block.value.box[name]);
+}
+
+/** Another part of the page, for people who do not drag: below what is there. */
+function setPart(band: DesignBand): void {
+  const id = block.value?.id;
+  change((value) => {
+    settle(value);
+    const found = id === undefined ? null : findBlock(value, id);
+    if (!found?.block.box || found.band === band) return;
+    const { x, w, h } = found.block.box;
+    setBox(value, found.block.id, band, { x, y: newBox(value, band, found.block.key).y, w, h });
+  });
+}
+
+function onColumnWidth(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const key = column.value?.key;
+  if (key && Number.isFinite(input.valueAsNumber)) change((value) => setColumnWidth(value, key, input.valueAsNumber));
+  input.value = String(columnShare.value);
+}
+
+function setHeight(band: DesignBand, height: number): void {
+  change((value) => {
+    settle(value);
+    value.heights![band] = Math.max(contentHeight(value, band), Math.min(MAX_BAND_MM[value.size], Math.max(0, Math.round(height * 10) / 10)));
+  });
+}
+
+function onHeight(band: DesignBand, event: Event): void {
+  const input = event.target as HTMLInputElement;
+  if (Number.isFinite(input.valueAsNumber)) setHeight(band, input.valueAsNumber);
+  input.value = String(design.value!.heights![band]);
+}
+
+function setMode(mode: 'simple' | 'free'): void {
+  if (!design.value || !desk.value || (mode === 'free') === free.value) return;
+  if (mode === 'free') {
+    const measured = measure();
+    change((value) => toFree(value, measured));
+  } else {
+    change(toRows);
+    toast.add({ title: t('reportDesign.backToSimple'), color: 'neutral' });
+  }
+}
+
+function pickPaper(size: 'A4' | 'A5'): void {
+  change((value) => {
+    settle(value);
+    if (!setPaper(value, size)) toast.add({ title: t('reportDesign.tooTall'), color: 'warning' });
+  });
+}
+
+const outline = ref<(Indicator & { label: string }) | null>(null);
+const guides = ref<Indicator[]>([]);
+
+/** Snap to the edges and middles of other pieces, or else to whole millimetres. */
+function snap(positions: number[], lines: number[], origin: number, k: number): { by: number; line: number | null } {
+  if (drag!.exact) return { by: 0, line: null };
+  let best: { by: number; line: number } | null = null;
+  for (const line of lines) {
+    for (const position of positions) {
+      if (Math.abs(line - position) < Math.min(6, 1.6 * k) && (!best || Math.abs(line - position) < Math.abs(best.by))) best = { by: line - position, line };
+    }
+  }
+  if (best) return best;
+  const last = positions[positions.length - 1]!;
+  return { by: origin + Math.round((last - origin) / k) * k - last, line: null };
+}
+
+function freeTarget(): Apply | null {
+  const current = drag!;
+  const k = pxPerMm();
+  const value = design.value!;
+  const found = current.id === undefined ? null : findBlock(value, current.id);
+  const bands = [...desk.value!.querySelectorAll<HTMLElement>('[data-band]')].map((el) => ({ band: el.dataset.band as DesignBand, el, rect: el.getBoundingClientRect() }));
+  const cell = current.id === undefined ? null : desk.value!.querySelector(`[data-block="${current.id}"]`)!.getBoundingClientRect();
+  const gap = (rect: DOMRect) => Math.max(rect.top - current.cy, current.cy - rect.bottom, 0);
+  // a part keeps the pieces that are resized in it
+  const home = current.edge ? bands.find(({ band }) => band === found!.band)! : bands.reduce((a, b) => (gap(b.rect) < gap(a.rect) ? b : a));
+  const { rect } = home;
+  const others = [...home.el.querySelectorAll<HTMLElement>('[data-block]')].filter((el) => Number(el.dataset.block) !== current.id).map((el) => el.getBoundingClientRect());
+  const xs = [rect.left, rect.left + rect.width / 2, rect.right, ...others.flatMap((other) => [other.left, other.left + other.width / 2, other.right])];
+  const ys = [rect.top, ...others.flatMap((other) => [other.top, other.bottom])];
+  const size = cell ? { w: cell.width / k, h: cell.height / k } : newBox(value, home.band, current.key!);
+  const key = current.key!;
+  let box: DesignBox;
+  let sx: number | null = null;
+  let sy: number | null = null;
+  if (current.edge) {
+    const start = { x: (cell!.left - rect.left) / k, y: (cell!.top - rect.top) / k };
+    let { w, h } = size;
+    if (current.edge !== 's') {
+      const at = snap([current.cx], xs, rect.left, k);
+      w = (current.cx + at.by - cell!.left) / k;
+      sx = at.line;
+    }
+    if (current.edge !== 'e') {
+      const at = snap([current.cy], ys, rect.top, k);
+      h = (current.cy + at.by - cell!.top) / k;
+      sy = at.line;
+    }
+    const least = minSize(key);
+    box = growBox({ ...start, ...size }, Math.max(least, w), Math.max(least, h), value.size);
+  } else {
+    const left = current.cx - current.gx;
+    const top = current.cy - current.gy;
+    const atX = snap([left + size.w * k, left + (size.w * k) / 2, left], xs, rect.left, k);
+    const atY = snap([top + size.h * k, top], ys, rect.top, k);
+    sx = atX.line;
+    sy = atY.line;
+    box = { x: (left + atX.by - rect.left) / k, y: (top + atY.by - rect.top) / k, ...{ w: size.w, h: size.h } };
+  }
+  box = fitBox(box, value.size, minSize(key));
+  outline.value = {
+    left: rect.left + box.x * k, top: rect.top + box.y * k, width: box.w * k, height: box.h * k,
+    label: current.edge ? `${Math.round(box.w)} × ${Math.round(box.h)} ${t('reportDesign.mm')}` : bandLabel.value[home.band],
+  };
+  const sheet = desk.value!.querySelector('[data-sheet]')!.getBoundingClientRect();
+  guides.value = [
+    ...(sx === null ? [] : [{ left: sx, top: sheet.top, width: 1, height: sheet.height }]),
+    ...(sy === null ? [] : [{ left: sheet.left, top: sy, width: sheet.width, height: 1 }]),
+  ];
+  return { apply: (next) => {
+    settle(next);
+    const item = current.id === undefined ? newBlock(next, key) : findBlock(next, current.id)?.block;
+    if (!item) return;
+    if (current.id === undefined && !placeBlock(next, item, { band: home.band, row: next.bands[home.band].length, at: null })) return;
+    // only the edge that was pulled changes, a grown text keeps its height
+    const stored = current.edge === 'e' ? { ...item.box!, w: box.w } : box;
+    if (setBox(next, item.id, home.band, stored)) selected.value = { block: item.id };
+  } };
+}
+
+function columnEdgeTarget(): Apply {
+  const key = drag!.columnEdge!;
+  const cell = desk.value!.querySelector(`[data-column="${key}"]`)!.getBoundingClientRect();
+  const table = desk.value!.querySelector('[data-items] table')!.getBoundingClientRect();
+  const share = ((drag!.cx - cell.left) / table.width) * 100;
+  guides.value = [{ left: Math.min(table.right, Math.max(cell.left, drag!.cx)), top: table.top, width: 2, height: table.height }];
+  return { apply: (value) => resizeColumn(value, key, share) };
+}
+
+function bandEdgeTarget(): Apply {
+  const band = drag!.bandEdge!;
+  const rect = desk.value!.querySelector(`[data-band="${band}"]`)!.getBoundingClientRect();
+  const k = pxPerMm();
+  const height = Math.max(contentHeight(design.value!, band), Math.min(MAX_BAND_MM[design.value!.size], Math.round((drag!.cy - rect.top) / k)));
+  outline.value = { left: rect.left, top: rect.top, width: rect.width, height: height * k, label: `${Math.round(height)} ${t('reportDesign.mm')}` };
+  return { apply: (value) => {
+    settle(value);
+    value.heights![band] = Math.max(contentHeight(value, band), height);
+  } };
 }
 
 // --- logo ----------------------------------------------------------------------------------------
@@ -288,7 +528,11 @@ async function onLogo(event: Event): Promise<void> {
     if (!logo) throw new Error('too large');
     change((value) => {
       value.logo = logo;
-      if (!usedPieces.value.has('logo')) placeBlock(value, newBlock(value, 'logo'), { band: 'ph', row: 0, at: null });
+      if (usedPieces.value.has('logo')) return;
+      settle(value);
+      const item = newBlock(value, 'logo');
+      const box = item.box && newBox(value, 'ph', 'logo');
+      if (placeBlock(value, item, { band: 'ph', row: 0, at: null }) && box) setBox(value, item.id, 'ph', box);
     });
   } catch {
     toast.add({ title: t('reportDesign.logoFailed'), color: 'error' });
@@ -298,25 +542,31 @@ async function onLogo(event: Event): Promise<void> {
 // --- drag and drop (pointer events, so it works with a finger too) ---------------------------------
 let drag: Drag | null = null;
 let skipClick = false;
-let target: DropTarget | { before: string | null } | null = null;
+let target: DropTarget | { before: string | null } | Apply | null = null;
 const indicator = ref<Indicator | null>(null);
 const ghost = ref<{ left: number; top: number; label: string } | null>(null);
 const dragging = ref(false);
 
-function startDrag(event: PointerEvent, what: { key?: string; id?: number; column?: string; label: string }): void {
+function startDrag(event: PointerEvent, what: Dragged): void {
   if (event.button !== 0 || drag) return;
   // a disabled button still reports pointer presses
   if ((event.currentTarget as HTMLButtonElement).disabled) return;
   // on a touch screen the first tap selects, so the page can still be scrolled with a finger
   const isSelected = selected.value && ('block' in selected.value ? selected.value.block === what.id : selected.value.column === what.column);
-  if (event.pointerType === 'touch' && (event.currentTarget as HTMLElement).closest('[data-sheet]') && !isSelected) return;
-  drag = { ...what, x: event.clientX, y: event.clientY, cx: event.clientX, cy: event.clientY, pointer: event.pointerId, moving: false, frame: 0 };
+  const handle = what.edge ?? what.columnEdge ?? what.bandEdge;
+  if (event.pointerType === 'touch' && !handle && (event.currentTarget as HTMLElement).closest('[data-sheet]') && !isSelected) return;
+  const grabbed = what.id === undefined ? null : desk.value?.querySelector(`[data-block="${what.id}"]`)?.getBoundingClientRect();
+  drag = {
+    ...what, gx: grabbed ? event.clientX - grabbed.left : 12, gy: grabbed ? event.clientY - grabbed.top : 12, exact: event.altKey,
+    x: event.clientX, y: event.clientY, cx: event.clientX, cy: event.clientY, pointer: event.pointerId, moving: false, frame: 0,
+  };
 }
 
 function onMove(event: PointerEvent): void {
   if (!drag || event.pointerId !== drag.pointer) return;
   drag.cx = event.clientX;
   drag.cy = event.clientY;
+  drag.exact = event.altKey;
   if (!drag.moving) {
     if (Math.hypot(drag.cx - drag.x, drag.cy - drag.y) < 6) return;
     drag.moving = true;
@@ -328,9 +578,19 @@ function onMove(event: PointerEvent): void {
 
 function locate(): void {
   if (!drag || !desk.value) return;
+  outline.value = null;
+  guides.value = [];
+  if (drag.edge || drag.columnEdge || drag.bandEdge) {
+    target = drag.columnEdge ? columnEdgeTarget() : drag.bandEdge ? bandEdgeTarget() : freeTarget();
+    return;
+  }
   ghost.value = { left: Math.min(drag.cx + 14, window.innerWidth - 160), top: drag.cy + 14, label: drag.label };
   const area = desk.value.getBoundingClientRect();
   const inside = drag.cx > area.left && drag.cx < area.right && drag.cy > area.top && drag.cy < area.bottom;
+  if (free.value && !drag.column) {
+    target = inside ? freeTarget() : null;
+    return;
+  }
   const found = inside ? (drag.column ? columnTarget(drag.cx, drag.cy) : blockTarget(drag.cx, drag.cy, drag.id)) : null;
   target = found?.target ?? null;
   indicator.value = found?.box ?? null;
@@ -398,6 +658,8 @@ function endDrag(): Drag | null {
   drag = null;
   indicator.value = null;
   ghost.value = null;
+  outline.value = null;
+  guides.value = [];
   dragging.value = false;
   return ended;
 }
@@ -412,6 +674,10 @@ function onUp(event: PointerEvent): void {
   skipClick = true;
   setTimeout(() => { skipClick = false; });
   if (!place) return;
+  if ('apply' in place) {
+    change(place.apply);
+    return;
+  }
   if ('before' in place) {
     const key = ended.column!;
     change((value) => placeColumn(value, value.columns.find((item) => item.key === key) ?? { key, label: columns.value.get(key)!.label }, place.before));
@@ -516,9 +782,15 @@ onBeforeUnmount(() => {
   closePreview();
 });
 
+const part = computed(() => (block.value ? findBlock(design.value!, block.value.id)?.band : undefined));
+const partOptions = computed(() => DESIGN_BANDS.map((value) => ({ value, label: bandLabel.value[value] })));
+const columnShare = computed(() => Math.round(widths.value?.[design.value!.columns.findIndex((item) => item.key === column.value?.key)] ?? 0));
 const bandLabel = computed<Record<DesignBand, string>>(() => ({ ph: t('reportDesign.bandPage'), head: t('reportDesign.bandHead'), sum: t('reportDesign.bandSum') }));
 const alignOptions = computed<{ value: DesignAlign; label: string }[]>(() => [
   { value: 'L', label: t('reportDesign.left') }, { value: 'C', label: t('reportDesign.center') }, { value: 'R', label: t('reportDesign.right') },
+]);
+const measures = computed<[keyof DesignBox, string][]>(() => [
+  ['x', t('reportDesign.fromLeft')], ['y', t('reportDesign.fromTop')], ['w', t('reportDesign.width')], ['h', t('reportDesign.height')],
 ]);
 const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDesign.none') }, ...alignOptions.value]);
 </script>
@@ -601,31 +873,41 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
             />
           </template>
           <span v-else class="text-muted">{{ t('reportDesign.noSample') }}</span>
+          <div class="flex gap-1 sm:ml-auto" role="group" :aria-label="t('reportDesign.mode')">
+            <UButton size="sm" color="neutral" :variant="free ? 'outline' : 'solid'" :aria-pressed="!free" :label="t('reportDesign.modeSimple')" data-testid="design-mode-simple" @click="setMode('simple')" />
+            <UButton size="sm" color="neutral" :variant="free ? 'solid' : 'outline'" :aria-pressed="free" :label="t('reportDesign.modeFree')" data-testid="design-mode-free" @click="setMode('free')" />
+          </div>
         </div>
         <div ref="desk" class="flex-1 min-h-0 overflow-auto p-3" @click.self="select(null)">
           <!-- same measures as the PDF: 794 px is 210 mm -->
           <div
             data-sheet
             class="rd mx-auto shadow-lg design-sheet"
-            :class="[`rd-${design.style}`, `rd-${design.size}`, dragging ? 'design-dragging' : '']"
+            :class="[`rd-${design.style}`, `rd-${design.size}`, dragging ? 'design-dragging' : '', free ? 'design-detail' : '']"
             :style="{ ...sheetVars, zoom }"
             @click.self="select(null)"
           >
             <template v-for="band in DESIGN_BANDS" :key="band">
               <div v-if="band === 'sum'" data-items class="design-items" @click.self="select(null)">
-                <table class="rd-items">
+                <table class="rd-items" :class="{ 'rd-fixed': widths }">
                   <thead>
                     <tr>
                       <th
-                        v-for="item in design.columns"
+                        v-for="(item, index) in design.columns"
                         :key="item.key"
                         tabindex="0"
+                        :style="widths ? { width: `${widths[index]}%` } : undefined"
                         :data-column="item.key"
                         :class="{ 'rd-num': columns.get(item.key)?.num, 'design-on': column?.key === item.key }"
                         @pointerdown="startDrag($event, { column: item.key, label: item.label })"
                         @click="select({ column: item.key })"
                         @keydown="onColumnKey($event, item.key)"
-                      >{{ item.label }}</th>
+                      >{{ item.label }}<span
+                        v-if="free && index < design.columns.length - 1"
+                        class="design-col-edge"
+                        :data-column-edge="item.key"
+                        @pointerdown.stop="startDrag($event, { columnEdge: item.key, label: item.label })"
+                      /></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -639,7 +921,41 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
                   </tbody>
                 </table>
               </div>
-              <div :data-band="band" class="design-band" @click.self="select(null)">
+              <div v-if="free" :data-band="band" class="design-band" :style="{ minHeight: `${design.heights![band]}mm` }" @click.self="select(null)">
+                <span class="design-name">{{ bandLabel[band] }}</span>
+                <div class="rd-free" :style="styles!.bands[band]" @click.self="select(null)">
+                  <div
+                    v-for="({ 0: item }, index) in design.bands[band]"
+                    :key="item!.id"
+                    tabindex="0"
+                    :data-block="item!.id"
+                    :data-piece="item!.key"
+                    :aria-label="pieceLabel(item!.key)"
+                    class="rd-fb"
+                    :class="[`rd-${item!.align}`, { 'rd-frame': item!.frame, 'rd-up': item!.key === 'line' && item!.box!.h > item!.box!.w, 'design-on': block?.id === item!.id }]"
+                    :style="styles!.blocks[band][index]"
+                    @pointerdown="startDrag($event, { id: item!.id, key: item!.key, label: pieceLabel(item!.key) })"
+                    @click="select({ block: item!.id })"
+                    @keydown="onBlockKey($event, item!.id)"
+                  >
+                    <div v-if="placeholder(item!)" class="design-empty">{{ placeholder(item!) }}</div>
+                    <!-- eslint-disable-next-line vue/no-v-html -- escaped and sanitized by the engine, own text escaped by pieceHtml -->
+                    <div v-else v-html="html(item!)" />
+                    <template v-if="block?.id === item!.id">
+                      <span
+                        v-for="edge in (['e', 's', 'se'] as const)"
+                        :key="edge"
+                        class="design-edge"
+                        :class="`design-edge-${edge}`"
+                        :data-edge="edge"
+                        @pointerdown.stop="startDrag($event, { edge, id: item!.id, key: item!.key, label: pieceLabel(item!.key) })"
+                      />
+                    </template>
+                  </div>
+                </div>
+                <span class="design-band-edge" :data-band-edge="band" :title="t('reportDesign.bandEdge')" @pointerdown.stop="startDrag($event, { bandEdge: band, label: bandLabel[band] })" />
+              </div>
+              <div v-else :data-band="band" class="design-band" @click.self="select(null)">
                 <span class="design-name">{{ bandLabel[band] }}</span>
                 <div v-if="!design.bands[band].length" class="design-drop">{{ t('reportDesign.dropHere') }}</div>
                 <table v-for="(row, index) in design.bands[band]" :key="row.map((item) => item.id).join('-')" class="rd-row" :data-row="index">
@@ -706,13 +1022,34 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
               @click="change(() => { block!.align = option.value; })"
             />
           </div>
+          <template v-if="free && block.box">
+            <UFormField :label="t('reportDesign.part')">
+              <USelect :model-value="part" :items="partOptions" class="w-full" data-testid="box-part" @update:model-value="setPart" />
+            </UFormField>
+            <div class="grid grid-cols-2 gap-2">
+              <UFormField v-for="[name, label] in measures" :key="name" :label="label">
+                <UInput type="number" :model-value="block.box[name]" :min="name === 'w' || name === 'h' ? minSize(block.key) : 0" step="1" class="w-full" :data-testid="`box-${name}`" @change="setMeasure(name, $event)" />
+              </UFormField>
+            </div>
+            <template v-if="!['logo', 'line'].includes(block.key)">
+              <div class="flex items-center gap-2">
+                <span class="text-sm mr-auto">{{ t('reportDesign.letters') }}</span>
+                <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-minus" :aria-label="t('reportDesign.smaller')" :disabled="(block.scale ?? 100) <= 50" @click="change(() => { block!.scale = Math.max(50, (block!.scale ?? 100) - 10); })" />
+                <span class="text-sm tabular-nums w-11 text-center" data-testid="letter-size">{{ block.scale ?? 100 }}%</span>
+                <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-plus" :aria-label="t('reportDesign.bigger')" :disabled="(block.scale ?? 100) >= 300" @click="change(() => { block!.scale = Math.min(300, (block!.scale ?? 100) + 10); })" />
+              </div>
+              <UCheckbox :model-value="block.bold === true" :label="t('reportDesign.bold')" @update:model-value="(value) => change(() => { block!.bold = value === true; })" />
+              <UCheckbox :model-value="block.frame === true" :label="t('reportDesign.frame')" @update:model-value="(value) => change(() => { block!.frame = value === true; })" />
+            </template>
+            <p v-if="overlaps.length" class="text-sm text-warning" role="status" data-testid="design-overlap">{{ t('reportDesign.overlap').replace('{names}', overlaps.join(', ')) }}</p>
+          </template>
           <UCheckbox
             v-if="pieces.get(block.key)?.canHide"
             :model-value="block.hide === true"
             :label="t('reportDesign.hideEmpty')"
             @update:model-value="(value) => change(() => { block!.hide = value === true; })"
           />
-          <div class="flex gap-1">
+          <div v-if="!free" class="flex gap-1">
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-up" :label="t('reportDesign.up')" @click="change((value) => moveBlock(value, block!.id, -1))" />
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-down" :label="t('reportDesign.down')" @click="change((value) => moveBlock(value, block!.id, 1))" />
           </div>
@@ -734,13 +1071,24 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
               @blur="history.length && history[history.length - 1] === JSON.stringify(design) && history.pop()"
             />
           </UFormField>
+          <UFormField v-if="free && widths && design.columns.length > 1" :label="t('reportDesign.columnWidth')">
+            <UInput type="number" :model-value="columnShare" min="1" max="100" step="1" class="w-full" data-testid="column-width" @change="onColumnWidth" />
+          </UFormField>
           <div class="flex gap-1">
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-left" :label="t('reportDesign.toLeft')" @click="shiftColumn(-1)" />
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-right" :label="t('reportDesign.toRight')" @click="shiftColumn(1)" />
           </div>
           <UButton size="sm" color="error" variant="soft" icon="i-lucide-trash-2" :label="t('reportDesign.remove')" :disabled="design.columns.length < 2" @click="removeSelected" />
         </section>
-        <p v-else class="text-sm text-muted">{{ t('reportDesign.selectHint') }}</p>
+        <p v-else class="text-sm text-muted">{{ t(free ? 'reportDesign.freeHint' : 'reportDesign.selectHint') }}</p>
+
+        <section v-if="free && !block && !column" class="space-y-3">
+          <h2 class="text-sm font-semibold">{{ t('reportDesign.heights') }}</h2>
+          <UFormField v-for="band in DESIGN_BANDS" :key="band" :label="bandLabel[band]">
+            <UInput type="number" :model-value="design.heights![band]" min="0" step="1" class="w-full" :data-testid="`height-${band}`" @change="onHeight(band, $event)" />
+          </UFormField>
+        </section>
+        <p v-if="free && design.heights!.ph > MAX_REPEAT_MM[design.size]" class="text-sm text-warning" role="status" data-testid="design-tall">{{ t('reportDesign.headerTall').replace('{max}', String(MAX_REPEAT_MM[design.size])) }}</p>
 
         <section class="space-y-3">
           <h2 class="text-sm font-semibold">{{ t('reportDesign.look') }}</h2>
@@ -769,7 +1117,7 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
             <UButton v-for="style in (['plain', 'grid'] as const)" :key="style" class="flex-1 justify-center" size="sm" color="neutral" :variant="design.style === style ? 'solid' : 'outline'" :aria-pressed="design.style === style" :label="t(style === 'plain' ? 'reportDesign.plain' : 'reportDesign.grid')" @click="change((value) => { value.style = style; })" />
           </div>
           <div class="flex gap-1" role="group" :aria-label="t('reportDesign.paper')">
-            <UButton v-for="size in (['A4', 'A5'] as const)" :key="size" class="flex-1 justify-center" size="sm" color="neutral" :variant="design.size === size ? 'solid' : 'outline'" :aria-pressed="design.size === size" :label="size" @click="change((value) => { value.size = size; })" />
+            <UButton v-for="size in (['A4', 'A5'] as const)" :key="size" class="flex-1 justify-center" size="sm" color="neutral" :variant="design.size === size ? 'solid' : 'outline'" :aria-pressed="design.size === size" :label="size" @click="pickPaper(size)" />
           </div>
           <UFormField :label="t('reportDesign.pageNumber')">
             <USelect :model-value="design.page" :items="pageOptions" class="w-full" @update:model-value="(page) => change((value) => { value.page = page; })" />
@@ -788,7 +1136,11 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
     </div>
 
     <div v-if="indicator" class="fixed z-50 rounded bg-primary pointer-events-none" :style="{ left: `${indicator.left}px`, top: `${indicator.top}px`, width: `${indicator.width}px`, height: `${indicator.height}px` }" />
-    <div v-if="ghost" class="fixed z-50 rounded-md bg-primary text-inverted text-sm font-medium px-3 py-1.5 pointer-events-none" :style="{ left: `${ghost.left}px`, top: `${ghost.top}px` }">{{ ghost.label }}</div>
+    <div v-for="(guide, index) in guides" :key="index" class="fixed z-50 bg-pink-500 pointer-events-none" :style="{ left: `${guide.left}px`, top: `${guide.top}px`, width: `${guide.width}px`, height: `${guide.height}px` }" />
+    <div v-if="outline" class="fixed z-50 border-2 border-primary bg-primary/10 pointer-events-none" data-testid="design-outline" :style="{ left: `${outline.left}px`, top: `${outline.top}px`, width: `${outline.width}px`, height: `${outline.height}px` }">
+      <span class="absolute right-0 top-full mt-1 rounded bg-primary text-inverted text-xs px-1.5 py-0.5 whitespace-nowrap">{{ outline.label }}</span>
+    </div>
+    <div v-if="ghost && !outline" class="fixed z-50 rounded-md bg-primary text-inverted text-sm font-medium px-3 py-1.5 pointer-events-none" :style="{ left: `${ghost.left}px`, top: `${ghost.top}px` }">{{ ghost.label }}</div>
 
     <UModal :open="previewUrl !== null" :title="t('reportDesign.previewTitle')" :description="t('reportDesign.previewNote')" :ui="{ content: 'max-w-4xl' }" @update:open="(open) => { if (!open) closePreview(); }">
       <template #body>
@@ -821,13 +1173,13 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
   min-height: 794px;
   padding: 38px;
 }
-.design-sheet td[data-block],
+.design-sheet [data-block],
 .design-sheet th[data-column] {
   cursor: grab;
   user-select: none;
   outline: 1px dashed transparent;
 }
-.design-sheet td[data-block]:hover,
+.design-sheet [data-block]:hover,
 .design-sheet th[data-column]:hover {
   outline-color: #7fa9ee;
 }
@@ -835,7 +1187,7 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
   outline: 2px solid #1d5fd1 !important;
   touch-action: none;
 }
-.design-sheet td:focus-visible,
+.design-sheet [data-block]:focus-visible,
 .design-sheet th:focus-visible {
   outline: 2px solid #1d5fd1;
 }
@@ -860,6 +1212,94 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
 }
 .design-dragging .design-band {
   outline: 1px solid #b9cbea;
+}
+.design-detail .design-band {
+  outline: 1px dashed #c3cede;
+}
+.design-detail .design-items {
+  position: relative;
+}
+.design-detail.design-dragging .design-band {
+  background: linear-gradient(#e9eef6 1px, transparent 1px) 0 0 / 5mm 5mm, linear-gradient(90deg, #e9eef6 1px, transparent 1px) 0 0 / 5mm 5mm;
+}
+.design-detail [data-block],
+.design-detail th[data-column] {
+  position: relative;
+}
+/* this text is only on the screen: it must not push the page around */
+.design-detail .design-empty {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* a thin line is hard to hit */
+.design-detail [data-piece='line']::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.design-edge,
+.design-col-edge,
+.design-band-edge {
+  position: absolute;
+  touch-action: none;
+  z-index: 2;
+}
+.design-edge {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #1d5fd1;
+  border-radius: 3px;
+  background: #fff;
+}
+/* fingers need more room than the eye */
+.design-edge::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.design-edge-e {
+  right: -7px;
+  top: calc(50% - 6px);
+  cursor: ew-resize;
+}
+.design-edge-s {
+  bottom: -7px;
+  left: calc(50% - 6px);
+  cursor: ns-resize;
+}
+.design-edge-se {
+  right: -7px;
+  bottom: -7px;
+  z-index: 3;
+  cursor: nwse-resize;
+}
+.design-col-edge {
+  right: -5px;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+}
+.design-col-edge::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  background: #9db9e8;
+}
+.design-band-edge {
+  left: calc(50% - 22px);
+  bottom: -5px;
+  width: 44px;
+  height: 9px;
+  border-radius: 5px;
+  border: 1px solid #7fa9ee;
+  background: #e3ebf9;
+  cursor: ns-resize;
 }
 .design-drop,
 .design-empty {

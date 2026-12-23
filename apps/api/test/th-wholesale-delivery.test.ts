@@ -426,7 +426,22 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     const service = new ReportService(su, new ReportPdfService());
     const { default: standard } = await service.designSample(report!, id);
     const small = { ...standard, size: 'A5', style: 'grid', color: '#18794e', page: 'R', logo: SAMPLE_LOGO };
-    for (const [name, record, design, many] of [['a4', id!, standard, true], ['a5', id!, small, true], ['qr-a4', billed!, standard, false], ['qr-a5', billed!, small, false]] as const) {
+    // The same bills in the detailed mode: every piece on its own millimetres, with a frame and larger letters.
+    const free = (from: typeof standard, side: number) => {
+      const heights = { ph: 0, head: 0, sum: 0 };
+      const bands = Object.fromEntries(Object.entries(from.bands).map(([band, rows]) => [band, rows.flatMap((row) => {
+        const high = row.some((b) => b.key === 'qr') ? 42 : 18;
+        const y = heights[band as keyof typeof heights];
+        heights[band as keyof typeof heights] += high;
+        const w = Math.floor(side / row.length);
+        return row.map((b, i) => [{ ...b, box: { x: i * w, y, w: w - 2, h: high - 1 }, ...(b.key === 'customer' ? { frame: true, scale: 120 } : {}) }]);
+      })])) as typeof standard.bands;
+      return { ...from, mode: 'free' as const, heights, bands, columns: from.columns.map((c, i) => ({ ...c, width: i ? 15 : 40 })) };
+    };
+    for (const [name, record, design, many] of [
+      ['free-a4', id!, free(standard, 182), true], ['free-a5', id!, free(small, 128), true],
+      ['free-qr-a4', billed!, free(standard, 182), false], ['free-qr-a5', billed!, free(small, 128), false],
+      ['a4', id!, standard, true], ['a5', id!, small, true], ['qr-a4', billed!, standard, false], ['qr-a5', billed!, small, false]] as const) {
       const pdf = Buffer.from((await service.previewDesign(report!, record, design)).content, 'base64');
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
       const pages = pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length;

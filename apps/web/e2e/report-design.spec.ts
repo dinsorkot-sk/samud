@@ -116,6 +116,115 @@ test.describe('Report designer', () => {
     expect(errors).toEqual([]);
   });
 
+  test('places and resizes pieces freely in the detailed mode, and goes back to rows', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = trackConsoleErrors(page);
+    await open(page);
+    const title = page.locator('[data-piece="title"]');
+    const who = page.locator('[data-piece="who"]');
+    const sheet = page.locator('[data-sheet]');
+    const before = { title: (await title.boundingBox())!, who: (await who.boundingBox())!, sheet: (await sheet.boundingBox())! };
+    const k = before.sheet.width / 210;
+    await page.getByTestId('design-mode-free').click();
+    await expect(page.locator('[data-edge]')).toHaveCount(0);
+    // the page looks the same: only the inner space of a row is taken off
+    const after = (await who.boundingBox())!;
+    expect(Math.abs(after.x + after.width - before.who.x - before.who.width)).toBeLessThan(2);
+    expect(Math.abs(after.y - before.who.y - (5 / 96) * 25.4 * k)).toBeLessThan(2);
+
+    // move by the middle, then pull the right edge
+    await title.click();
+    const box = (await title.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 20 + 7 * k, box.y + 8 + 30 * k, { steps: 8 });
+    await expect(page.getByTestId('design-outline')).toBeVisible();
+    await page.mouse.up();
+    await expect(page.getByTestId('design-outline')).toHaveCount(0);
+    const moved = (await title.boundingBox())!;
+    // it may snap to a line up to 1.6 mm away
+    expect(Math.abs(moved.x - box.x - 7 * k)).toBeLessThan(2.5 * k);
+    const edge = (await page.locator('[data-edge="e"]').boundingBox())!;
+    await page.mouse.move(edge.x + 6, edge.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 6 - 40 * k, edge.y + 6, { steps: 8 });
+    await page.mouse.up();
+    expect(Math.abs((await title.boundingBox())!.width - moved.width + 40 * k)).toBeLessThan(2.5 * k);
+
+    // exact numbers, letters and the arrow keys
+    await page.getByTestId('box-x').fill('12');
+    await page.getByTestId('box-x').press('Enter');
+    await page.getByTestId('box-w').fill('70');
+    await page.getByTestId('box-w').press('Enter');
+    await page.getByRole('button', { name: /ใหญ่ขึ้น|Bigger/ }).click();
+    await page.getByRole('checkbox', { name: /ใส่กรอบ|Frame/ }).click();
+    await title.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(title).toBeFocused();
+    await expect(page.getByTestId('box-x')).toHaveValue('13');
+    await expect(page.getByTestId('box-w')).toHaveValue('69');
+
+    // a new piece lands where it is dropped, over another one: the page tells
+    await drag(page, page.getByTestId('piece-note'), who, { x: 0.2, y: 0.3 });
+    await expect(page.locator('[data-band="ph"] [data-piece="note"]')).toHaveCount(1);
+    await expect(page.getByTestId('design-overlap')).toContainText('Shop name');
+
+    // column widths
+    const line = (await page.locator('[data-column-edge="item"]').boundingBox())!;
+    const table = (await page.locator('[data-items] table').boundingBox())!;
+    await page.mouse.move(line.x + 5, line.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(table.x + table.width * 0.75, line.y + 8, { steps: 6 });
+    await page.mouse.up();
+    expect((await page.locator('[data-column="item"]').boundingBox())!.width / table.width).toBeCloseTo(0.75, 1);
+
+    // the same without dragging: width in numbers, another part of the page
+    await page.locator('[data-column="city"]').focus();
+    await page.keyboard.press('Enter');
+    await page.getByTestId('column-width').fill('25');
+    await page.getByTestId('column-width').press('Enter');
+    await expect(page.getByTestId('column-width')).toHaveValue('25');
+    const mail = page.locator('[data-piece="mail"]');
+    await mail.click();
+    await page.getByTestId('box-part').click();
+    await page.getByRole('option', { name: /ท้าย|After the items/ }).click();
+    await expect(page.locator('[data-band="sum"] [data-piece="mail"]')).toHaveCount(1);
+
+    // a logo picked later goes to the page header, and its size stays as set
+    await page.getByRole('button', { name: /^(ปิด|Close)$/ }).click();
+    await page.getByTestId('design-logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
+    await expect(page.locator('[data-band="ph"] [data-piece="logo"]')).toHaveCount(1);
+    await page.locator('[data-piece="logo"]').click();
+    const high = Number(await page.getByTestId('box-h').inputValue());
+    const top = Number(await page.getByTestId('box-y').inputValue());
+    expect(high).toBe(18);
+    expect(top).toBeLessThan(40);
+
+    const preview = page.waitForResponse((response) => response.url().endsWith('/design-preview'), { timeout: 60_000 });
+    await page.getByTestId('design-preview').click();
+    expect((await preview).status()).toBe(200);
+    await expect(page.getByRole('dialog').locator('iframe')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('design-save').click();
+    await expect(page.getByTestId('design-save')).toBeDisabled();
+    const saved = (await stored()) as unknown as { mode: string; bands: Record<string, { key: string; box: object; scale?: number; frame?: boolean }[][]>; columns: { width: number }[] };
+    expect(saved.mode).toBe('free');
+    expect(Object.values(saved.bands).flat(2).find((block) => block.key === 'title')).toMatchObject({ box: { x: 13, w: 69 }, scale: 110, frame: true });
+    expect(saved.columns[0]!.width).toBeCloseTo(75, 0);
+
+    await page.reload();
+    await waitForHydration(page);
+    await expect(page.getByTestId('design-mode-free')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('design-save')).toBeDisabled();
+    await page.getByTestId('design-mode-simple').click();
+    await expect(page.locator('[data-band="ph"] [data-row]').first()).toBeVisible();
+    await page.getByRole('button', { name: /ย้อนกลับ|Undo/ }).click();
+    await expect(page.getByTestId('design-mode-free')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('design-save')).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+
   test('works by keyboard, keeps required pieces, undoes and warns before leaving', async ({ page }) => {
     await open(page);
     const who = page.locator('[data-piece="who"]');

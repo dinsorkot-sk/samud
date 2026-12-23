@@ -216,7 +216,7 @@ export class ReportService {
     const output: RenderedReport[] = [];
     for (const item of rendered) {
       const html = sanitizeHtml(item.body_html, { allowImages: false });
-      const css = designCss(design, designQr(item.subject));
+      const css = designCss(design, designQr(item.subject), source);
       output.push(format === 'html'
         ? { res_id: item.res_id, format, contentType: 'text/html', content: html, css }
         : await this.pdf(item.res_id, html, {

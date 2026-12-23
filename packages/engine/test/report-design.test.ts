@@ -159,4 +159,50 @@ describe('drag-and-drop report designs', () => {
     await expect(newReport({ design_source: source({ pieces: { logo: { label: 'x', template: 'x' } } }) })).rejects.toThrow(/built-in/);
     await expect(newReport({ design_source: source({ pieces: { broken: { label: 'x', template: '{% if name %}' } } }) })).rejects.toThrow();
   });
+
+  const free = (patch: Partial<ReportDesign> = {}): ReportDesign => design({
+    mode: 'free', heights: { ph: 20, head: 0, sum: 30 },
+    bands: {
+      ph: [[{ key: 'title', align: 'R', box: { x: 60, y: 2, w: 68, h: 14 }, scale: 120, bold: true }], [{ key: 'gone', align: 'L', box: { x: 0, y: 0, w: 20, h: 10 } }]],
+      head: [[{ key: 'drop', align: 'L', hide: true, box: { x: 0.04, y: 0, w: 128, h: 12 }, frame: true }]],
+      sum: [[{ key: 'qr', align: 'L', box: { x: 0, y: 0, w: 38, h: 40 } }], [{ key: 'line', align: 'L', box: { x: 64, y: 0, w: 1, h: 30 } }]],
+    },
+    columns: [{ key: 'item', label: 'Item', width: 60 }, { key: 'gone', label: 'Gone', width: 90 }, { key: 'sum', label: 'Total', width: 20 }],
+    ...patch,
+  });
+
+  it('places the pieces of a free layout in millimetres and shares the table between the known columns', async () => {
+    const id = await newReport({ design: free() });
+    const service = new ReportService(root, fake);
+    const [html] = await service.render(id, [full]);
+    expect(html!.content).toContain('<div class="rd-free rd-f-ph"><div class="rd-fb rd-R rd-ph0"><div class="rd-title">Bill</div>');
+    expect(html!.content).toContain('<div class="rd-fb rd-L rd-frame rd-head0"><b>Drop</b> fridge</div>');
+    expect(html!.content).toContain('<div class="rd-fb rd-L rd-up rd-sum1">');
+    expect(html!.content).not.toContain('Gone');
+    // edges at 0, 20, 60 and 128 mm across, 0, 2, 10, 16 and 20 mm down; only the end of a piece may grow
+    expect(html!.css).toContain('.rd .rd-f-ph{grid-template-columns:20mm 40mm 68mm;grid-template-rows:2mm minmax(8mm,auto) minmax(6mm,auto) 4mm}');
+    expect(html!.css).toContain('.rd .rd-ph0{grid-column:3/4;grid-row:2/4;font-size:120%;font-weight:700}');
+    expect(html!.css).toContain('--rd-side:35mm');
+    expect(html!.css).toContain('.rd .rd-fixed th:nth-child(1){width:75%}.rd .rd-fixed th:nth-child(2){width:25%}');
+    const [none] = await service.render(id, [bare]);
+    expect(none!.content).not.toMatch(/Drop|rd-qr/);
+    // a part is as tall as its pieces, also when a smaller height was sent
+    const [saved] = await root.model('ir.actions.report').browse(id).read(['design']);
+    expect(parseReportDesign(saved!.design).heights).toEqual({ ph: 20, head: 12, sum: 40 });
+  });
+
+  it('accepts only sane places and sizes', () => {
+    const box = { x: 0, y: 0, w: 20, h: 10 };
+    const one = (block: object, patch: object = {}) => ({ ...free(patch), bands: { ph: [[{ key: 'title', align: 'L', box, ...block }]] } });
+    expect(parseReportDesign(one({ scale: 119.6, bold: false })).bands.ph).toEqual([[{ key: 'title', align: 'L', box, scale: 120 }]]);
+    const bad: unknown[] = [
+      one({ box: undefined }), one({ box: { ...box, x: -1 } }), one({ box: { ...box, x: '1mm;}' } }), one({ box: { ...box, w: NaN } }), one({ box: { ...box, z: 1 } }),
+      one({ box: { ...box, x: 110 } }), one({ box: { ...box, y: 175 } }), one({ scale: 10 }), one({ scale: '100%' }), one({ bold: 1 }), one({ frame: 'x' }),
+      one({}, { heights: { ph: 1, head: 1 } }), one({}, { heights: { ph: 999, head: 1, sum: 1 } }), one({}, { heights: undefined }), one({}, { mode: 'grid' }),
+      { ...free(), bands: { ph: [[{ key: 'note', align: 'L', box }, { key: 'note', align: 'L', box }]] } },
+      design({ heights: { ph: 1, head: 1, sum: 1 } }), design({ bands: { ph: [[{ key: 'title', align: 'L', box }]], head: [], sum: [] } }),
+      design({ columns: [{ key: 'item', label: 'a', width: 0 }] }), design({ columns: [{ key: 'item', label: 'a', width: '5' as unknown as number }] }),
+    ];
+    for (const value of bad) expect(() => parseReportDesign(value), JSON.stringify(value)).toThrow(ValidationError);
+  });
 });
