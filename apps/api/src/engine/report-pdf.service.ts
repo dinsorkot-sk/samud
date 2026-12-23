@@ -1,12 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { Injectable, ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
-import type { PdfLayout } from '@samud/engine';
+import { HttpException, Injectable, InternalServerErrorException, PayloadTooLargeException, ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
+import type { PdfLayout, PdfRenderer } from '@samud/engine';
 import { chromium, type Browser } from 'playwright';
 
 const MAX_HTML_BYTES = 1_000_000;
 const MAX_PDF_BYTES = 10_000_000;
 const RENDER_TIMEOUT_MS = 15_000;
+/** One browser runs at a time to protect the server's memory; other prints wait their turn, first come first served. */
+const MAX_WAITING = 20;
+const MAX_WAIT_MS = 30_000;
+/** A button prints inside its database transaction, so all its PDFs together must not hold that open for long. */
+const MAX_WAIT_IN_TRANSACTION_MS = 5_000;
+// 503 means "try again" and is only for the queue; what trying again does not solve answers 413 or 500
+const BUSY = 'มีคนพิมพ์อยู่หลายคน รอสักครู่แล้วกดใหม่ / PDF renderer is busy, try again in a moment';
+
+export interface PdfWait {
+  /** waiting time left, shared by every print that is given the same object */
+  budget?: { leftMs: number };
+  /** aborted when nobody wants the PDF any more: a waiting print then leaves the queue */
+  signal?: AbortSignal;
+}
 
 export const REPORT_PDF_CSP = [
   "default-src 'none'",
@@ -74,10 +88,25 @@ export function loadEmbeddedFontCss(latin = false): string {
 @Injectable()
 export class ReportPdfService implements OnModuleDestroy {
   private busy = false;
+  private closed = false;
+  private readonly waiting: { start: () => void; stop: (reason: string) => void }[] = [];
+  /** For the prints of one database transaction. */
+  forTransaction(): PdfRenderer {
+    const budget = { leftMs: MAX_WAIT_IN_TRANSACTION_MS };
+    return { render: (html, layout) => this.render(html, layout, { budget }) };
+  }
+
+  /** For a print asked for over HTTP: it leaves the queue when the caller goes away. */
+  forResponse(response: { closed: boolean; once(event: 'close', listener: () => void): unknown }): PdfRenderer {
+    const gone = new AbortController();
+    if (response.closed) gone.abort();
+    else response.once('close', () => gone.abort());
+    return { render: (html, layout) => this.render(html, layout, { signal: gone.signal }) };
+  }
   private activeBrowser?: Browser;
 
   buildDocumentHtml(html: string, css = ''): string {
-    if (css.includes('<')) throw new ServiceUnavailableException('PDF styles are invalid');
+    if (css.includes('<')) throw new InternalServerErrorException('PDF styles are invalid');
     const fontCss = loadEmbeddedFontCss(css !== '');
     return (
       '<!doctype html><html><head><meta charset="utf-8">' +
@@ -105,13 +134,12 @@ export class ReportPdfService implements OnModuleDestroy {
     );
   }
 
-  async render(html: string, { size, landscape, marginsMm, headerHtml, footerHtml, css }: PdfLayout): Promise<Uint8Array> {
-    if (this.busy) throw new ServiceUnavailableException('PDF renderer is busy');
+  async render(html: string, { size, landscape, marginsMm, headerHtml, footerHtml, css }: PdfLayout, wait: PdfWait = {}): Promise<Uint8Array> {
     if (typeof html !== 'string' || Buffer.byteLength(html, 'utf8') > MAX_HTML_BYTES) {
-      throw new ServiceUnavailableException('PDF input is too large');
+      throw new PayloadTooLargeException('เอกสารยาวเกินไป / PDF input is too large');
     }
 
-    this.busy = true;
+    await this.takeTurn(wait);
     let browser: Browser | undefined;
     try {
       browser = await chromium.launch({
@@ -120,6 +148,7 @@ export class ReportPdfService implements OnModuleDestroy {
         timeout: RENDER_TIMEOUT_MS,
       });
       this.activeBrowser = browser;
+      if (this.closed) throw new ServiceUnavailableException('PDF renderer is shutting down');
       const context = await this.withTimeout(browser.newContext({
         javaScriptEnabled: false,
         serviceWorkers: 'block',
@@ -148,19 +177,60 @@ export class ReportPdfService implements OnModuleDestroy {
             }
           : {}),
       }), 'PDF generation timed out');
-      if (pdf.byteLength > MAX_PDF_BYTES) throw new ServiceUnavailableException('Generated PDF is too large');
+      if (pdf.byteLength > MAX_PDF_BYTES) throw new PayloadTooLargeException('เอกสารยาวเกินไป / Generated PDF is too large');
       return new Uint8Array(pdf);
     } catch (error) {
-      if (error instanceof ServiceUnavailableException) throw error;
-      throw new ServiceUnavailableException('PDF renderer is unavailable');
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException('PDF renderer is unavailable');
     } finally {
       this.activeBrowser = undefined;
-      if (browser) await browser.close().catch(() => undefined);
-      this.busy = false;
+      // a browser that does not close must not stop the queue
+      if (browser) await this.withTimeout(browser.close(), 'PDF renderer did not close').catch(() => undefined);
+      this.endTurn();
     }
   }
 
+  private takeTurn({ budget = { leftMs: MAX_WAIT_MS }, signal }: PdfWait): Promise<void> {
+    if (this.closed) return Promise.reject(new ServiceUnavailableException('PDF renderer is shutting down'));
+    if (signal?.aborted) return Promise.reject(new ServiceUnavailableException('PDF request was cancelled'));
+    if (!this.busy) {
+      this.busy = true;
+      return Promise.resolve();
+    }
+    if (this.waiting.length >= MAX_WAITING) return Promise.reject(new ServiceUnavailableException(BUSY));
+    const since = Date.now();
+    return new Promise<void>((resolveTurn, reject) => {
+      const leave = (): void => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        const at = this.waiting.indexOf(entry);
+        if (at >= 0) this.waiting.splice(at, 1);
+      };
+      const entry = {
+        start: (): void => {
+          leave();
+          budget.leftMs = Math.max(0, budget.leftMs - (Date.now() - since));
+          resolveTurn();
+        },
+        stop: (reason: string): void => { leave(); reject(new ServiceUnavailableException(reason)); },
+      };
+      const cancel = (): void => entry.stop('PDF request was cancelled');
+      const timer = setTimeout(() => entry.stop(BUSY), budget.leftMs);
+      signal?.addEventListener('abort', cancel, { once: true });
+      this.waiting.push(entry);
+    });
+  }
+
+  /** Hands the turn straight to the next in line, so a new print cannot slip in front. */
+  private endTurn(): void {
+    const next = this.waiting[0];
+    if (next) next.start();
+    else this.busy = false;
+  }
+
   async onModuleDestroy(): Promise<void> {
+    this.closed = true;
+    for (const entry of [...this.waiting]) entry.stop('PDF renderer is shutting down');
     await this.activeBrowser?.close().catch(() => undefined);
   }
 
@@ -170,7 +240,7 @@ export class ReportPdfService implements OnModuleDestroy {
       return await Promise.race([
         promise,
         new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => reject(new ServiceUnavailableException(message)), RENDER_TIMEOUT_MS);
+          timeout = setTimeout(() => reject(new InternalServerErrorException(message)), RENDER_TIMEOUT_MS);
         }),
       ]);
     } finally {

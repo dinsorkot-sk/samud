@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, StreamableFile, UnauthorizedException, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, StreamableFile, UnauthorizedException, Req, Res } from '@nestjs/common';
 import { AccessError, ButtonService, EngineError, ensureServiceTables, EnvImpl, getAction, getMenus, getView, installedModuleDefs, MailAliasService, MailQueueService, MailTemplateService, MetadataStore, ModelRegistry, ModuleService, receiveWebhook, RecordsetImpl, ReportService, runPreview, userSecurity, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type FieldDef, type ModelDef, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode } from '@samud/engine';
 import {
   buttonRequestSchema, callRequestSchema, copyRequestSchema, createRequestSchema, defaultGetRequestSchema, domainSchema, fieldsGetRequestSchema,
@@ -15,7 +15,7 @@ import { AuthService, type AuthenticatedToken } from './auth.service';
 import { loadEmbeddedFontCss, ReportPdfService } from './report-pdf.service';
 import { SmtpMailService } from './smtp-mail.service';
 import { applyPackRequest, createStudioMenu, PacksService, parseStarterPack, studioMenuRequest } from './packs.service';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
 const apiKeyRequest = z.object({
   name: z.string().trim().min(1).max(80),
@@ -1119,10 +1119,10 @@ export class EngineController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  async reportPdf(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown) {
+  async reportPdf(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const report = pathRecordId.parse(id);
     const { recordId } = reportPdfRequest.parse(body);
-    const service = new ReportService(await this.env(caller), this.reportsPdf);
+    const service = new ReportService(await this.env(caller), this.reportsPdf.forResponse(res));
     const [file] = await service.render(report, [recordId], 'pdf');
     if (!file) throw new ValidationError('Report output is unavailable');
     return new StreamableFile(Buffer.from(file.content, 'base64'), {
@@ -1147,10 +1147,10 @@ export class EngineController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  async reportDesignPreview(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown) {
+  async reportDesignPreview(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const report = pathRecordId.parse(id);
     const { recordId, design } = designPreviewRequest.parse(body);
-    const file = await new ReportService(await this.designerEnv(caller), this.reportsPdf).previewDesign(report, recordId, design);
+    const file = await new ReportService(await this.designerEnv(caller), this.reportsPdf.forResponse(res)).previewDesign(report, recordId, design);
     return new StreamableFile(Buffer.from(file.content, 'base64'), {
       type: 'application/pdf',
       disposition: `inline; filename="preview-${report}-${recordId}.pdf"`,
@@ -1239,7 +1239,7 @@ export class EngineController {
         expected_link_id: req.expected_link_id ?? null,
       },
       async (txEnv) => {
-        const result = await new ButtonService(txEnv, { pdfRenderer: this.reportsPdf }).execute(parsedModel, req.ids, call);
+        const result = await new ButtonService(txEnv, { pdfRenderer: this.reportsPdf.forTransaction() }).execute(parsedModel, req.ids, call);
         return { result };
       },
       (txEnv) => new ButtonService(txEnv).checkReplayAccess(parsedModel, req.ids, call),
@@ -1261,9 +1261,7 @@ export class EngineController {
   @HttpCode(200)
   async buttons(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const req = uiButtonsRequest.parse(body ?? {});
-    return uiButtons(await this.env(c, req.context?.companyIds), modelName.parse(model), req.ids, {
-      pdfRenderer: this.reportsPdf, ...(req.dryRun === undefined ? {} : { dryRun: req.dryRun }),
-    });
+    return uiButtons(await this.env(c, req.context?.companyIds), modelName.parse(model), req.ids, req.dryRun === undefined ? {} : { dryRun: req.dryRun });
   }
 
   @Get('ui/view/:model/:type')
@@ -1280,10 +1278,10 @@ export class EngineController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  async reportAction(@CallerParam() c: Caller, @Param('xmlId') id: string, @Body() body: unknown) {
+  async reportAction(@CallerParam() c: Caller, @Param('xmlId') id: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const action = xmlId.parse(id);
     const { recordId } = reportPdfRequest.parse(body);
-    const [file] = await new ReportService(await this.env(c), this.reportsPdf).renderAction(action, [recordId], 'pdf');
+    const [file] = await new ReportService(await this.env(c), this.reportsPdf.forResponse(res)).renderAction(action, [recordId], 'pdf');
     if (!file) throw new ValidationError('Report output is unavailable');
     return new StreamableFile(Buffer.from(file.content, 'base64'), {
       type: 'application/pdf',

@@ -113,11 +113,12 @@ export interface UiButtonsOptions {
   timeoutMs?: number;
   /** run the action and roll it back (default); false checks rights and guard only */
   dryRun?: boolean;
-  pdfRenderer?: PdfRenderer;
 }
 
 const logger = new Logger('UiButtons');
 class RolledBack extends Error {}
+/** A probe throws its result away: looking at a form must not start a browser or take a place in the print queue. */
+const PROBE_PDF: PdfRenderer = { render: async () => new TextEncoder().encode('%PDF-1.7\n%%EOF\n') };
 const GUARD_MESSAGE = /^This operation is not allowed for record/;
 
 /**
@@ -126,14 +127,14 @@ const GUARD_MESSAGE = /^This operation is not allowed for record/;
  * nothing is kept. Known limit: a document number drawn from a `standard` (database) sequence is not given back
  * by the rollback, so buttons that number documents must use `no_gap` sequences (the pack's all do).
  */
-async function probe(env: Env, model: string, id: number, call: { action?: string; method?: string }, dryRun: boolean, pdfRenderer?: PdfRenderer): Promise<ButtonState> {
+async function probe(env: Env, model: string, id: number, call: { action?: string; method?: string }, dryRun: boolean): Promise<ButtonState> {
   try {
     if (!dryRun) {
       await new ButtonService(env).check(model, [id], call);
       return { enabled: true };
     }
     await env.transaction(async () => {
-      await new ButtonService(env, pdfRenderer ? { pdfRenderer } : {}).execute(model, [id], call.action !== undefined ? { action: call.action } : { method: call.method!, args: [] });
+      await new ButtonService(env, { pdfRenderer: PROBE_PDF }).execute(model, [id], call.action !== undefined ? { action: call.action } : { method: call.method!, args: [] });
       throw new RolledBack();
     });
     return { enabled: true };
@@ -192,7 +193,7 @@ export async function uiButtons(
         if (Date.now() >= deadline) {
           throw new RequestTimeoutException(`ตรวจปุ่มใช้เวลาเกิน ${Math.round(timeoutMs / 1000)} วินาที ลองเลือกเรคคอร์ดให้น้อยลง / Checking the buttons took longer than ${Math.round(timeoutMs / 1000)} s; ask for fewer records`);
         }
-        states[id] = await probe(env, model, id, info.action !== null ? { action: info.action } : { method: info.method! }, options.dryRun !== false, options.pdfRenderer);
+        states[id] = await probe(env, model, id, info.action !== null ? { action: info.action } : { method: info.method! }, options.dryRun !== false);
       }
       info.records = states;
     }

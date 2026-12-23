@@ -489,7 +489,7 @@ async function handleDownloadTestPdf(): Promise<void> {
     URL.revokeObjectURL(url);
     toast.add({ title: 'Test PDF downloaded', color: 'success' });
   } catch (err: unknown) {
-    previewError.value = err instanceof Error ? err.message : 'Unable to generate test PDF.';
+    previewError.value = t((err as { status?: number }).status === 503 ? 'reportDesign.busy' : 'screen.pdfFailed');
   } finally {
     pdfLoading.value = false;
   }

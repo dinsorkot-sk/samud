@@ -173,4 +173,4 @@ backup has one, to `SAMUD_DATA_DIR`.
 | **Web SSR Liveness** | `GET /login` | HTTP `200 OK` (HTML response) |
 | **PostgreSQL Connectivity** | `pg_isready -h pg -p 5432` | Exit code `0` (`accepting connections`) |
 | **Scheduler Health** | Monitor API logs for `SAMUD_SCHEDULER` tick errors & `ir.cron` lag | Zero unhandled cron/webhook failures |
-| **PDF Renderer Pressure** | Monitor HTTP `503` responses on report PDF endpoints | Scale API replicas or dedicate a report-rendering instance if `503` spikes |
+| **PDF Renderer Pressure** | Monitor HTTP `503` (queue) and `500` (renderer broken) responses on report PDF endpoints | Prints queue per API process (20 waiting, 30 s each); scale API replicas or dedicate a report-rendering instance if `503` spikes |

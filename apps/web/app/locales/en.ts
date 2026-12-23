@@ -569,7 +569,7 @@ export const enMessages = {
     changeLogo: 'Change logo',
     noLogoUse: 'Remove logo',
     logoFailed: 'This picture cannot be used. Try a PNG or JPG file.',
-    busy: 'Another PDF is being made. Try again in a moment.',
+    busy: 'Many people are printing. Try again in a moment.',
     previewFailed: 'The PDF could not be made',
     previewTitle: 'Real PDF',
     previewNote: 'This is only a preview. Nothing has been saved.',

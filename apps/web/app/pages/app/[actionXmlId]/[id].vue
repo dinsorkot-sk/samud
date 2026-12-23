@@ -671,7 +671,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
     link.click();
     URL.revokeObjectURL(url);
   } catch (err: unknown) {
-    formError.value = err instanceof Error ? err.message : t('screen.pdfFailed');
+    formError.value = t((err as { status?: number }).status === 503 ? 'reportDesign.busy' : 'screen.pdfFailed');
   } finally {
     printing.value = false;
   }

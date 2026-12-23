@@ -569,7 +569,7 @@ export const thMessages = {
     changeLogo: 'เปลี่ยนโลโก้',
     noLogoUse: 'ลบโลโก้',
     logoFailed: 'ใช้รูปนี้ไม่ได้ ลองไฟล์ PNG หรือ JPG',
-    busy: 'กำลังทำ PDF ใบอื่นอยู่ รอสักครู่แล้วกดใหม่',
+    busy: 'มีคนพิมพ์อยู่หลายคน รอสักครู่แล้วกดใหม่',
     previewFailed: 'ทำ PDF ไม่สำเร็จ',
     previewTitle: 'ผลจริง (PDF)',
     previewNote: 'เป็นแค่ตัวอย่าง ยังไม่ได้บันทึก',

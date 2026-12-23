@@ -7,7 +7,7 @@ import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { ReportPdfService } from '../src/engine/report-pdf.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
-import { ReportService, ServerActionService, getMenus, type MenuNode } from '@samud/engine';
+import { ReportService, ServerActionService, getMenus, type MenuNode, type ReportDesign } from '@samud/engine';
 import { authMe, uiButtons } from '../src/engine/ui-buttons';
 import { getAction, getView } from '@samud/engine';
 
@@ -419,7 +419,7 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     const [report] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']])).ids;
     const service = new ReportService(su, new ReportPdfService());
     const { default: standard } = await service.designSample(report!, id);
-    const small = { ...standard, size: 'A5', style: 'grid', color: '#18794e', page: 'R', logo: SAMPLE_LOGO };
+    const small: ReportDesign = { ...standard, size: 'A5', style: 'grid', color: '#18794e', page: 'R', logo: SAMPLE_LOGO };
     // The same bills in the detailed mode: every piece on its own millimetres, with a frame and larger letters.
     const free = (from: typeof standard, side: number) => {
       const heights = { ph: 0, head: 0, sum: 0 };
