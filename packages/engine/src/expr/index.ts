@@ -110,7 +110,7 @@ export function extractDependencies(source: string, options: Pick<ExprOptions, '
     }
     if (node.kind === 'path') {
       if (node.parts[0] === 'record') return node.parts.slice(1).join('.');
-      if (node.parts.length === 1 && !helperNames.has(node.parts[0]!)) return node.parts.join('.');
+      if (!helperNames.has(node.parts[0]!)) return node.parts.join('.');
     }
     return null;
   };
@@ -170,7 +170,12 @@ export interface SafeScriptBridge {
 }
 
 export interface ScriptSandboxOptions {
+  /** Wall clock budget, host calls included. */
   timeoutMs?: number;
+  /** Budget of the script's own code, host calls excluded; default `timeoutMs`. */
+  guestTimeoutMs?: number;
+  /** Own-code time already used; share one object to give several (nested) scripts one budget. */
+  guestUsage?: { ms: number };
   memoryLimitBytes?: number;
   maxRows?: number;
   maxBridgeCalls?: number;
@@ -189,6 +194,7 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
   if (!Number.isInteger(maxSourceLength) || maxSourceLength < 1) throw new RangeError('Script source limit must be a positive integer');
   if (source.length > maxSourceLength) throw new RangeError('Script size quota exceeded');
   const timeoutMs = options.timeoutMs ?? 100;
+  const guestTimeoutMs = options.guestTimeoutMs ?? timeoutMs;
   const memoryLimitBytes = options.memoryLimitBytes ?? 16 * 1024 * 1024;
   const maxRows = options.maxRows ?? 1_000;
   const maxBridgeCalls = options.maxBridgeCalls ?? 1_000;
@@ -197,21 +203,29 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
   }
   const maxBridgePayloadBytes = Math.min(options.maxBridgePayloadBytes ?? 256 * 1024, 1024 * 1024);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) throw new RangeError('Script timeout must be between 1 and 30000ms');
+  if (!Number.isInteger(guestTimeoutMs) || guestTimeoutMs < 1 || guestTimeoutMs > 30_000) throw new RangeError('Script guest timeout must be between 1 and 30000ms');
   if (!Number.isInteger(memoryLimitBytes) || memoryLimitBytes < 1024 * 1024 || memoryLimitBytes > 256 * 1024 * 1024) throw new RangeError('Script memory limit must be between 1MiB and 256MiB');
   if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > 100_000) throw new RangeError('Script row limit must be between 1 and 100000');
   if (!Number.isInteger(maxBridgeCalls) || maxBridgeCalls < 1 || maxBridgeCalls > 10_000) throw new RangeError('Script bridge call limit must be between 1 and 10000');
   if (!Number.isInteger(maxBridgePayloadBytes) || maxBridgePayloadBytes < 1024) throw new RangeError('Script bridge payload limit must be at least 1024 bytes');
-  const { newAsyncContext, shouldInterruptAfterDeadline } = await import('quickjs-emscripten');
+  const { newAsyncContext } = await import('quickjs-emscripten');
   const context = await newAsyncContext();
   const runtime = context.runtime;
   runtime.setMemoryLimit(memoryLimitBytes);
   runtime.setMaxStackSize(512 * 1024);
-  runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + timeoutMs));
   let rowCount = 0;
   let bridgeCalls = 0;
   let quotaFailure: Error | undefined;
   const controller = new AbortController();
   const deadline = Date.now() + timeoutMs;
+  // Time spent in the script's own code. It blocks the event loop, waiting for a host call does not.
+  const usage = options.guestUsage ?? { ms: 0 };
+  let guestSince: number | null = performance.now();
+  const guestTime = (): number => usage.ms + (guestSince === null ? 0 : performance.now() - guestSince);
+  const pauseGuest = (): void => { usage.ms = guestTime(); guestSince = null; };
+  const resumeGuest = (): void => { guestSince = performance.now(); };
+  const outOfTime = (): boolean => Date.now() > deadline || guestTime() > guestTimeoutMs;
+  runtime.setInterruptHandler(outOfTime);
   const sampleMemory = (phase: 'initialized' | 'completed'): void => {
     if (!options.onMemorySample) return;
     const usage = runtime.computeMemoryUsage();
@@ -223,6 +237,10 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
   const deadlineTimer = setTimeout(() => controller.abort(new Error('Script time quota exceeded')), timeoutMs);
   const expose = (name: string, callback: (...args: ExprValue[]) => Promise<ExprValue> | ExprValue): void => {
     const handle = context.newAsyncifiedFunction(name, async (...args) => {
+      if (outOfTime()) {
+        quotaFailure ??= new RangeError('Script time quota exceeded');
+        throw quotaFailure;
+      }
       bridgeCalls += 1;
       if (bridgeCalls > maxBridgeCalls) {
         quotaFailure ??= new RangeError('Script bridge call quota exceeded');
@@ -257,7 +275,9 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
       } else if (name === '__nx_call' && rowCount >= maxRows) failQuota('Script row quota exceeded');
       // Await each host operation before QuickJS resumes. The adapter must observe
       // cancellation, settle/abort in-flight DB work, then allow caller rollback.
-      const result = await callback(...callValues);
+      pauseGuest();
+      let result: ExprValue;
+      try { result = await callback(...callValues); } finally { resumeGuest(); }
       if (controller.signal.aborted) failQuota('Script time quota exceeded');
       if ((name === '__nx_search' || name === '__nx_claim') && Array.isArray(result)) {
         if (result.length > Number((callValues[2] as { limit: number }).limit)) failQuota('Script row quota exceeded');
@@ -314,7 +334,7 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
     init.value.dispose();
     sampleMemory('initialized');
     const result = await context.evalCodeAsync(source);
-    if (Date.now() > deadline) quotaFailure ??= new RangeError('Script time quota exceeded');
+    if (outOfTime()) quotaFailure ??= new RangeError('Script time quota exceeded');
     if (result.error) {
       const message = errorMessage(context, result.error);
       throw new Error(message);
@@ -322,12 +342,13 @@ export async function runServerScript(source: string, bridge: SafeScriptBridge, 
     try {
       if (quotaFailure) throw quotaFailure;
       const value = context.dump(result.value) as ExprValue;
-      if (Date.now() > deadline) throw new RangeError('Script time quota exceeded');
+      if (outOfTime()) throw new RangeError('Script time quota exceeded');
       sampleMemory('completed');
       return value;
     } finally { result.value.dispose(); }
   } finally {
     clearTimeout(deadlineTimer);
+    pauseGuest();
     // Async contexts own their runtime; disposal releases installed functions and host references.
     context.dispose();
   }

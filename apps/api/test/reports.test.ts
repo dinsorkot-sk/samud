@@ -217,7 +217,7 @@ describe('PDF reports through the API', () => {
     const [reportId] = created.body.ids as number[];
 
     const renderSpy = vi.mocked(app.get(ReportPdfService).render);
-    renderSpy.mockClear();
+    if (process.env.SAMUD_TEST_REAL_PDF !== '1') renderSpy.mockClear();
 
     const response = await postBinary(`reports/${reportId}/pdf`, { recordId: partnerId }, admin);
     expect(response.status).toBe(200);

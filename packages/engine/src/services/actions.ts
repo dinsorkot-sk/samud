@@ -88,7 +88,7 @@ export interface ServerActionLimits {
   maxRows?: number;
   /** Nested action depth (multi / call_action), default 5. */
   maxDepth?: number;
-  /** Wall clock budget per script, default 5000ms. */
+  /** Wall clock budget per script, database work included, default 30000ms. The own code of all scripts of a run gets at most 5000ms together. */
   scriptTimeoutMs?: number;
   /** Receives internal (non-engine) host errors raised during scripts; defaults to console.error. */
   onHostError?: (actionKey: string, error: unknown) => void;
@@ -109,6 +109,8 @@ interface ResolvedServerAction {
 
 interface RunState {
   rows: number; readonly maxRows: number; readonly maxDepth: number; readonly timeoutMs: number; readonly logs: string[];
+  /** Own-code time of all scripts of the run, nested ones and automations included. */
+  readonly scriptCode: { ms: number };
   readonly onHostError: (actionKey: string, error: unknown) => void;
   readonly pdfRenderer?: PdfRenderer;
 }
@@ -154,6 +156,8 @@ function assertCallableInstalled(env: Env, model: string, method: string): void 
     throw new ValidationError(`Method '${model}.${method}' requires module '${entry.owner}', which is not installed`);
   }
 }
+/** Own code of all scripts of one run: it blocks the event loop, unlike waiting for the database. */
+const MAX_SCRIPT_CODE_MS = 5_000;
 const MAX_SCRIPT = 50_000;
 const MAX_IDS = 10_000;
 /** The only text a script sees for an internal (non-engine) host failure. */
@@ -196,7 +200,7 @@ export class ServerActionService {
   async run(ref: string | number, options: ServerActionRunOptions = {}): Promise<ExprValue> {
     const maxRows = this.limits.maxRows ?? 1_000;
     const maxDepth = this.limits.maxDepth ?? 5;
-    const timeoutMs = this.limits.scriptTimeoutMs ?? 5_000;
+    const timeoutMs = this.limits.scriptTimeoutMs ?? 30_000;
     positiveInt(maxRows, 'action row limit');
     positiveInt(maxDepth, 'action depth limit');
     const ids = recordIds(options.ids ?? []);
@@ -206,7 +210,7 @@ export class ServerActionService {
     // one row budget for the whole cascade, including automations fired by the actions' own writes
     const inherited = base.actionState as RunState | undefined;
     const state: RunState = inherited ?? {
-      rows: 0, maxRows, maxDepth, timeoutMs, logs: [], onHostError: this.limits.onHostError ?? logHostError,
+      rows: 0, maxRows, maxDepth, timeoutMs, logs: [], scriptCode: { ms: 0 }, onHostError: this.limits.onHostError ?? logHostError,
       ...(this.limits.pdfRenderer ? { pdfRenderer: this.limits.pdfRenderer } : {}),
     };
     const env = inherited ? base : base.withActionState(state);
@@ -891,7 +895,7 @@ async function runScript(
   let result: ExprValue;
   try {
     result = await runServerScript(prelude + code, tracked, {
-      timeoutMs: state.timeoutMs, maxRows: remaining, maxSourceLength: MAX_SCRIPT,
+      timeoutMs: state.timeoutMs, guestTimeoutMs: Math.min(state.timeoutMs, MAX_SCRIPT_CODE_MS), guestUsage: state.scriptCode, maxRows: remaining, maxSourceLength: MAX_SCRIPT,
     });
   } catch (error) {
     if (error instanceof EngineError) throw error;

@@ -1,4 +1,4 @@
-import { AccessError, EngineError, ValidationError, type AccessRule, type Env, type ModelDef, type Recordset } from '../contracts/index.js';
+import { AccessError, EngineError, ValidationError, type AccessRule, type Env, type ModelDef, type Recordset, type ResolvedModel } from '../contracts/index.js';
 import { extractDependencies, parseExpression, type ExprValue } from '../expr/index.js';
 import type { EnvImpl } from '../orm/env.js';
 import { checkRecordRules, isElevatedModel, userSecurity } from '../security/access.js';
@@ -222,6 +222,24 @@ export async function checkTransitionRecords(records: Recordset): Promise<void> 
   }
 }
 
+/**
+ * True when the values can go to all children in one write: no value reads the child or calls a function,
+ * and no field makes the recordset write record by record (a write token covers one exact set of ids).
+ */
+function constantValues(values: Record<string, string>, meta: ResolvedModel): boolean {
+  const { fields } = meta;
+  const links = Object.values(meta.def.delegates ?? {});
+  if (Object.keys(values).some((name) => {
+    const field = fields.get(name);
+    return !field || field.currencyField || field.delegated || field.inverseExpr || links.includes(name);
+  }) || [...fields.values()].some((field) => field.currencyField && field.currencyField in values)) return false;
+  return Object.values(values).every((source) => {
+    const text = source.trim();
+    if (text === 'today') return !fields.has('today');
+    return /^(?:'[^'\\]*'|"[^"\\]*"|-?\d+(?:\.\d+)?|true|false|null)$/.test(text);
+  });
+}
+
 export const MAX_TRANSITION_IDS = 1000;
 
 export interface TransitionResult { done: number[]; skipped: number[] }
@@ -369,6 +387,17 @@ export class TransitionService {
             const fd = meta.fields.get(e.field)!;
             const childIds = (children.get(e.field) ?? []).filter(() => true);
             const childModel = fd.comodel!;
+            if (constantValues(e.values, env.registry.get(childModel))) {
+              // the same values for every child: one write, so hooks and totals run once and not once per child
+              const own: number[] = [];
+              for (const cid of childIds) if ((await readRecord(env, childModel, cid))[fd.inverseName!] === id) own.push(cid);
+              if (!own.length) continue;
+              const vals: Record<string, ExprValue> = {};
+              for (const [k, s] of Object.entries(e.values)) vals[k] = await evaluateFor(env, s, null, ro);
+              await withWriteToken(env, { op: 'write', model: childModel, ids: own, fields: Object.keys(vals) },
+                () => env.model(childModel).browse(own).write(vals));
+              continue;
+            }
             for (const cid of childIds) {
               const child = await readRecord(env, childModel, cid);
               if (child[fd.inverseName!] !== id) continue;

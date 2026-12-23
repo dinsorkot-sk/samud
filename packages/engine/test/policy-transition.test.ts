@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AccessError, ButtonService, PgliteTenantManager, ServerActionService, ValidationError,
   ensureSecurityTables, securityModels, writeModuleSecurity,
@@ -8,6 +8,7 @@ import { configAccess, configModels, configRules } from '../src/base/config-mode
 import { LifecycleError } from '../src/policy/index.js';
 import { TransitionService, transitionAccess, transitionModels } from '../src/policy/transition.js';
 import { RecordCache } from '../src/orm/env.js';
+import { RecordsetImpl } from '../src/orm/recordset.js';
 
 const all = { read: true, write: true, create: true, unlink: true };
 const models: ModelDef[] = [
@@ -22,11 +23,14 @@ const models: ModelDef[] = [
     amount: { type: 'float' },
     line_ids: { type: 'one2many', comodel: 'tr.mline', inverseName: 'move_id' },
   } },
+  { name: 'tr.cur', origin: 'module', fields: { name: { type: 'char' }, rounding: { type: 'float' } } },
   { name: 'tr.mline', origin: 'module', fields: {
     move_id: { type: 'many2one', comodel: 'tr.move', ondelete: 'cascade' },
     debit: { type: 'float' },
     credit: { type: 'float' },
     flag: { type: 'char' },
+    cur_id: { type: 'many2one', comodel: 'tr.cur' },
+    due: { type: 'monetary', currencyField: 'cur_id' },
   } },
 ];
 
@@ -78,7 +82,7 @@ beforeAll(async () => {
   const ro = { read: true, write: false, create: false, unlink: false };
   await writeModuleSecurity(tenant.driver, 'base', [
     ...configAccess, ...transitionAccess,
-    ...['tr.move', 'tr.mline'].map((model) => ({ model, group: 'base.group_user', perms: all })),
+    ...['tr.move', 'tr.mline', 'tr.cur'].map((model) => ({ model, group: 'base.group_user', perms: all })),
     { model: 'tr.move', group: 'tr.reader', perms: ro },
     { model: 'tr.mline', group: 'tr.reader', perms: ro },
   ], configRules);
@@ -90,7 +94,7 @@ beforeAll(async () => {
     model: 'tr.move', state_field: 'state', initial_state: 'draft',
     locks: [{ states: ['posted'], writable: [], frozen_children: ['line_ids'] }], engine_fields: ['number'],
   });
-  await admin.model('ir.lifecycle').create({ model: 'tr.mline', engine_fields: ['flag'] });
+  await admin.model('ir.lifecycle').create({ model: 'tr.mline', engine_fields: ['flag', 'due'] });
   await admin.model('ir.sequence').create({ name: 'Post', code: 'tr.post', prefix: 'P/', padding: 3, implementation: 'no_gap' });
   for (const d of DEFS) await admin.model('ir.transition').create(d);
 }, 60_000);
@@ -159,6 +163,37 @@ describe('TransitionService', () => {
     expect(r.number).toMatch(/^P\/\d{3}$/);
     const lines = await root.model('tr.mline').search([['move_id', '=', id]]);
     expect((await lines.read(['flag'])).map((l) => l.flag)).toEqual(['P', 'P']);
+  });
+
+  it('writes the same child values once per record and values read from the child one by one', async () => {
+    await admin.model('ir.transition').create({
+      model: 'tr.move', key: 'per_child', from: ['draft'], to: 'posted',
+      effects: [{ type: 'child_set', field: 'line_ids', values: { flag: "debit > 0 ? 'D' : 'C'" } }],
+    });
+    const spy = vi.spyOn(RecordsetImpl.prototype, 'write');
+    const childWrites = () => spy.mock.contexts.filter((rs) => (rs as RecordsetImpl).model === 'tr.mline').map((rs) => (rs as RecordsetImpl).ids.length);
+    const flags = async (id: number) => (await (await root.model('tr.mline').search([['move_id', '=', id]], { order: 'id' })).read(['flag'])).map((l) => l.flag);
+    try {
+      const [a, b, c] = [await newMove(alice), await newMove(alice), await newMove(alice)];
+      spy.mockClear();
+      await post(alice, [a, b]);
+      expect(childWrites()).toEqual([2, 2]);
+      spy.mockClear();
+      await post(alice, [c], 'per_child');
+      expect(childWrites()).toEqual([1, 1]);
+      expect([await flags(a), await flags(b), await flags(c)]).toEqual([['P', 'P'], ['P', 'P'], ['D', 'C']]);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('sets an engine-kept monetary field of several children to a constant', async () => {
+    const [cur] = (await root.model('tr.cur').create({ name: 'THB', rounding: 0.01 })).ids;
+    await admin.model('ir.transition').create({
+      model: 'tr.move', key: 'money', from: ['draft'], to: 'posted',
+      effects: [{ type: 'child_set', field: 'line_ids', values: { due: '7' } }],
+    });
+    const id = await newMove(alice, { line_ids: [1, 2].map((debit) => ({ op: 'create', values: { debit, cur_id: cur } })) });
+    await post(alice, [id], 'money');
+    expect((await (await root.model('tr.mline').search([['move_id', '=', id]])).read(['due'])).map((l) => l.due)).toEqual([7, 7]);
   });
 
   it('refuses an unbalanced record with the check message and changes nothing', async () => {

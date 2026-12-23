@@ -324,6 +324,92 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     }
   });
 
+  it('prints the PromptPay QR only while the whole bill is unpaid', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.qr', 'th_wholesale_delivery.accounting');
+    const driver = await makeUser('wd.driver.qr', 'th_wholesale_delivery.driver');
+    const id = await readyOrder('PREP-QR', await makeStockedProduct('Pork QR (stock)', 50), 10);
+    await press(acct, id, 'bill');
+    const report = su.model('ir.actions.report').browse((await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']])).ids[0]!);
+    const design = ((await report.read(['design_source']))[0]!.design_source as { default: Record<string, unknown> }).default;
+    const due = async () => (await handle.env({ uid: driver.uid, companyIds: [mainCompanyId] }).model('x_prep_order').browse(id).read(['x_amount_due', 'x_billed_amount', 'x_promptpay_payload']))[0]!;
+    const payload = String((await due()).x_promptpay_payload);
+    expect(payload).toMatch(/^000201/);
+    const qrShown = async () => {
+      const print = async () => (await new ReportService(handle.env({ uid: driver.uid, companyIds: [mainCompanyId] })).render(report.ids[0]!, [id], 'html'))[0]!;
+      const plain = (await print()).content.includes(payload);
+      await report.write({ design });
+      try {
+        const { content, css } = await print();
+        expect(content.includes('rd-qr')).toBe(Boolean(css?.includes('--rd-qr:url(')));
+        return [plain, content.includes('rd-qr')];
+      } finally { await report.write({ design: null }); }
+    };
+    expect(await due()).toMatchObject({ x_amount_due: 1500, x_billed_amount: 1500 });
+    expect(await qrShown()).toEqual([true, true]);
+
+    const [invoice] = await su.model('x_prep_order').browse(id).read(['x_invoice_id']);
+    const [inv] = await su.model('x_sale_invoice').browse(idOf(invoice!.x_invoice_id)).read(['x_move_id']);
+    const [entry] = await su.model('x_move').browse(idOf(inv!.x_move_id)).read(['x_currency_id', 'x_company_currency_id', 'x_partner_id']);
+    const accounts = Object.fromEntries((await su.model('x_account').searchRead([['x_company_id', '=', mainCompanyId]], ['x_code'])).map((a) => [a.x_code, a.id as number]));
+    const [journal] = (await su.model('x_journal').search([['x_code', '=', 'MISC'], ['x_company_id', '=', mainCompanyId]])).ids;
+    const receivable = async (move: number) => (await su.model('x_move_line').search([['x_move_id', '=', move], ['x_role', '=', 'receivable']])).ids[0]!;
+    const pay = async (amount: number) => {
+      const currency = { x_currency_id: idOf(entry!.x_currency_id), x_company_currency_id: idOf(entry!.x_company_currency_id), x_company_id: mainCompanyId };
+      const [move] = (await su.model('x_move').create({
+        x_move_type: 'entry', x_journal_id: journal, x_date: new Date().toISOString().slice(0, 10), ...currency,
+        x_line_ids: [
+          { op: 'create', values: { x_name: 'Cash', x_account_id: accounts['1110'], x_debit: amount, x_credit: 0, x_amount_currency: amount, ...currency } },
+          { op: 'create', values: { x_name: 'Receivable', x_role: 'receivable', x_account_id: accounts['1120'], x_partner_id: idOf(entry!.x_partner_id), x_debit: 0, x_credit: amount, x_amount_currency: -amount, ...currency } },
+        ],
+      })).ids;
+      await new ButtonService(su).execute('x_move', [move!], { action: 'th_accounting.move_post' });
+      await new ButtonService(su).execute('x_move_line', [await receivable(idOf(inv!.x_move_id)), await receivable(move!)], { action: 'th_accounting.reconcile' });
+    };
+    await pay(500);
+    expect((await due()).x_amount_due).toBe(1000);
+    expect(await qrShown()).toEqual([false, false]);
+    expect((await new ReportService(su).render(report.ids[0]!, [id], 'html'))[0]!.content).toContain('Outstanding (THB): 1000');
+    await report.write({ design });
+    try { expect((await new ReportService(su).render(report.ids[0]!, [id], 'html'))[0]!.content).toContain('ยอดค้างชำระ 1,000.00 บาท'); } finally { await report.write({ design: null }); }
+    await pay(1000);
+    expect((await due()).x_amount_due).toBe(0);
+    expect(await qrShown()).toEqual([false, false]);
+  });
+
+  it('bills an order of 45 products at different prices within the default limits', async () => {
+    const su = handle.env({ uid: 1 });
+    const goods: number[] = [];
+    for (let i = 0; i < 45; i++) goods.push(await makeStockedProduct(`Large ${i}`, 10));
+    const [pf] = (await su.model('x_customer_profile').create({
+      x_name: 'Large', x_partner_id: (await su.model('res.partner').create({ name: 'Large' })).ids[0], x_company_id: mainCompanyId, x_billing_method: 'cash',
+    })).ids;
+    const prepUser = await makeUser('wd.prep.large', 'th_wholesale_delivery.prep');
+    const acct = await makeUser('wd.acct.large', 'th_wholesale_delivery.accounting');
+    const [id] = (await su.model('x_prep_order').create({ x_name: 'PREP-LARGE', x_company_id: mainCompanyId, x_customer_profile_id: pf })).ids;
+    await press(prepUser, id!, 'start_packing');
+    await su.model('x_prep_order_line').create(goods.map((product, i) => ({
+      x_prep_order_id: id!, x_product_id: product, x_qty_ordered: 1, x_pricing_mode: 'weight', x_price_unit: 70 + i, x_actual_weight_kg: 1.5,
+    })));
+    await press(prepUser, id!, 'ready');
+    await press(acct, id!, 'bill');
+
+    const total = goods.reduce((sum, _, i) => sum + 1.5 * (70 + i), 0);
+    const [prep] = await su.model('x_prep_order').browse(id!).read(['x_state', 'x_billed_amount', 'x_amount_due', 'x_sale_order_id', 'x_invoice_id']);
+    expect(prep).toMatchObject({ x_state: 'billed', x_billed_amount: total, x_amount_due: total });
+    const soLines = await su.model('x_sale_order_line').searchRead([['x_order_id', '=', idOf(prep!.x_sale_order_id)]], ['x_product_id', 'x_price_unit', 'x_qty'], { order: 'id' });
+    expect(soLines.map((l) => [idOf(l.x_product_id), l.x_price_unit, l.x_qty])).toEqual(goods.map((product, i) => [product, 70 + i, 1.5]));
+    const invoiceLines = await su.model('x_sale_invoice_line').searchRead([['x_invoice_id', '=', idOf(prep!.x_invoice_id)]], ['x_order_line_id', 'x_product_id', 'x_price_unit'], { order: 'id' });
+    expect(invoiceLines.map((l) => [idOf(l.x_order_line_id), idOf(l.x_product_id), l.x_price_unit])).toEqual(soLines.map((l) => [l.id, idOf(l.x_product_id), l.x_price_unit]));
+    for (const product of [goods[0]!, goods[21]!, goods[44]!]) expect(await onHand(product)).toBeCloseTo(8.5, 6);
+    const [delivery] = await su.model('x_sale_order').browse(idOf(prep!.x_sale_order_id)).read(['x_delivery_id']);
+    const delivered = await su.model('x_sale_delivery_line').searchRead([['x_delivery_id', '=', idOf(delivery!.x_delivery_id)]], ['x_product_id', 'x_move_id'], { order: 'id' });
+    expect(delivered).toHaveLength(45);
+    const moves = await su.model('x_stock_move').searchRead([['id', 'in', delivered.map((l) => idOf(l.x_move_id))]], ['x_product_id', 'x_state']);
+    const moveOf = new Map(moves.map((m) => [m.id, m]));
+    for (const l of delivered) expect(moveOf.get(idOf(l.x_move_id))).toMatchObject({ x_product_id: l.x_product_id, x_state: 'done' });
+  });
+
   it.runIf(process.env.SAMUD_TEST_REAL_PDF === '1')('makes a real multi-page PDF of the arranged bill', async () => {
     const su = handle.env({ uid: 1 });
     await su.model('res.company').browse(mainCompanyId).write({ name: 'ร้านไก่สดทดสอบ' });

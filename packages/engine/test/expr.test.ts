@@ -37,6 +37,7 @@ describe('NX-Expr', () => {
     expect(extractDependencies('record.partner.country_id == company.id and amount > 0')).toEqual(['amount', 'partner.country_id']);
     expect(extractDependencies('record.lines.filtered("active").mapped("amount").sum()')).toEqual(['lines', 'lines.active', 'lines.amount']);
     expect(extractDependencies('record.lines.mapped("partner_id").mapped("name")')).toEqual(['lines', 'lines.partner_id', 'lines.partner_id.name']);
+    expect(extractDependencies("order_id.lines.filtered('active').sum('amount')")).toEqual(['order_id.lines', 'order_id.lines.active', 'order_id.lines.amount']);
     expect(() => extractDependencies('record.lines.mapped(record.selector)')).toThrow(/literal field selector/);
   });
 
@@ -143,6 +144,30 @@ describe('NX-Expr', () => {
     };
     await expect(runServerScript('env.model("x").search()', cooperativeBridge, { timeoutMs: 250 })).rejects.toThrow(/time quota/);
     expect(hostWorkSettled).toBe(true);
+  });
+
+  it('limits the own code of a script apart from its waits for host calls', async () => {
+    const wait = (ms: number) => new Promise<never[]>((resolve) => { setTimeout(() => resolve([]), ms); });
+    const bridge: SafeScriptBridge = {
+      search: () => wait(150), create: async () => null, write: async () => null, unlink: async () => null, message_post: async () => null,
+      call: async () => ({ value: null, rowsConsumed: 0 }), raise: (message) => { throw new Error(message); }, log: () => undefined,
+    };
+    const search = 'env.model("x").search();';
+    await expect(runServerScript(`${search.repeat(4)} 7`, bridge, { timeoutMs: 20_000, guestTimeoutMs: 400 })).resolves.toBe(7);
+    const started = Date.now();
+    await expect(runServerScript(`${search} while (true) {}`, bridge, { timeoutMs: 20_000, guestTimeoutMs: 200 })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(5_000);
+    // catching the interruption does not buy more time
+    await expect(runServerScript(`const until = Date.now() + 400; while (Date.now() < until) {} ${search} 1`, bridge, { timeoutMs: 20_000, guestTimeoutMs: 200 })).rejects.toThrow();
+    await expect(runServerScript(search.repeat(4), bridge, { timeoutMs: 300, guestTimeoutMs: 300 })).rejects.toThrow(/time quota/);
+    // scripts that share a usage object share the budget, a nested script too
+    const guestUsage = { ms: 0 };
+    const burn = 'const until = Date.now() + 250; while (Date.now() < until) {}';
+    const limits = { timeoutMs: 20_000, guestTimeoutMs: 600, guestUsage };
+    const nested: SafeScriptBridge = { ...bridge, call: async () => { await runServerScript(burn, bridge, limits); return { value: null, rowsConsumed: 0 }; } };
+    await expect(runServerScript('call_action("x"); call_action("x"); call_action("x");', nested, limits)).rejects.toThrow();
+    expect(guestUsage.ms).toBeGreaterThan(500);
+    await expect(runServerScript('1', bridge, { guestTimeoutMs: 0 })).rejects.toThrow(/guest timeout/);
   });
 
   it('propagates authorization failures for the trusted caller to roll back', async () => {

@@ -117,6 +117,17 @@ const read = async (model: string, id: number, fields: string[]) => (await fresh
 const totals = (id: number) => read('rc.order', id, ['untaxed', 'tax', 'total', 'line_count', 'code_total']);
 
 describe('stored expression computes over relational paths', () => {
+  it('computes many records together, also when their related rows exceed the quota of one record', async () => {
+    const [p1, p2] = (await env.model('rc.partner').create([{ name: 'P1', discount: 10 }, { name: 'P2', discount: 0 }])).ids as [number, number];
+    const orders = (await env.model('rc.order').create([
+      { name: 'M1', partner_id: p1 }, { name: 'M2', partner_id: p2 }, { name: 'M3' }, { name: 'M4', partner_id: p1 },
+    ])).ids as number[];
+    // 3 x 400 lines: more than the 1000 related rows one record may read
+    await env.model('rc.line').create(orders.slice(0, 3).flatMap((order_id, o) => Array.from({ length: 400 }, () => ({ order_id, qty: 1, price: o + 1 }))));
+    const rows = await fresh().model('rc.order').browse(orders).read(['untaxed', 'line_count', 'partner_discount']);
+    expect(rows.map((r) => [r.untaxed, r.line_count, r.partner_discount])).toEqual([[360, 400, 10], [800, 400, 0], [1200, 400, 0], [0, 0, 10]]);
+  }, 120_000);
+
   it('recomputes the order on line create, write, unlink and move', async () => {
     const [vat] = (await env.model('rc.tax').create({ name: 'VAT', amount: 10 })).ids;
     const [o1, o2] = (await env.model('rc.order').create([{ name: 'A' }, { name: 'B' }])).ids as [number, number];

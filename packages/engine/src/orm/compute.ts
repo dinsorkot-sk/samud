@@ -301,8 +301,9 @@ async function unroundedComputeValues(records: RecordsetImpl, f: ResolvedField):
     // Trigger-only dependencies (including currencyField rounding) must not change expression values.
     const paths = extractDependencies(f.computeExpr);
     const out = new Map<number, unknown>();
+    const inputs = await expressionRecords(records, records.ids, paths);
     for (const id of records.ids) {
-      const record = await expressionRecord(records, id, paths);
+      const record = inputs.get(id)!;
       const value = await evaluateEnvExpression(records.env, f.computeExpr, { ...(record as Record<string, ExprValue>), record: record as ExprValue }, { readOnly: true });
       if (!validExpressionValue(f, value)) throw new ValidationError(`Expression result has the wrong type for '${records.model}.${f.name}'`);
       out.set(id, value);
@@ -335,8 +336,38 @@ function validExpressionValue(field: ResolvedField, value: ExprValue): boolean {
   }
 }
 
-/** Build only caller-readable dependency data; expression evaluation has no ORM or sudo bridge. */
+/** Records whose dependency data is read together: one query per dependency instead of one per record. */
+const EXPRESSION_BATCH = 100;
+
+class RelationQuotaError extends EngineError {}
+
 export async function expressionRecord(records: RecordsetImpl, id: number, paths: readonly string[]): Promise<Record<string, unknown>> {
+  return (await expressionRecords(records, [id], paths)).get(id)!;
+}
+
+/**
+ * Dependency data of many records. The relation row quota applies to each record: a batch that
+ * reads too many related rows together is split until it fits or a single record exceeds the quota.
+ */
+async function expressionRecords(records: RecordsetImpl, ids: readonly number[], paths: readonly string[]): Promise<Map<number, Record<string, unknown>>> {
+  const out = new Map<number, Record<string, unknown>>();
+  const load = async (part: readonly number[]): Promise<void> => {
+    if (!part.length) return;
+    try {
+      for (const [id, row] of await hydrateExpressions(records, part, paths)) out.set(id, row);
+    } catch (error) {
+      if (!(error instanceof RelationQuotaError) || part.length === 1) throw error;
+      const half = Math.ceil(part.length / 2);
+      await load(part.slice(0, half));
+      await load(part.slice(half));
+    }
+  };
+  for (let i = 0; i < ids.length; i += EXPRESSION_BATCH) await load(ids.slice(i, i + EXPRESSION_BATCH));
+  return out;
+}
+
+/** Build only caller-readable dependency data; expression evaluation has no ORM or sudo bridge. */
+async function hydrateExpressions(records: RecordsetImpl, rootIds: readonly number[], paths: readonly string[]): Promise<Map<number, Record<string, unknown>>> {
   type PathNode = { terminal: boolean; children: Map<string, PathNode> };
   if (paths.length > 64 || paths.some((path) => path.split('.').length > 16)) throw new EngineError('Expression dependency quota exceeded');
   const rootNode: PathNode = { terminal: false, children: new Map() };
@@ -353,7 +384,7 @@ export async function expressionRecord(records: RecordsetImpl, id: number, paths
     node.terminal = true;
   }
   const hydrate = async (model: string, ids: number[], tree: PathNode): Promise<Map<number, Record<string, unknown>>> => {
-    if (ids.length > 1000) throw new EngineError('Expression relation row quota exceeded');
+    if (ids.length > 1000) throw new RelationQuotaError('Expression relation row quota exceeded');
     const out = new Map(ids.map((recordId) => [recordId, {} as Record<string, unknown>]));
     if (!ids.length) return out;
     for (const [name, child] of tree.children) {
@@ -398,7 +429,7 @@ export async function expressionRecord(records: RecordsetImpl, id: number, paths
     }
     return out;
   };
-  return (await hydrate(records.model, [id], rootNode)).get(id)!;
+  return hydrate(records.model, [...rootIds], rootNode);
 }
 
 /** Driver values that are not plain data (Date) become ISO strings: dates 'YYYY-MM-DD', datetimes full ISO. */
