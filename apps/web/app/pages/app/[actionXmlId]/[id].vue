@@ -23,24 +23,9 @@ interface ActionResponse {
   model?: string;
   domain?: unknown[];
   context?: Record<string, unknown>;
-}
-
-interface ButtonState {
-  enabled: boolean;
-  reason?: 'guard' | 'access' | 'blocked' | 'error';
-  message?: string;
-}
-
-interface ButtonInfo {
-  name: string | null;
-  action: string | null;
-  method: string | null;
-  guard: string | null;
-  /** primary / secondary / warning / danger (from ir.button.kind) */
-  kind?: string;
-  /** question asked before running (ir.button.confirm) */
-  confirm?: string | null;
-  records?: Record<number, ButtonState>;
+  stateField?: string;
+  /** what the caller may do with this kind of record; absent when the server does not say */
+  access?: { create: boolean; write: boolean; unlink: boolean };
 }
 
 interface FormSection {
@@ -63,6 +48,9 @@ const config = useRuntimeConfig();
 const { tenant } = useTenantResolver();
 const { formatDate, formatMoney } = useFormatters();
 const { t, locale } = useI18n();
+const { menuLabel } = useMenuLabel();
+const { metaLabel, localizeFields } = useMetaLabel();
+const { buttonLabel, confirmText } = useRecordButtons();
 const { setArchived } = useArchive();
 const { canCancelPostedInvoice, canViewPaymentDetails } = useStaffRole();
 
@@ -86,10 +74,23 @@ const permissionDenied = ref(false);
 const actionMeta = ref<ActionResponse | null>(null);
 const modelName = computed(() => actionMeta.value?.model || '');
 const viewArch = ref<ViewNode | null>(null);
-const fieldsMeta = ref<Record<string, FieldMeta>>({});
+const serverFields = ref<Record<string, FieldMeta>>({});
+const fieldsMeta = computed(() => localizeFields(serverFields.value));
 const formValues = ref<Record<string, unknown>>({});
 const o2mCommands = ref<Record<string, One2ManyCommand[]>>({});
 const buttons = ref<ButtonInfo[]>([]);
+/** only the steps that are this user's to take on this record now, plus those a business rule stops (with the reason) */
+const offeredButtons = computed(() => buttons.value.filter((btn) => isButtonOffered(btn, numericId.value)));
+const blockedReasons = computed(() => [...new Set(offeredButtons.value
+  .map((btn) => ({ btn, state: recordButtonState(btn, numericId.value) }))
+  .filter(({ state }) => !state.enabled && state.message)
+  .map(({ btn, state }) => `${buttonLabel(btn)}: ${localizeMessage(state.message!, locale.value)}`))]);
+/** the server refuses the save anyway: show the record as a document to read, not as a form that fails on save */
+const readOnly = computed(() => {
+  const access = actionMeta.value?.access;
+  return Boolean(access) && !(isNew.value ? access!.create : access!.write);
+});
+const screenName = computed(() => (actionMeta.value?.name ? menuLabel(actionMeta.value.name) : ''));
 // errors shown under each field; the first one gets the focus
 const fieldErrors = ref<Record<string, string>>({});
 // server-computed totals of the unsaved form (declared before the immediate loadForm watcher uses them)
@@ -140,7 +141,7 @@ const showCancelPostedInvoice = computed(() =>
 useSeoMeta({
   title: () => {
     const titlePrefix = isNew.value
-      ? `New ${actionMeta.value?.name || ''}`
+      ? t('screen.newTitle', { name: screenName.value })
       : String(formValues.value.display_name || formValues.value.name || `#${numericId.value ?? ''}`);
     return `${titlePrefix} — SAMUD ERP`;
   },
@@ -193,7 +194,7 @@ function collectSectionsFromNode(node: ViewNode, prefix: string): FormSection[] 
       });
     } else if (child.tag === 'group') {
       flushLoose();
-      const title = typeof child.attrs?.string === 'string' ? child.attrs.string : undefined;
+      const title = typeof child.attrs?.string === 'string' ? metaLabel(child.attrs.string) : undefined;
       const groupFields: FormSection['fields'] = [];
       const nestedSections: FormSection[] = [];
 
@@ -254,13 +255,15 @@ const notebookTabs = computed<NotebookTab[]>(() => {
   return (nb.children ?? [])
     .filter((c) => c.tag === 'page' && isUserInGroups(nodeGroups(c)))
     .map((pageNode, i) => ({
-      label: String(pageNode.attrs?.string || `Tab ${i + 1}`),
+      label: metaLabel(String(pageNode.attrs?.string || `Tab ${i + 1}`)),
       slot: `tab-${i}`,
       sections: collectSectionsFromNode(pageNode, `tab-${i}`),
     }));
 });
 
 const statusFieldName = computed(() => {
+  const lifecycle = actionMeta.value?.stateField;
+  if (lifecycle && fieldsMeta.value[lifecycle]?.type === 'selection') return lifecycle;
   if (fieldsMeta.value.state?.type === 'selection') return 'state';
   if (fieldsMeta.value.status?.type === 'selection') return 'status';
   return null;
@@ -299,7 +302,7 @@ async function loadPrintReports(): Promise<void> {
 
 const printMenuItems = computed(() => [
   printReports.value.map((report) => ({
-    label: report.name,
+    label: metaLabel(report.name),
     icon: 'i-lucide-file-text',
     onSelect: () => void handlePrintPdf(report.id),
   })),
@@ -326,7 +329,7 @@ async function loadForm(): Promise<void> {
   summaryStale.value = false;
   fieldErrors.value = {};
   if (!isNew.value && numericId.value === null) {
-    loadError.value = `Invalid record ID '${rawId.value}'.`;
+    loadError.value = t('screen.recordNotFound');
     loading.value = false;
     return;
   }
@@ -353,7 +356,7 @@ async function loadForm(): Promise<void> {
 
     viewArch.value = viewRes.arch;
     const merged: Record<string, FieldMeta> = { ...fieldsRes.fields, ...viewRes.fields };
-    fieldsMeta.value = merged;
+    serverFields.value = merged;
 
     const archFieldNames = collectAllArchFields(viewRes.arch).filter((f) => Boolean(merged[f]));
 
@@ -392,7 +395,7 @@ async function loadForm(): Promise<void> {
       ]);
       const rec = readRes.records[0];
       if (!rec) {
-        loadError.value = `Record #${numericId.value} was not found.`;
+        loadError.value = t('screen.recordNotFound');
         return;
       }
       formValues.value = { ...rec };
@@ -410,7 +413,7 @@ async function loadForm(): Promise<void> {
       permissionDenied.value = true;
       loadError.value = null;
     } else {
-      loadError.value = err instanceof Error ? err.message : 'Unable to load form.';
+      loadError.value = err instanceof Error ? err.message : t('staff.formLoadErrorTitle');
     }
   } finally {
     loading.value = false;
@@ -534,7 +537,7 @@ async function handleSave(): Promise<void> {
     if (isNew.value) {
       const res = await api.post<{ ids: number[] }>(`/model/${modelName.value}/create`, { values });
       const createdId = res.ids[0];
-      toast.add({ title: 'Record created', color: 'success' });
+      toast.add({ title: t('screen.recordCreated'), color: 'success' });
       if (createdId) {
         await navigateTo(`/app/${actionXmlId.value}/${createdId}`);
       }
@@ -543,12 +546,12 @@ async function handleSave(): Promise<void> {
         ids: [numericId.value],
         values,
       });
-      toast.add({ title: 'Changes saved', color: 'success' });
+      toast.add({ title: t('screen.recordSaved'), color: 'success' });
       await loadForm();
     }
   } catch (err: unknown) {
     // Preserve all unsaved formValues & o2mCommands on 422 / validation errors
-    formError.value = err instanceof Error ? err.message : 'Unable to save record.';
+    formError.value = err instanceof Error ? err.message : t('screen.saveFailed');
     const field = err instanceof Error ? fieldFromServerError(err.message, fieldsMeta.value) : null;
     if (field) {
       fieldErrors.value = { ...fieldErrors.value, [field]: localizeMessage(formError.value, locale.value) };
@@ -559,43 +562,8 @@ async function handleSave(): Promise<void> {
   }
 }
 
-function buttonState(btn: ButtonInfo): ButtonState {
-  if (numericId.value === null) return { enabled: false };
-  return btn.records?.[numericId.value] ?? { enabled: true };
-}
-
-function buttonKey(btn: ButtonInfo): string {
-  return btn.action || btn.method || btn.name || 'btn';
-}
-
-function buttonDisplayLabel(btn: ButtonInfo | null): string {
-  if (!btn) return '';
-  const key = staffButtonLabelKey(btn.action || btn.method);
-  if (key) return t(key as Parameters<typeof t>[0]);
-  return btn.name || buttonKey(btn);
-}
-
-function isDestructiveButton(btn: ButtonInfo): boolean {
-  // explicit metadata wins; the name heuristic stays for buttons that declare nothing
-  if (btn.confirm || btn.kind === 'danger') return true;
-  if (btn.kind && btn.kind !== 'secondary') return false;
-  return requiresConfirmationButton(btn);
-}
-
-type ButtonColor = 'primary' | 'neutral' | 'warning' | 'error';
-const BUTTON_STYLE: Record<string, { color: ButtonColor; variant: 'solid' | 'outline' | 'soft' }> = {
-  primary: { color: 'primary', variant: 'solid' },
-  secondary: { color: 'neutral', variant: 'outline' },
-  warning: { color: 'warning', variant: 'soft' },
-  danger: { color: 'error', variant: 'outline' },
-};
-function buttonStyle(btn: ButtonInfo | null) {
-  return BUTTON_STYLE[btn?.kind ?? 'secondary'] ?? BUTTON_STYLE.secondary!;
-}
-const confirmDescription = computed(() => (pendingButton.value?.confirm ? localizeMessage(pendingButton.value.confirm, locale.value) : t('staff.confirmActionDesc')));
-
 function onButtonClick(btn: ButtonInfo): void {
-  if (isDestructiveButton(btn)) {
+  if (recordButtonNeedsConfirm(btn)) {
     pendingButton.value = btn;
     confirmModalOpen.value = true;
     return;
@@ -605,8 +573,8 @@ function onButtonClick(btn: ButtonInfo): void {
 
 async function executeButton(btn: ButtonInfo): Promise<void> {
   if (!modelName.value || numericId.value === null) return;
-  const key = buttonKey(btn);
-  const label = buttonDisplayLabel(btn);
+  const key = recordButtonKey(btn);
+  const label = buttonLabel(btn);
   buttonRunning.value = key;
   formError.value = null;
   confirmModalOpen.value = false;
@@ -620,7 +588,7 @@ async function executeButton(btn: ButtonInfo): Promise<void> {
     toast.add({ title: t('staff.actionCompleted', { action: label }), color: 'success' });
     await loadForm();
   } catch (err: unknown) {
-    formError.value = err instanceof Error ? err.message : 'Action failed.';
+    formError.value = err instanceof Error ? err.message : t('screen.actionFailed');
   } finally {
     buttonRunning.value = null;
   }
@@ -654,7 +622,7 @@ async function submitCancelPostedInvoice(): Promise<void> {
     toast.add({ title: t('staff.cancelPostedInvoiceSuccess'), color: 'success' });
     await loadForm();
   } catch (err: unknown) {
-    cancelReasonError.value = err instanceof Error ? err.message : 'Unable to cancel posted invoice.';
+    cancelReasonError.value = err instanceof Error ? err.message : t('screen.actionFailed');
   } finally {
     cancellingPosted.value = false;
   }
@@ -703,7 +671,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
     link.click();
     URL.revokeObjectURL(url);
   } catch (err: unknown) {
-    formError.value = err instanceof Error ? err.message : 'Unable to generate PDF.';
+    formError.value = err instanceof Error ? err.message : t('screen.pdfFailed');
   } finally {
     printing.value = false;
   }
@@ -727,7 +695,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
             <h1 class="text-xl font-semibold tracking-tight" data-testid="record-title">
               {{
                 isNew
-                  ? `New ${actionMeta?.name || 'Record'}`
+                  ? t('screen.newTitle', { name: screenName })
                   : String(formValues.display_name || formValues.name || `#${numericId}`)
               }}
             </h1>
@@ -748,7 +716,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
             />
           </div>
           <p v-if="!isNew && formValues.write_date" class="text-xs text-muted">
-            Last updated {{ formatDate(String(formValues.write_date), 'th-TH') }}
+            {{ t('staff.lastUpdated', { date: formatDate(String(formValues.write_date), 'th-TH') }) }}
           </p>
         </div>
       </div>
@@ -756,16 +724,17 @@ async function handlePrintPdf(reportId: number): Promise<void> {
       <div class="flex flex-wrap items-center gap-2">
         <template v-if="!isNew && !loading && !loadError && !permissionDenied">
           <UButton
-            v-for="btn in buttons"
-            :key="buttonKey(btn)"
-            :data-testid="`record-button-${buttonKey(btn)}`"
-            :label="buttonDisplayLabel(btn)"
+            v-for="btn in offeredButtons"
+            :key="recordButtonKey(btn)"
+            :data-testid="`record-button-${recordButtonKey(btn)}`"
+            :label="buttonLabel(btn)"
             size="sm"
-            :color="buttonStyle(btn).color"
-            :variant="buttonStyle(btn).variant"
-            :disabled="!buttonState(btn).enabled || buttonRunning !== null"
-            :loading="buttonRunning === buttonKey(btn)"
-            :title="buttonState(btn).message ? localizeMessage(buttonState(btn).message!, locale) : undefined"
+            class="max-sm:min-h-11"
+            :color="recordButtonStyle(btn).color"
+            :variant="recordButtonStyle(btn).variant"
+            :disabled="!recordButtonState(btn, numericId).enabled || buttonRunning !== null"
+            :title="localizeMessage(recordButtonState(btn, numericId).message ?? '', locale) || undefined"
+            :loading="buttonRunning === recordButtonKey(btn)"
             @click="onButtonClick(btn)"
           />
 
@@ -781,7 +750,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
           />
 
           <UButton
-            v-if="archiveField"
+            v-if="archiveField && !readOnly"
             :label="isArchived ? t('archive.unarchive') : t('archive.archive')"
             :icon="isArchived ? 'i-lucide-archive-restore' : 'i-lucide-archive'"
             color="neutral"
@@ -797,7 +766,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
             v-if="printReports.length === 1"
             data-testid="record-print"
             :label="t('staff.print')"
-            :title="printReports[0]?.name"
+            :title="metaLabel(printReports[0]!.name)"
             icon="i-lucide-printer"
             color="neutral"
             variant="outline"
@@ -820,11 +789,13 @@ async function handlePrintPdf(reportId: number): Promise<void> {
         </template>
 
         <UButton
-          v-if="!loading && !loadError && !permissionDenied"
+          v-if="!loading && !loadError && !permissionDenied && !readOnly"
           :label="isNew ? t('staff.create') : t('staff.save')"
           icon="i-lucide-save"
-          color="primary"
+          :color="isNew || hasUnsavedChanges ? 'primary' : 'neutral'"
+          :variant="isNew || hasUnsavedChanges ? 'solid' : 'outline'"
           size="sm"
+          class="max-sm:min-h-11"
           :loading="saving"
           @click="handleSave"
         />
@@ -877,6 +848,26 @@ async function handlePrintPdf(reportId: number): Promise<void> {
     />
 
     <UAlert
+      v-if="!loading && !loadError && !permissionDenied && readOnly"
+      data-testid="record-readonly"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-eye"
+      :description="isNew ? t('screen.createDenied') : t('screen.readOnly')"
+    />
+
+    <UAlert
+      v-if="!loading && !loadError && !permissionDenied && blockedReasons.length > 0"
+      data-testid="record-blocked"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      :title="t('screen.blockedTitle')"
+      :description="blockedReasons.join('\n')"
+      :ui="{ description: 'whitespace-pre-line' }"
+    />
+
+    <UAlert
       v-if="!loading && !loadError && !permissionDenied && modelName === 'x_sale_invoice' && !canViewPaymentDetails"
       color="info"
       variant="subtle"
@@ -918,7 +909,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                     :comodel="fieldsMeta[item.name]?.comodel || fieldsMeta[item.name]?.relation || ''"
                     :label="fieldsMeta[item.name]?.string || item.name"
                     :record-ids="Array.isArray(formValues[item.name]) ? (formValues[item.name] as number[]) : []"
-                    :readonly="Boolean(item.readonly || fieldsMeta[item.name]?.readonly)"
+                    :readonly="Boolean(readOnly || item.readonly || fieldsMeta[item.name]?.readonly)"
                     :ref="(el: unknown) => setO2mTable(item.name, el)"
                     :summary="item.name === firstO2mField ? linesSummary : []"
                     :summary-stale="summaryStale"
@@ -932,7 +923,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                   :field-name="item.name"
                   :field-meta="fieldsMeta[item.name]!"
                   :model-value="formValues[item.name]"
-                  :disabled="Boolean(item.readonly) || item.name === archiveField || (item.name === 'x_cancel_requested' && !canCancelPostedInvoice)"
+                  :disabled="readOnly || Boolean(item.readonly) || item.name === archiveField || (item.name === 'x_cancel_requested' && !canCancelPostedInvoice)"
                   :error="fieldErrors[item.name]"
                   :node-groups="item.groups"
                   @change="handleFieldChange"
@@ -963,7 +954,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                           :comodel="fieldsMeta[item.name]?.comodel || fieldsMeta[item.name]?.relation || ''"
                           :label="fieldsMeta[item.name]?.string || item.name"
                           :record-ids="Array.isArray(formValues[item.name]) ? (formValues[item.name] as number[]) : []"
-                          :readonly="Boolean(item.readonly || fieldsMeta[item.name]?.readonly)"
+                          :readonly="Boolean(readOnly || item.readonly || fieldsMeta[item.name]?.readonly)"
                           :ref="(el: unknown) => setO2mTable(item.name, el)"
                           :summary="item.name === firstO2mField ? linesSummary : []"
                           :summary-stale="summaryStale"
@@ -977,7 +968,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
                         :field-name="item.name"
                         :field-meta="fieldsMeta[item.name]!"
                         :model-value="formValues[item.name]"
-                        :disabled="Boolean(item.readonly) || item.name === archiveField"
+                        :disabled="readOnly || Boolean(item.readonly) || item.name === archiveField"
                         :error="fieldErrors[item.name]"
                         :node-groups="item.groups"
                         @change="handleFieldChange"
@@ -1023,8 +1014,8 @@ async function handlePrintPdf(reportId: number): Promise<void> {
 
     <UModal
       v-model:open="confirmModalOpen"
-      :title="t('staff.confirmActionTitle', { action: buttonDisplayLabel(pendingButton) })"
-      :description="confirmDescription"
+      :title="t('staff.confirmActionTitle', { action: buttonLabel(pendingButton) })"
+      :description="confirmText(pendingButton)"
     >
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
@@ -1036,7 +1027,7 @@ async function handlePrintPdf(reportId: number): Promise<void> {
           />
           <UButton
             data-testid="confirm-action"
-            :label="buttonDisplayLabel(pendingButton) || t('reconciliation.confirmBtn')"
+            :label="buttonLabel(pendingButton) || t('reconciliation.confirmBtn')"
             :color="pendingButton?.kind === 'danger' ? 'error' : pendingButton?.kind === 'warning' ? 'warning' : 'primary'"
             :loading="buttonRunning !== null"
             @click="pendingButton && executeButton(pendingButton)"

@@ -1218,13 +1218,15 @@ export class EngineController {
 
   /**
    * The buttons of a model with their guards; with `ids`, whether each button can be pressed now by this caller
-   * on each record (a rolled-back run of the same code path as a real press).
+   * on each record (a rolled-back run of the same code path as a real press; `dryRun: false` checks rights and guard only).
    */
   @Post('ui/buttons/:model')
   @HttpCode(200)
   async buttons(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
     const req = uiButtonsRequest.parse(body ?? {});
-    return uiButtons(await this.env(c, req.context?.companyIds), modelName.parse(model), req.ids, { pdfRenderer: this.reportsPdf });
+    return uiButtons(await this.env(c, req.context?.companyIds), modelName.parse(model), req.ids, {
+      pdfRenderer: this.reportsPdf, ...(req.dryRun === undefined ? {} : { dryRun: req.dryRun }),
+    });
   }
 
   @Get('ui/view/:model/:type')

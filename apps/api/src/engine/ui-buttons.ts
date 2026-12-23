@@ -15,6 +15,11 @@ const MAX_BUTTONS = 50;
 
 export const uiButtonsRequest = z.strictObject({
   ids: z.array(z.number().int().positive().max(2_147_483_647)).max(MAX_BUTTON_PROBE_IDS).optional(),
+  /**
+   * false: only the caller's rights and the button's guard are checked, the action itself is not run. For lists, where a
+   * rolled-back run of every button on every record is too slow; a rule inside the action then shows on the press.
+   */
+  dryRun: z.boolean().optional(),
   context: buttonCompanyContextSchema,
 });
 
@@ -85,7 +90,7 @@ async function homeActionOf(env: Env, direct: unknown, all: ReadonlySet<string>)
 }
 
 export interface ButtonState {
-  /** the button would run now: its guard holds and the caller may run it (checked by a run that is rolled back) */
+  /** the button would run now: its guard holds and the caller may run it (checked by a run that is rolled back, or by rights and guard only when `dryRun` is false) */
   enabled: boolean;
   /** why it would not: the guard, a missing right, a business rule of the action itself, or an unexpected failure */
   reason?: 'guard' | 'access' | 'blocked' | 'error';
@@ -106,6 +111,8 @@ export interface ButtonInfo {
 export interface UiButtonsOptions {
   maxProbes?: number;
   timeoutMs?: number;
+  /** run the action and roll it back (default); false checks rights and guard only */
+  dryRun?: boolean;
   pdfRenderer?: PdfRenderer;
 }
 
@@ -119,8 +126,12 @@ const GUARD_MESSAGE = /^This operation is not allowed for record/;
  * nothing is kept. Known limit: a document number drawn from a `standard` (database) sequence is not given back
  * by the rollback, so buttons that number documents must use `no_gap` sequences (the pack's all do).
  */
-async function probe(env: Env, model: string, id: number, call: { action?: string; method?: string }, pdfRenderer?: PdfRenderer): Promise<ButtonState> {
+async function probe(env: Env, model: string, id: number, call: { action?: string; method?: string }, dryRun: boolean, pdfRenderer?: PdfRenderer): Promise<ButtonState> {
   try {
+    if (!dryRun) {
+      await new ButtonService(env).check(model, [id], call);
+      return { enabled: true };
+    }
     await env.transaction(async () => {
       await new ButtonService(env, pdfRenderer ? { pdfRenderer } : {}).execute(model, [id], call.action !== undefined ? { action: call.action } : { method: call.method!, args: [] });
       throw new RolledBack();
@@ -181,7 +192,7 @@ export async function uiButtons(
         if (Date.now() >= deadline) {
           throw new RequestTimeoutException(`ตรวจปุ่มใช้เวลาเกิน ${Math.round(timeoutMs / 1000)} วินาที ลองเลือกเรคคอร์ดให้น้อยลง / Checking the buttons took longer than ${Math.round(timeoutMs / 1000)} s; ask for fewer records`);
         }
-        states[id] = await probe(env, model, id, info.action !== null ? { action: info.action } : { method: info.method! }, options.pdfRenderer);
+        states[id] = await probe(env, model, id, info.action !== null ? { action: info.action } : { method: info.method! }, options.dryRun !== false, options.pdfRenderer);
       }
       info.records = states;
     }

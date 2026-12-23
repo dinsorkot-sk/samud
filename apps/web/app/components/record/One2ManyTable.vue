@@ -53,6 +53,7 @@ const emit = defineEmits<{
 
 const api = useApi();
 const { t } = useI18n();
+const { localizeFields } = useMetaLabel();
 const root = ref<HTMLElement | null>(null);
 // errors under line cells, keyed `${row._key}:${col}`
 const cellErrors = ref<Record<string, string>>({});
@@ -61,7 +62,8 @@ const loading = ref(false);
 const addingLine = ref(false);
 const loadError = ref<string | null>(null);
 const columnNames = ref<string[]>([]);
-const fieldsMeta = ref<Record<string, FieldMeta>>({});
+const serverFields = ref<Record<string, FieldMeta>>({});
+const fieldsMeta = computed(() => localizeFields(serverFields.value));
 const rows = ref<LineRow[]>([]);
 let keySeq = 0;
 
@@ -152,7 +154,7 @@ async function loadMetadataAndRows(): Promise<void> {
         relatedOrComputed: Boolean(baseMeta?.relatedOrComputed || viewMeta.relatedOrComputed),
       };
     }
-    fieldsMeta.value = mergedFields;
+    serverFields.value = mergedFields;
     columnNames.value = extracted.filter((name) => Boolean(mergedFields[name]));
 
     if (props.recordIds.length > 0 && columnNames.value.length > 0) {
@@ -177,7 +179,7 @@ async function loadMetadataAndRows(): Promise<void> {
       rows.value = [];
     }
   } catch (err: unknown) {
-    loadError.value = err instanceof Error ? err.message : 'Unable to load line items.';
+    loadError.value = err instanceof Error ? err.message : t('lines.loadFailed');
   } finally {
     loading.value = false;
   }

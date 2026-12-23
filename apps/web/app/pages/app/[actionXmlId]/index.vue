@@ -23,6 +23,8 @@ interface ActionResponse {
   viewTypes?: string[];
   /** lifecycle state field: Kanban groups by it and cards move through the record's buttons only */
   stateField?: string;
+  /** what the caller may do with this kind of record; absent when the server does not say */
+  access?: { create: boolean; write: boolean; unlink: boolean };
 }
 
 interface SavedFilterItem {
@@ -42,6 +44,8 @@ const auth = useAuthStore();
 const toast = useToast();
 const { formatMoney, formatDate, formatNumber } = useFormatters();
 const { t } = useI18n();
+const { menuLabel } = useMenuLabel();
+const { localizeFields } = useMetaLabel();
 const { canViewPaymentDetails, salesScope } = useStaffRole();
 
 const actionXmlId = computed(() => String(route.params.actionXmlId || ''));
@@ -54,7 +58,24 @@ const permissionDenied = ref(false);
 const actionMeta = ref<ActionResponse | null>(null);
 const modelName = computed(() => actionMeta.value?.model || '');
 const listFields = ref<string[]>([]);
-const fieldsMeta = ref<Record<string, FieldMeta>>({});
+const serverFields = ref<Record<string, FieldMeta>>({});
+const fieldsMeta = computed(() => localizeFields(serverFields.value));
+const screenName = computed(() => (actionMeta.value ? menuLabel(actionMeta.value.name) : ''));
+/** buttons the server would refuse are not offered (the server still decides) */
+const canCreate = computed(() => actionMeta.value?.access?.create !== false);
+/** a board whose menu says so (`context.nx_work_queue`) is a work queue: what to do next, not a table to analyse */
+const isWorkQueue = computed(() => actionMeta.value?.viewTypes?.[0] === 'kanban' && actionMeta.value.context?.nx_work_queue === true);
+/** filter carried by a link from an overview card; shown on the page and removable like any other filter */
+const linkedDomain = computed(() => readLinkedDomain(route.query.domain));
+const overviewCards = computed(() => (actionMeta.value?.context?.nx_page === 'overview' ? readOverviewCards(actionMeta.value.context.nx_cards) : null));
+/** fields of the stored kanban view (label + widget per card line); empty: the card uses the list fields */
+const cardLines = ref<CardLine[]>([]);
+const cardOrder = ref<string | null>(null);
+const readFieldNames = computed(() => [...new Set([
+  ...listFields.value,
+  ...cardLines.value.map((line) => line.name),
+  ...(actionMeta.value?.stateField ? [actionMeta.value.stateField] : []),
+])]);
 const records = ref<Array<Record<string, unknown>>>([]);
 const totalCount = ref(0);
 const m2oLabels = ref<Record<string, Record<number, string>>>({});
@@ -74,12 +95,10 @@ function setShowArchived(next: boolean): void {
 type ViewMode = 'list' | 'kanban' | 'pivot' | 'graph';
 
 const activeView = ref<ViewMode>('list');
-const viewOptions: Array<{ value: ViewMode; label: string; icon: string }> = [
-  { value: 'list', label: 'List', icon: 'i-lucide-list' },
-  { value: 'kanban', label: 'Kanban', icon: 'i-lucide-kanban' },
-  { value: 'pivot', label: 'Pivot', icon: 'i-lucide-table-2' },
-  { value: 'graph', label: 'Graph', icon: 'i-lucide-bar-chart-3' },
-];
+const viewOptions = computed<Array<{ value: ViewMode; label: string; icon: string }>>(() => [
+  { value: 'list', label: t('screen.viewList'), icon: 'i-lucide-list' },
+  { value: 'kanban', label: t('screen.viewKanban'), icon: 'i-lucide-kanban' },
+]);
 
 const searchQuery = ref('');
 const debouncedSearch = ref('');
@@ -108,8 +127,22 @@ function openTransferModal(mode: 'import' | 'export'): void {
 // Quick CSV export state (keeps existing Export button behavior)
 const exporting = ref(false);
 
+/** Occasional tools, in one menu so the daily buttons stand out */
+const moreItems = computed(() => [
+  [
+    { label: t('screen.viewPivot'), icon: 'i-lucide-table-2', onSelect: () => { activeView.value = 'pivot'; } },
+    { label: t('screen.viewGraph'), icon: 'i-lucide-bar-chart-3', onSelect: () => { activeView.value = 'graph'; } },
+    { label: t('staff.saveFilter'), icon: 'i-lucide-bookmark-plus', onSelect: () => { saveFilterOpen.value = true; } },
+  ],
+  [
+    ...(canCreate.value ? [{ label: t('staff.import'), icon: 'i-lucide-upload', onSelect: () => openTransferModal('import') }] : []),
+    { label: t('staff.export'), icon: 'i-lucide-download', disabled: totalCount.value === 0 || exporting.value, onSelect: () => { void handleExport(); } },
+    { label: t('screen.exportXlsx'), icon: 'i-lucide-file-spreadsheet', disabled: totalCount.value === 0, onSelect: () => openTransferModal('export') },
+  ],
+]);
+
 useSeoMeta({
-  title: () => `${actionMeta.value?.name || actionXmlId.value} — SAMUD ERP`,
+  title: () => `${screenName.value || actionXmlId.value} — SAMUD ERP`,
 });
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -168,6 +201,7 @@ function buildDomain(): unknown[] {
   if (activeFilter.value && Array.isArray(activeFilter.value.domain)) {
     terms.push(...activeFilter.value.domain);
   }
+  if (linkedDomain.value) terms.push(...linkedDomain.value);
   if (debouncedSearch.value && searchTargetFields.value.length > 0) {
     const fields = searchTargetFields.value;
     for (let i = 0; i < fields.length - 1; i++) {
@@ -184,7 +218,7 @@ const activeDomain = computed(() => buildDomain());
 
 async function resolveMany2OneLabels(rows: Array<Record<string, unknown>>): Promise<void> {
   const byComodel = new Map<string, Set<number>>();
-  for (const field of listFields.value) {
+  for (const field of readFieldNames.value) {
     const meta = fieldsMeta.value[field];
     if (meta?.type !== 'many2one') continue;
     const comodel = meta.comodel || meta.relation;
@@ -222,15 +256,22 @@ async function resolveMany2OneLabels(rows: Array<Record<string, unknown>>): Prom
   m2oLabels.value = nextLabels;
 }
 
+// what the list was last asked for; a change made while the page still loads is picked up after it
+const listRequest = computed(() => JSON.stringify([page.value, debouncedSearch.value, selectedFilterId.value, showArchived.value, linkedDomain.value]));
+let requestedList = '';
+let fetchSeq = 0;
+
 async function fetchRecords(): Promise<void> {
   if (!modelName.value) return;
+  const seq = ++fetchSeq;
+  requestedList = listRequest.value;
   recordsLoading.value = true;
   errorMessage.value = null;
   try {
     const domain = buildDomain();
     const offset = (page.value - 1) * pageSize;
-    const readFields = readFieldsWithFlag(listFields.value.length > 0 ? listFields.value : ['display_name'], archiveField.value);
-    const order = activeFilter.value?.sort || 'id desc';
+    const readFields = readFieldsWithFlag([...new Set([...readFieldNames.value, 'display_name'])], archiveField.value);
+    const order = activeFilter.value?.sort || (isWorkQueue.value && cardOrder.value) || 'id desc';
     const [searchRes, countRes] = await Promise.all([
       api.post<{ records: Array<Record<string, unknown>> }>(
         `/model/${modelName.value}/search_read`,
@@ -241,18 +282,26 @@ async function fetchRecords(): Promise<void> {
         listCountBody(domain, archiveField.value, showArchived.value),
       ),
     ]);
+    if (seq !== fetchSeq) return; // a newer request answers instead
+    // the last page became empty (its cards were finished): go to the page that is now the last
+    const lastPage = Math.max(1, Math.ceil(countRes.count / pageSize));
+    if (searchRes.records.length === 0 && page.value > lastPage) {
+      page.value = lastPage;
+      return;
+    }
     records.value = searchRes.records;
     totalCount.value = countRes.count;
     await resolveMany2OneLabels(searchRes.records);
   } catch (err: unknown) {
+    if (seq !== fetchSeq) return;
     if (isPermissionDeniedError(err)) {
       permissionDenied.value = true;
       errorMessage.value = null;
     } else {
-      errorMessage.value = err instanceof Error ? err.message : 'Unable to load records.';
+      errorMessage.value = err instanceof Error ? err.message : t('staff.loadErrorTitle');
     }
   } finally {
-    recordsLoading.value = false;
+    if (seq === fetchSeq) recordsLoading.value = false;
   }
 }
 
@@ -268,22 +317,29 @@ async function initializeWorkspace(): Promise<void> {
       await navigateTo('/app/reconciliation', { replace: true });
       return;
     }
+    if (action.context?.nx_page === 'overview') return;
     if (!action.model) {
       errorMessage.value = `Action '${action.name}' does not target a model.`;
       return;
     }
 
-    const [viewRes, fieldsRes, filtersRes] = await Promise.all([
+    const boardFirst = action.viewTypes?.[0] === 'kanban';
+    const [viewRes, fieldsRes, filtersRes, cardRes] = await Promise.all([
       api.get<{ arch: ViewNode; fields: Record<string, FieldMeta> }>(`/ui/view/${action.model}/list`),
       api.post<{ fields: Record<string, FieldMeta> }>(`/model/${action.model}/fields_get`, {}),
       api.post<{ filters: SavedFilterItem[] }>(`/model/${action.model}/filters/list`, {}),
+      action.viewTypes?.includes('kanban')
+        ? api.get<{ xmlId: string | null; arch: ViewNode; fields: Record<string, FieldMeta> }>(`/ui/view/${action.model}/kanban`)
+        : Promise.resolve(null),
     ]);
 
     // an action that lists kanban first opens as a board (work queues)
-    if (action.viewTypes?.[0] === 'kanban') activeView.value = 'kanban';
+    activeView.value = boardFirst ? 'kanban' : 'list';
 
-    const mergedFields: Record<string, FieldMeta> = { ...fieldsRes.fields, ...viewRes.fields };
-    fieldsMeta.value = mergedFields;
+    const mergedFields: Record<string, FieldMeta> = { ...fieldsRes.fields, ...cardRes?.fields, ...viewRes.fields };
+    serverFields.value = mergedFields;
+    cardLines.value = cardRes?.xmlId ? readCardLines(cardRes.arch).filter((line) => Boolean(mergedFields[line.name])) : [];
+    cardOrder.value = readCardOrder(cardRes?.arch);
     const extracted = extractListFields(viewRes.arch);
     listFields.value = extracted.filter((f) => Boolean(mergedFields[f]));
     savedFilters.value = filtersRes.filters ?? [];
@@ -292,12 +348,13 @@ async function initializeWorkspace(): Promise<void> {
     selectedFilterId.value = defaultFilter ? defaultFilter.id : 'all';
 
     await fetchRecords();
+    if (requestedList !== listRequest.value) await fetchRecords();
   } catch (err: unknown) {
     if (isPermissionDeniedError(err)) {
       permissionDenied.value = true;
       errorMessage.value = null;
     } else {
-      errorMessage.value = err instanceof Error ? err.message : 'Failed to initialize workspace.';
+      errorMessage.value = err instanceof Error ? err.message : t('staff.loadErrorTitle');
     }
   } finally {
     loading.value = false;
@@ -306,13 +363,14 @@ async function initializeWorkspace(): Promise<void> {
 
 watch(actionXmlId, () => {
   page.value = 1;
-  showArchived.value = false;
+  showArchived.value = route.query.archived === '1';
   searchQuery.value = '';
   debouncedSearch.value = '';
   void initializeWorkspace();
 }, { immediate: true });
 
-watch([page, debouncedSearch, selectedFilterId, showArchived], () => {
+watch(linkedDomain, () => { page.value = 1; });
+watch([page, debouncedSearch, selectedFilterId, showArchived, linkedDomain], () => {
   if (!loading.value && modelName.value) {
     void fetchRecords();
   }
@@ -381,7 +439,7 @@ function formatCellValue(row: Record<string, unknown>, field: string): string {
     case 'selection':
       return selectionLabel(field, val);
     case 'boolean':
-      return val ? 'Yes' : 'No';
+      return val ? t('screen.yes') : t('screen.no');
     default:
       return String(val);
   }
@@ -408,9 +466,9 @@ async function handleSaveFilter(): Promise<void> {
     newFilterShared.value = false;
     newFilterDefault.value = false;
     saveFilterOpen.value = false;
-    toast.add({ title: 'Filter saved', color: 'success' });
+    toast.add({ title: t('screen.filterSaved'), color: 'success' });
   } catch (err: unknown) {
-    saveFilterError.value = err instanceof Error ? err.message : 'Unable to save filter.';
+    saveFilterError.value = err instanceof Error ? err.message : t('screen.saveFailed');
   } finally {
     savingFilter.value = false;
   }
@@ -432,11 +490,11 @@ async function handleExport(): Promise<void> {
     link.download = `${modelName.value.replace(/\./g, '_')}_export.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    toast.add({ title: 'Export downloaded', color: 'success' });
+    toast.add({ title: t('screen.exportDone'), color: 'success' });
   } catch (err: unknown) {
     toast.add({
-      title: 'Export failed',
-      description: err instanceof Error ? err.message : 'Unable to export records.',
+      title: t('screen.exportFailed'),
+      description: err instanceof Error ? err.message : t('screen.exportFailed'),
       color: 'error',
     });
   } finally {
@@ -445,7 +503,7 @@ async function handleExport(): Promise<void> {
 }
 
 // An empty list is only "nothing created yet" when nothing narrows it: the archived toggle counts as a filter
-const narrowed = computed(() => Boolean(debouncedSearch.value) || selectedFilterId.value !== 'all' || showArchived.value);
+const narrowed = computed(() => Boolean(debouncedSearch.value) || selectedFilterId.value !== 'all' || linkedDomain.value !== null || showArchived.value);
 
 function clearFilters(): void {
   showArchived.value = false;
@@ -453,13 +511,20 @@ function clearFilters(): void {
   debouncedSearch.value = '';
   selectedFilterId.value = 'all';
   page.value = 1;
+  clearLinkedDomain();
+}
+
+function clearLinkedDomain(): void {
+  if (route.query.domain === undefined && route.query.archived === undefined) return;
+  const { domain: _domain, archived: _archived, ...query } = route.query;
+  void navigateTo({ query }, { replace: true });
 }
 
 const showingRange = computed(() => {
-  if (totalCount.value === 0) return 'Showing 0 of 0';
+  if (totalCount.value === 0) return t('screen.showing', { from: 0, to: 0, total: 0 });
   const start = (page.value - 1) * pageSize + 1;
   const end = Math.min(page.value * pageSize, totalCount.value);
-  return `Showing ${start}–${end} of ${totalCount.value}`;
+  return t('screen.showing', { from: start, to: end, total: totalCount.value });
 });
 </script>
 
@@ -468,10 +533,10 @@ const showingRange = computed(() => {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold tracking-tight">
-          {{ actionMeta?.name || actionXmlId }}
+          {{ screenName || actionXmlId }}
         </h1>
         <UBadge
-          v-if="!loading && !permissionDenied"
+          v-if="!loading && !permissionDenied && !overviewCards"
           :label="`${totalCount}`"
           color="neutral"
           variant="subtle"
@@ -488,34 +553,7 @@ const showingRange = computed(() => {
 
       <div class="flex flex-wrap items-center gap-2">
         <UButton
-          :label="t('staff.import')"
-          icon="i-lucide-upload"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :disabled="!modelName || permissionDenied"
-          @click="openTransferModal('import')"
-        />
-        <UButton
-          :label="t('staff.export')"
-          icon="i-lucide-download"
-          color="neutral"
-          variant="outline"
-          size="sm"
-          :loading="exporting"
-          :disabled="!modelName || totalCount === 0 || permissionDenied"
-          @click="handleExport"
-        />
-        <UButton
-          label="Export XLSX"
-          icon="i-lucide-file-spreadsheet"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :disabled="!modelName || totalCount === 0 || permissionDenied"
-          @click="openTransferModal('export')"
-        />
-        <UButton
+          v-if="canCreate && !isWorkQueue"
           :label="t('staff.newRecord')"
           icon="i-lucide-plus"
           color="primary"
@@ -534,7 +572,7 @@ const showingRange = computed(() => {
       :description="t('staff.paymentStatusOnlyNotice')"
     />
 
-    <UDashboardToolbar>
+    <UDashboardToolbar v-if="!overviewCards && !permissionDenied" :class="isWorkQueue && !narrowed ? 'max-md:hidden' : ''">
       <template #left>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <UInput
@@ -552,6 +590,17 @@ const showingRange = computed(() => {
             size="sm"
             class="w-full sm:w-48"
           />
+          <UButton
+            v-if="linkedDomain"
+            data-testid="linked-filter"
+            :label="t('overview.linkedFilter')"
+            :aria-label="t('overview.removeLinkedFilter')"
+            trailing-icon="i-lucide-x"
+            color="primary"
+            variant="soft"
+            size="sm"
+            @click="clearLinkedDomain"
+          />
           <USwitch
             v-if="canToggleArchived(archiveField, activeView)"
             :model-value="showArchived"
@@ -566,7 +615,7 @@ const showingRange = computed(() => {
         <div class="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="View switcher"
+            :aria-label="t('screen.viewSwitcher')"
             class="flex items-center gap-0.5 rounded-md border border-default p-0.5"
           >
             <UButton
@@ -581,15 +630,18 @@ const showingRange = computed(() => {
               @click="activeView = view.value"
             />
           </div>
-          <UButton
-            :label="t('staff.saveFilter')"
-            icon="i-lucide-bookmark-plus"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            :disabled="!modelName || permissionDenied"
-            @click="saveFilterOpen = true"
-          />
+          <UDropdownMenu :items="moreItems" :content="{ align: 'end' }">
+            <UButton
+              data-testid="list-more"
+              :label="t('screen.more')"
+              icon="i-lucide-ellipsis"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :loading="exporting"
+              :disabled="!modelName || loading || permissionDenied"
+            />
+          </UDropdownMenu>
         </div>
       </template>
     </UDashboardToolbar>
@@ -630,18 +682,31 @@ const showingRange = computed(() => {
       </template>
     </UAlert>
 
+    <ViewsOverviewView v-else-if="overviewCards" :cards="overviewCards" />
+
     <ViewsKanbanView
       v-else-if="activeView === 'kanban' && modelName"
       :model-name="modelName"
       :action-xml-id="actionXmlId"
       :fields-meta="fieldsMeta"
       :list-fields="listFields"
+      :card-lines="cardLines"
+      :work-queue="isWorkQueue"
+      :filtered="narrowed"
+      :can-write="actionMeta?.access?.write !== false"
       :records="records"
       :m2o-labels="m2oLabels"
       :loading="loading || recordsLoading"
       :state-field="actionMeta?.stateField"
       @updated="fetchRecords"
-    />
+    >
+      <template #footer>
+        <div v-if="totalCount > pageSize" class="flex flex-wrap items-center justify-between gap-3">
+          <span class="text-xs text-muted">{{ showingRange }}</span>
+          <UPagination v-model:page="page" :total="totalCount" :items-per-page="pageSize" size="sm" />
+        </div>
+      </template>
+    </ViewsKanbanView>
 
     <ViewsPivotView
       v-else-if="activeView === 'pivot' && modelName"
@@ -664,7 +729,7 @@ const showingRange = computed(() => {
       :description="
         narrowed
           ? t('staff.emptyFilteredDesc')
-          : t('staff.emptyDefaultDesc')
+          : canCreate ? t('staff.emptyDefaultDesc') : t('screen.emptyReadOnly')
       "
     >
       <template #actions>
@@ -676,6 +741,7 @@ const showingRange = computed(() => {
           @click="clearFilters"
         />
         <UButton
+          v-if="canCreate"
           :label="t('staff.newRecord')"
           icon="i-lucide-plus"
           color="primary"
@@ -702,7 +768,7 @@ const showingRange = computed(() => {
             />
             <UBadge
               v-else-if="fieldsMeta[field]?.type === 'boolean'"
-              :label="row.original[field] ? 'Yes' : 'No'"
+              :label="row.original[field] ? t('screen.yes') : t('screen.no')"
               :color="row.original[field] ? 'success' : 'neutral'"
               variant="subtle"
               size="xs"
@@ -764,7 +830,7 @@ const showingRange = computed(() => {
 
             <div class="pt-2">
               <UButton
-                label="Open"
+                :label="t('common.open')"
                 :to="`/app/${actionXmlId}/${row.id}`"
                 trailing-icon="i-lucide-arrow-right"
                 color="primary"
@@ -791,8 +857,8 @@ const showingRange = computed(() => {
 
     <UModal
       v-model:open="saveFilterOpen"
-      title="Save Current Filter"
-      description="Save the active search and filter criteria for quick reuse."
+      :title="t('screen.saveFilterTitle')"
+      :description="t('screen.saveFilterDesc')"
     >
       <template #body>
         <div class="flex flex-col gap-4">
@@ -803,27 +869,27 @@ const showingRange = computed(() => {
             :description="saveFilterError"
           />
 
-          <UFormField label="Filter Name" required>
-            <UInput v-model="newFilterName" placeholder="e.g. My Active Orders" class="w-full" />
+          <UFormField :label="t('screen.filterName')" required>
+            <UInput v-model="newFilterName" :placeholder="t('screen.filterNamePlaceholder')" class="w-full" />
           </UFormField>
 
           <UCheckbox
             v-if="auth.isAdmin.value"
             v-model="newFilterShared"
-            label="Share with all users"
+            :label="t('screen.filterShare')"
           />
           <UCheckbox
             v-model="newFilterDefault"
-            label="Set as default filter"
+            :label="t('screen.filterDefault')"
           />
         </div>
       </template>
 
       <template #footer>
         <div class="flex justify-end gap-2 w-full">
-          <UButton label="Cancel" color="neutral" variant="ghost" @click="saveFilterOpen = false" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="ghost" @click="saveFilterOpen = false" />
           <UButton
-            label="Save Filter"
+            :label="t('staff.saveFilter')"
             color="primary"
             :loading="savingFilter"
             :disabled="!newFilterName.trim()"

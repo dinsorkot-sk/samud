@@ -95,7 +95,8 @@ test.describe('การขาย: ใบเสนอราคา -> ยืน�
     await openRecord(page, 'studio.action_x_sale_order', so.orderId);
     await pressButton(page, 'th_sales.cancel');
     expect((await seed.api.read('x_sale_order', so.orderId, ['x_state'])).x_state).toBe('cancel');
-    await expect(page.getByTestId('record-button-th_sales.confirm')).toBeDisabled();
+    // a step of another stage is not offered at all
+    await expect(page.getByTestId('record-button-th_sales.confirm')).toHaveCount(0);
     await seed.dispose();
   });
 });

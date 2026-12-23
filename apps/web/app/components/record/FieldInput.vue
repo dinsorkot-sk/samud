@@ -61,6 +61,7 @@ const emit = defineEmits<{
 
 const api = useApi();
 const auth = useAuthStore();
+const { t, locale } = useI18n();
 
 const isVisible = computed(() => {
   const requiredGroups = props.nodeGroups?.length
@@ -87,6 +88,9 @@ const selectionItems = computed<SelectOption[]>(() =>
 const m2oItems = ref<Array<{ label: string; value: number }>>([]);
 const m2oLoading = ref(false);
 const m2oSearchTerm = ref('');
+/** the menu fixes its text when it mounts: draw it again once the name of the current record has arrived */
+const m2oRender = ref(0);
+const m2oLabel = computed(() => m2oItems.value.find((item) => item.value === props.modelValue)?.label ?? '');
 let m2oSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function ensureM2oLabel(id: number): Promise<void> {
@@ -108,9 +112,10 @@ async function ensureM2oLabel(id: number): Promise<void> {
         ...m2oItems.value.filter((i) => i.value !== rec.id),
       ];
     }
-  } catch {
-    m2oItems.value = [{ label: `#${id}`, value: id }, ...m2oItems.value];
+  } catch (err: unknown) {
+    m2oItems.value = [{ label: isPermissionDeniedError(err) ? t('screen.noAccessValue') : `#${id}`, value: id }, ...m2oItems.value];
   }
+  m2oRender.value += 1;
 }
 
 async function searchM2o(term: string): Promise<void> {
@@ -182,7 +187,6 @@ const boolValue = computed({
   set: (val: boolean) => emitValue(val),
 });
 
-const { locale } = useI18n();
 const dateOpen = ref(false);
 
 const calendarValue = computed<CalendarDate | undefined>({
@@ -320,7 +324,7 @@ const numberStep = computed(() => {
         color="neutral"
         variant="ghost"
         icon="i-lucide-x"
-        :aria-label="`Clear ${labelText}`"
+        :aria-label="t('screen.clearField', { name: labelText })"
         @click="calendarValue = undefined"
       />
     </div>
@@ -347,7 +351,7 @@ const numberStep = computed(() => {
                 color="neutral"
                 variant="soft"
                 icon="i-lucide-check"
-                :aria-label="`Done ${labelText}`"
+                :aria-label="t('screen.doneField', { name: labelText })"
                 @click="datetimeOpen = false"
               />
             </div>
@@ -359,7 +363,7 @@ const numberStep = computed(() => {
         color="neutral"
         variant="ghost"
         icon="i-lucide-x"
-        :aria-label="`Clear ${labelText}`"
+        :aria-label="t('screen.clearField', { name: labelText })"
         @click="datetimeDate = undefined"
       />
     </div>
@@ -371,20 +375,27 @@ const numberStep = computed(() => {
       value-key="value"
       label-key="label"
       :disabled="isReadonly"
-      placeholder="Select..."
+      :placeholder="isReadonly ? '-' : t('screen.selectPlaceholder')"
+      class="w-full"
+    />
+
+    <UInput
+      v-else-if="fieldMeta.type === 'many2one' && isReadonly"
+      :model-value="m2oLabel"
+      disabled
       class="w-full"
     />
 
     <UInputMenu
       v-else-if="fieldMeta.type === 'many2one'"
+      :key="m2oRender"
       v-model="m2oValue"
       v-model:search-term="m2oSearchTerm"
       :items="m2oItems"
       value-key="value"
       label-key="label"
       :loading="m2oLoading"
-      :disabled="isReadonly"
-      placeholder="Search..."
+      :placeholder="t('screen.searchPlaceholder')"
       class="w-full"
       @update:open="(open: boolean) => { if (open && m2oItems.length === 0) void searchM2o(m2oSearchTerm); }"
     />

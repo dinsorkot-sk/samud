@@ -221,6 +221,19 @@ export interface ResolvedAction extends Omit<ActionDef, 'code'> {
   xmlId: string;
   /** the model's lifecycle state field: records change state through transitions only (screens group by it, never drag) */
   stateField?: string;
+  /** what the caller's access rights allow on the model: screens offer only these, the ORM still enforces them */
+  access?: { create: boolean; write: boolean; unlink: boolean };
+}
+
+/** Whether the caller's model access allows `op` (record rules are not evaluated here). */
+async function allowed(e: EnvImpl, model: string, op: 'create' | 'write' | 'unlink'): Promise<boolean> {
+  try {
+    await checkModelAccess(e, model, op);
+    return true;
+  } catch (err) {
+    if (err instanceof AccessError) return false;
+    throw err;
+  }
 }
 
 export async function getAction(env: Env, xmlId: string): Promise<ResolvedAction> {
@@ -240,6 +253,11 @@ export async function getAction(env: Env, xmlId: string): Promise<ResolvedAction
     xmlId: r.xml_id, type: r.type, name: r.name, ...(stateField ? { stateField } : {}),
     ...(r.model ? { model: r.model } : {}), viewTypes: r.view_types ?? ['list', 'form'],
     ...(r.domain ? { domain: r.domain } : {}), ...(r.context ? { context: r.context } : {}),
+    ...(r.model ? {
+      access: {
+        create: await allowed(e, r.model, 'create'), write: await allowed(e, r.model, 'write'), unlink: await allowed(e, r.model, 'unlink'),
+      },
+    } : {}),
   };
 }
 

@@ -129,6 +129,26 @@ export function uiButtonsSuite(pgUrl?: string): void {
       expect(await stateOf(ids.order!)).toBe('draft');
     });
 
+    it('checks rights and guard only, without running the action, when dryRun is false', async () => {
+      const light = async (who: Login) => {
+        const res = await post('ui/buttons/x_rd_order', { ids: [ids.order], dryRun: false }, who);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const list = res.body.buttons as { action: string; records: Record<string, { enabled: boolean; reason?: string }> }[];
+        return (action: string) => list.find((b) => b.action === action)!.records[ids.order!]!;
+      };
+      const run = vi.spyOn(ButtonService.prototype, 'execute');
+      try {
+        const alice = await light('alice');
+        expect(alice('rd.order_confirm')).toEqual({ enabled: true });
+        expect(alice('rd.order_bill')).toMatchObject({ enabled: false, reason: 'guard' });
+        expect(run).not.toHaveBeenCalled();
+      } finally { run.mockRestore(); }
+      // a record the caller may not read is refused here too
+      expect((await post('ui/buttons/x_rd_order', { ids: [ids.hidden], dryRun: false }, 'alice')).status).toBe(403);
+      expect((await post('ui/buttons/x_rd_order', { ids: [ids.order], dryRun: 'no' }, 'alice')).status).toBe(400);
+      expect(await stateOf(ids.order!)).toBe('draft');
+    });
+
     it('agrees with a real press, and leaves no order state or invoice behind', async () => {
       expect((await post('model/x_rd_order/button', { ids: [ids.order], action: 'rd.order_confirm' }, 'alice')).status).toBe(200);
       expect(await stateOf(ids.order!)).toBe('sale');

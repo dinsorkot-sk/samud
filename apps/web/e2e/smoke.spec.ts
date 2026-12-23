@@ -80,10 +80,14 @@ test.describe('Authenticated Studio & Dynamic Workspace', () => {
     await expect(page).toHaveURL(/\/app\/[^/]+/);
 
     // Switch through List, Kanban, Pivot, Graph views
-    for (const mode of ['List', 'Kanban', 'Pivot', 'Graph'] as const) {
+    for (const mode of ['List', 'Kanban'] as const) {
       const modeButton = page.getByRole('button', { name: new RegExp(`^${mode}$`, 'i') }).first();
       await expect(modeButton).toBeVisible();
       await modeButton.click();
+    }
+    for (const mode of ['Pivot', 'Graph'] as const) {
+      await page.getByTestId('list-more').click();
+      await page.getByRole('menuitem', { name: mode }).click();
     }
 
     // Open Form view (/app/[actionXmlId]/new)

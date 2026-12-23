@@ -275,7 +275,8 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
     await expect(page.getByRole('link', { name: 'Searchable Durian' })).toBeHidden({ timeout: 10_000 });
 
     // Save Filter via UI modal
-    await page.getByRole('button', { name: 'Save Filter' }).click();
+    await page.getByTestId('list-more').click();
+    await page.getByRole('menuitem', { name: 'Save Filter' }).click();
     const filterDialog = page.getByRole('dialog');
     await expect(filterDialog).toBeVisible();
     await filterDialog.getByPlaceholder('e.g. My Active Orders').fill('Mango Only');
@@ -309,7 +310,13 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
 
     // View mode switching: List -> Kanban -> Pivot -> Graph -> List
     const viewGroup = page.getByRole('group', { name: 'View switcher' });
-    for (const mode of ['Kanban', 'Pivot', 'Graph', 'List'] as const) {
+    for (const mode of ['Pivot', 'Graph'] as const) {
+      await page.getByTestId('list-more').click();
+      await page.getByRole('menuitem', { name: mode }).click();
+      await expect(page.getByText(mode === 'Pivot' ? 'Rows' : 'Group by', { exact: true })).toBeVisible();
+      await expect(page.getByText('Unable to load records')).toBeHidden();
+    }
+    for (const mode of ['Kanban', 'List'] as const) {
       const btn = viewGroup.getByRole('button', { name: mode });
       await btn.click();
       await expect(btn).toHaveAttribute('aria-pressed', 'true');
@@ -450,7 +457,8 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
     await page.waitForTimeout(500);
 
     // Export CSV trigger
-    const exportBtn = page.getByRole('button', { name: /^Export$/i });
+    await page.getByTestId('list-more').click();
+    const exportBtn = page.getByRole('menuitem', { name: /^Export$/i });
     await expect(exportBtn).toBeEnabled({ timeout: 10_000 });
     const exportResPromise = page.waitForResponse(
       (res) => res.url().includes('/api/model/x_product/export'),
@@ -462,7 +470,8 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
     expect(exportJson.csv).toContain('x_name');
 
     // Import CSV modal: dry-run + commit
-    await page.getByRole('button', { name: /^Import$/i }).click();
+    await page.getByTestId('list-more').click();
+    await page.getByRole('menuitem', { name: /^Import$/i }).click();
     const importDialog = page.getByRole('dialog');
     await expect(importDialog.getByText('Import Records')).toBeVisible();
 

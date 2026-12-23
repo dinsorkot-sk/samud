@@ -6,7 +6,7 @@ import { PacksService } from '../src/engine/packs.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
 import { ReportService, ServerActionService, getMenus, type MenuNode } from '@samud/engine';
 import { authMe, uiButtons } from '../src/engine/ui-buttons';
-import { getAction } from '@samud/engine';
+import { getAction, getView } from '@samud/engine';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -441,10 +441,14 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(await home('th_wholesale_delivery.driver')).toBe(A('queue_to_deliver'));
     // a manager implies the prep team but lands on the manager's home
     expect(await home('th_wholesale_delivery.manager')).toBe(A('prep_orders'));
+    expect(await home('th_wholesale_delivery.owner')).toBe(A('overview'));
 
     const queue = await getAction(handle.env({ uid: 1 }), A('queue_to_pack'));
     expect(queue.viewTypes?.[0]).toBe('kanban');
     expect(queue.stateField).toBe('x_state');
+    for (const menu of ['queue_to_pack', 'queue_ready_to_bill', 'queue_to_deliver']) {
+      expect((await getAction(handle.env({ uid: 1 }), A(menu))).context?.nx_work_queue, menu).toBe(true);
+    }
     expect((await getAction(handle.env({ uid: 1 }), A('customer_profiles'))).stateField).toBeUndefined();
   });
 
@@ -488,6 +492,89 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect((await owner.model('x_stock_alert').searchRead([['id', '=', alertId!]], ['x_state']))[0]?.x_state).toBe('acknowledged');
     await expect(owner.model('x_customer_profile').browse([shop]).write({ x_drop_off_note: 'x' })).rejects.toThrow();
     await expect(owner.model('x_prep_order').create({ x_name: 'NOPE2', x_customer_profile_id: shop })).rejects.toThrow();
+  });
+
+  it('gives the read-only owner invoices and a summary whose every number the role can read', async () => {
+    const owner = await makeUser('wd.owner.sum', 'th_wholesale_delivery.owner');
+    for (const model of ['x_sale_invoice', 'x_sale_invoice_line', 'x_sale_order', 'x_sale_order_line']) {
+      await expect(owner.model(model).searchCount([])).resolves.toBeTypeOf('number');
+      await expect(owner.model(model).create({})).rejects.toThrow();
+    }
+    const overview = await getAction(owner, 'pack_th_wholesale_delivery.action_overview');
+    expect(overview.access).toEqual({ create: false, write: false, unlink: false });
+    const cards = overview.context?.nx_cards as Array<{ label: string; model: string; domain?: never[]; sum?: string; period?: { field: string }; action: string }>;
+    expect(cards.length).toBeGreaterThanOrEqual(6);
+    for (const card of cards) {
+      const domain = [...(card.domain ?? []), ...(card.period ? [[card.period.field, '>=', '2020-01-01']] : [])] as never[];
+      if (card.sum) await owner.model(card.model).readGroup(domain, [], [{ field: card.sum, op: 'sum' }]);
+      else await owner.model(card.model).searchCount(domain);
+      expect((await getAction(owner, card.action)).model).toBe(card.model);
+    }
+    // the menus are the owner's alone
+    const driver = await makeUser('wd.driver.sum', 'th_wholesale_delivery.driver');
+    const names = (menus: Awaited<ReturnType<typeof getMenus>>): string[] => menus.flatMap((m) => [m.name, ...names(m.children)]);
+    expect(names(await getMenus(owner))).toEqual(expect.arrayContaining(['Overview', 'Invoices']));
+    expect(names(await getMenus(driver))).not.toContain('Overview');
+    expect(names(await getMenus(driver))).not.toContain('Invoices');
+    await expect(driver.model('x_sale_invoice').searchCount([])).rejects.toThrow();
+  });
+
+  it('opens posted invoices for the owner with every field of the list and form, also when the owner has a second role', async () => {
+    const su = handle.env({ uid: 1 });
+    const acct = await makeUser('wd.acct.owner', 'th_wholesale_delivery.accounting');
+    const goods = await makeStockedProduct('Owner goods', 50);
+    const orderId = await readyOrder('PREP-OWNER', goods, 2, await makeProfile('Owner Shop', { x_billing_method: 'transfer' }));
+    await press(acct, orderId, 'bill');
+    const [order] = await su.model('x_prep_order').browse([orderId]).read(['x_invoice_id']);
+    const invoice = idOf(order!.x_invoice_id);
+
+    const owner = await makeUser('wd.owner.inv', 'th_wholesale_delivery.owner');
+    const both = await makeUser('wd.owner.prep', 'th_wholesale_delivery.owner');
+    const groupId = async (code: string) => (await su.model('res.groups').search([['code', '=', code]], { limit: 1 })).ids[0]!;
+    await su.model('res.users').browse([both.uid]).write({
+      group_ids: [{ op: 'set', ids: [await groupId('th_wholesale_delivery.owner'), await groupId('th_wholesale_delivery.prep')] }],
+    });
+    const twoRoles = handle.env({ uid: both.uid, companyIds: [mainCompanyId] });
+    type Node = { tag: string; attrs?: Record<string, unknown>; children?: unknown[] };
+    const fieldsOf = (node: Node): string[] => [
+      ...(node.tag === 'field' ? [String(node.attrs?.name)] : []), ...(node.children ?? []).flatMap((c) => fieldsOf(c as Node)),
+    ];
+    for (const env of [owner, twoRoles]) {
+      for (const type of ['list', 'form'] as const) {
+        const { arch } = await getView(env, 'x_sale_invoice', type);
+        const [row] = await env.model('x_sale_invoice').searchRead([['id', '=', invoice]], [...new Set(fieldsOf(arch as Node))]);
+        expect(row, type).toBeTruthy();
+      }
+      const [row] = await env.model('x_sale_invoice').searchRead([['id', '=', invoice]], ['x_payment_status', 'x_order_id']);
+      expect(row?.x_payment_status).toBeTruthy();
+      expect(await env.model('x_sale_order').searchCount([['id', '=', idOf(row!.x_order_id)]])).toBe(1);
+      await expect(env.model('x_move').create({})).rejects.toThrow();
+    }
+    // reading everything does not let the second role change other people's orders
+    const [invRow] = await su.model('x_sale_invoice').browse([invoice]).read(['x_order_id']);
+    await expect(twoRoles.model('x_sale_order').browse([idOf(invRow!.x_order_id)]).write({ x_note: 'x' })).rejects.toThrow();
+    // the right to read entries brings no accounting menu
+    const roots = (await getMenus(owner)).map((m) => m.xmlId);
+    expect(roots.filter((x) => /accounting/.test(x))).toEqual([]);
+  });
+
+  it('shows the driver where to deliver and the prep team what to pack on their cards', async () => {
+    const names = (node: { attrs?: Record<string, unknown>; children?: unknown[] }): string[] =>
+      [...(typeof node.attrs?.name === 'string' ? [node.attrs.name] : []), ...(node.children ?? []).flatMap((c) => names(c as typeof node))];
+    const driver = await makeUser('wd.driver.card', 'th_wholesale_delivery.driver');
+    const prep = await makeUser('wd.prep.card', 'th_wholesale_delivery.prep');
+    const driverCard = names((await getView(driver, 'x_prep_order', 'kanban')).arch);
+    const prepCard = names((await getView(prep, 'x_prep_order', 'kanban')).arch);
+    expect(driverCard).toEqual(expect.arrayContaining(['x_customer_profile_id', 'x_line_ids', 'x_contact_phone', 'x_location_url', 'x_drop_off_note']));
+    expect(driverCard).not.toContain('x_amount_total');
+    expect(prepCard).toEqual(expect.arrayContaining(['x_line_ids', 'x_spec_snapshot']));
+    expect(prepCard).not.toContain('x_contact_phone');
+
+    const shop = await makeProfile('Card Shop', { x_billing_method: 'transfer', x_contact_phone: '081-000-0000', x_drop_off_note: 'Side gate' });
+    const [id] = (await handle.env({ uid: 1 }).model('x_prep_order').create({ x_name: 'PREP-CARD', x_company_id: mainCompanyId, x_customer_profile_id: shop })).ids;
+    const [card] = await driver.model('x_prep_order').browse([id!]).read(['x_contact_phone', 'x_drop_off_note', 'x_location_url']);
+    expect(card).toMatchObject({ x_contact_phone: '081-000-0000', x_drop_off_note: 'Side gate' });
+    await expect(driver.model('x_prep_order').searchRead([['id', '=', id!]], ['x_name'], { order: 'x_delivery_sequence, id' })).resolves.toHaveLength(1);
   });
 
   it('copies customer spec and agreed price onto prep lines and totals by actual weight', async () => {

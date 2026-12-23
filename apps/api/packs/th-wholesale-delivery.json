@@ -1,6 +1,6 @@
 {
   "name": "th_wholesale_delivery",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "freshFrom": "1.0.0",
   "title": "Thailand Wholesale & Daily Delivery",
   "description": "Customer spec and delivery profiles, daily order preparation and weighing queue with photo attachments, PromptPay QR billing reference, credit hold enforcement, and low/dead stock alerts.",
@@ -285,7 +285,7 @@
               ]
             }
           ],
-          "home_action": "pack_th_wholesale_delivery.action_prep_orders"
+          "home_action": "pack_th_wholesale_delivery.action_overview"
         }
       }
     },
@@ -1236,6 +1236,51 @@
         "name": "x_credit_warning",
         "type": "char",
         "label": "Credit Warning"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_contact_phone",
+        "type": "char",
+        "label": "Contact Phone",
+        "computeExpr": "x_customer_profile_id.x_contact_phone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_location_url",
+        "type": "char",
+        "label": "Location / Google Maps URL",
+        "computeExpr": "x_customer_profile_id.x_location_url"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_delivery_window",
+        "type": "char",
+        "label": "Delivery Window",
+        "computeExpr": "x_customer_profile_id.x_delivery_window"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_route_zone",
+        "type": "char",
+        "label": "Route Zone",
+        "computeExpr": "x_customer_profile_id.x_route_zone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_prep_order",
+        "name": "x_drop_off_note",
+        "type": "text",
+        "label": "Drop-off Note",
+        "computeExpr": "x_customer_profile_id.x_drop_off_note"
       }
     },
     {
@@ -2575,6 +2620,248 @@
     },
     {
       "record": {
+        "id": "access_sale_order_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_sale_order owner",
+          "model_name": "x_sale_order",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_sale_order_line_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_sale_order_line owner",
+          "model_name": "x_sale_order_line",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_sale_invoice_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_sale_invoice owner",
+          "model_name": "x_sale_invoice",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_sale_invoice_line_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_sale_invoice_line owner",
+          "model_name": "x_sale_invoice_line",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_move_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_move owner",
+          "model_name": "x_move",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_move_line_owner",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_move_line owner",
+          "model_name": "x_move_line",
+          "group_id": {
+            "$ref": "group_wd_owner"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_sale_order_owner",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_order owner reads all",
+          "model_name": "x_sale_order",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_owner"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_sale_order_line_owner",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_order_line owner reads all",
+          "model_name": "x_sale_order_line",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_owner"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_sale_invoice_owner",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_invoice owner reads all",
+          "model_name": "x_sale_invoice",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_owner"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_sale_invoice_line_owner",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_invoice_line owner reads all",
+          "model_name": "x_sale_invoice_line",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_owner"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
         "id": "lifecycle_prep_order",
         "model": "ir.lifecycle",
         "values": {
@@ -3013,7 +3300,8 @@
               ]
             }
           ],
-          "kind": "primary"
+          "kind": "primary",
+          "confirm": "ยืนยันว่าส่งของถึงลูกค้าแล้ว? / Confirm that this order was delivered to the customer?"
         }
       }
     },
@@ -3118,6 +3406,138 @@
     },
     {
       "menu": {
+        "id": "overview",
+        "name": "Overview",
+        "parent": "wholesale_root",
+        "model": "x_prep_order",
+        "sequence": 1,
+        "groups": [
+          "th_wholesale_delivery.owner"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "context": {
+          "nx_page": "overview",
+          "nx_cards": [
+            {
+              "label": "Invoiced Today",
+              "model": "x_sale_invoice",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "posted"
+                ]
+              ],
+              "sum": "x_amount_total",
+              "period": {
+                "field": "x_date",
+                "range": "today"
+              },
+              "action": "pack_th_wholesale_delivery.action_owner_invoices"
+            },
+            {
+              "label": "Invoiced This Month",
+              "model": "x_sale_invoice",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "posted"
+                ]
+              ],
+              "sum": "x_amount_total",
+              "period": {
+                "field": "x_date",
+                "range": "month"
+              },
+              "action": "pack_th_wholesale_delivery.action_owner_invoices"
+            },
+            {
+              "label": "Outstanding (last credit check)",
+              "model": "x_customer_profile",
+              "sum": "x_outstanding_amount",
+              "includeArchived": true,
+              "action": "pack_th_wholesale_delivery.action_customer_profiles"
+            },
+            {
+              "label": "Orders to Prepare",
+              "model": "x_prep_order",
+              "domain": [
+                [
+                  "x_state",
+                  "in",
+                  [
+                    "pending",
+                    "packing"
+                  ]
+                ]
+              ],
+              "action": "pack_th_wholesale_delivery.action_queue_to_pack"
+            },
+            {
+              "label": "Orders to Bill",
+              "model": "x_prep_order",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "ready_for_billing"
+                ]
+              ],
+              "action": "pack_th_wholesale_delivery.action_queue_ready_to_bill"
+            },
+            {
+              "label": "Orders to Deliver",
+              "model": "x_prep_order",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "billed"
+                ]
+              ],
+              "action": "pack_th_wholesale_delivery.action_queue_to_deliver"
+            },
+            {
+              "label": "Open Stock Alerts",
+              "model": "x_stock_alert",
+              "domain": [
+                [
+                  "x_state",
+                  "in",
+                  [
+                    "open",
+                    "acknowledged"
+                  ]
+                ]
+              ],
+              "action": "pack_th_wholesale_delivery.action_stock_alerts"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "owner_invoices",
+        "name": "Invoices",
+        "parent": "wholesale_root",
+        "model": "x_sale_invoice",
+        "sequence": 25,
+        "groups": [
+          "th_wholesale_delivery.owner"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
         "id": "customer_profiles",
         "name": "Customer Profiles",
         "parent": "wholesale_root",
@@ -3186,6 +3606,9 @@
             ]
           ]
         ],
+        "context": {
+          "nx_work_queue": true
+        },
         "badge": true
       }
     },
@@ -3215,6 +3638,9 @@
             ]
           ]
         ],
+        "context": {
+          "nx_work_queue": true
+        },
         "badge": true
       }
     },
@@ -3244,6 +3670,9 @@
             ]
           ]
         ],
+        "context": {
+          "nx_work_queue": true
+        },
         "badge": true
       }
     },
@@ -3611,6 +4040,121 @@
     },
     {
       "view": {
+        "id": "prep_order_kanban",
+        "model": "x_prep_order",
+        "type": "kanban",
+        "arch": {
+          "tag": "kanban",
+          "attrs": {
+            "order": "x_delivery_sequence, id"
+          },
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_customer_profile_id",
+                "widget": "title"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_line_ids",
+                "columns": [
+                  "x_product_id",
+                  "x_qty_ordered",
+                  "x_uom_id"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_spec_snapshot",
+                "widget": "text",
+                "groups": [
+                  "th_wholesale_delivery.prep"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_items_note",
+                "widget": "text"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_route_zone",
+                "groups": [
+                  "th_wholesale_delivery.driver"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_delivery_window",
+                "groups": [
+                  "th_wholesale_delivery.driver"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_drop_off_note",
+                "widget": "text",
+                "groups": [
+                  "th_wholesale_delivery.driver"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_contact_phone",
+                "widget": "phone",
+                "groups": [
+                  "th_wholesale_delivery.driver"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_location_url",
+                "widget": "url",
+                "string": "Open Map",
+                "groups": [
+                  "th_wholesale_delivery.driver"
+                ]
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_total_weight_kg"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_amount_total",
+                "groups": [
+                  "th_wholesale_delivery.accounting",
+                  "th_wholesale_delivery.owner"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
         "id": "prep_order_form",
         "model": "x_prep_order",
         "type": "form",
@@ -3765,12 +4309,6 @@
                       "tag": "field",
                       "attrs": {
                         "name": "x_invoice_id"
-                      }
-                    },
-                    {
-                      "tag": "field",
-                      "attrs": {
-                        "name": "x_sale_order_id"
                       }
                     },
                     {

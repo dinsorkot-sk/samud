@@ -1042,9 +1042,34 @@ export class ButtonService {
     });
   }
 
+  /**
+   * Whether the caller may press a button on records in their current state: record access, groups and guard, the same
+   * steps `execute` starts with, without running the action. Rules inside the action itself are only found by a press.
+   */
+  async check(model: string, rawIds: readonly number[], call: Pick<ButtonCall, 'action' | 'method'>): Promise<void> {
+    await this.authorize(model, recordIds(rawIds), buttonTarget(call));
+  }
+
+  /** Record access, Studio groups, button groups and guard, in the order every press goes through. */
+  private async authorize(model: string, ids: readonly number[], { kind, ref }: ButtonTarget): Promise<{ guard: string | null; lock_records: boolean } | undefined> {
+    const env = this.env;
+    const meta = knownModel(env, model);
+    if (!ids.length) throw new ValidationError('A button needs at least one record');
+    await this.checkRecordRead(model, ids);
+    await this.checkStudioGroups(meta, { kind, ref });
+    await ensureServiceTables(env);
+    const [button] = await tenantDriver(env).query<{ guard: string | null; lock_records: boolean; groups: string[] }>({
+      text: `SELECT guard, lock_records, groups FROM nx_button WHERE model=$1 AND kind=$2 AND ref=$3`, params: [model, kind, ref],
+    });
+    if (kind === 'action' && !button) throw new AccessError(`Action '${ref}' is not a button of '${model}'`);
+    await this.checkButtonGroups(model, { kind, ref }, button?.groups ?? []);
+    await checkButtonGuard(env, model, ids, button?.guard);
+    return button;
+  }
+
   /** Run a button on records as the caller. Rejects when a guard does not hold for every record. */
   async execute(model: string, rawIds: readonly number[], call: ButtonCall): Promise<ExprValue> {
-    const meta = knownModel(this.env, model);
+    knownModel(this.env, model);
     const { kind, ref } = buttonTarget(call);
     const ids = recordIds(rawIds);
     if (!ids.length) throw new ValidationError('A button needs at least one record');
@@ -1052,15 +1077,7 @@ export class ButtonService {
     const env = this.env;
     return env.transaction(async () => {
       const records = env.model(model);
-      await this.checkRecordRead(model, ids);
-      await this.checkStudioGroups(meta, { kind, ref });
-      await ensureServiceTables(env);
-      const [button] = await tenantDriver(env).query<{ guard: string | null; lock_records: boolean; groups: string[] }>({
-        text: `SELECT guard, lock_records, groups FROM nx_button WHERE model=$1 AND kind=$2 AND ref=$3`, params: [model, kind, ref],
-      });
-      if (kind === 'action' && !button) throw new AccessError(`Action '${ref}' is not a button of '${model}'`);
-      await this.checkButtonGroups(model, { kind, ref }, button?.groups ?? []);
-      await checkButtonGuard(env, model, ids, button?.guard);
+      const button = await this.authorize(model, ids, { kind, ref });
       if (button?.lock_records) {
         await records.browse(ids).lock();
         (env as EnvImpl).cache.invalidate();

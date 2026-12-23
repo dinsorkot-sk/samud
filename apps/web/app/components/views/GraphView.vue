@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const api = useApi();
 const { formatMoney, formatDate, formatNumber } = useFormatters();
+const { t } = useI18n();
 
 type AggregateOp = 'count' | 'sum' | 'avg';
 type ChartMode = 'bar' | 'horizontal' | 'summary';
@@ -86,11 +87,11 @@ const dimensionOptions = computed(() =>
 );
 
 const opOptions = computed(() => [
-  { label: 'Count', value: 'count' as const },
+  { label: t('chart.count'), value: 'count' as const },
   ...(numericFields.value.length > 0
     ? [
-        { label: 'Sum', value: 'sum' as const },
-        { label: 'Average', value: 'avg' as const },
+        { label: t('chart.sum'), value: 'sum' as const },
+        { label: t('chart.avg'), value: 'avg' as const },
       ]
     : []),
 ]);
@@ -167,7 +168,7 @@ async function fetchGraphData(): Promise<void> {
     rawGroups.value = res.groups ?? [];
     await resolveM2oLabels(rawGroups.value, dimensionField.value, dimSpec);
   } catch (err: unknown) {
-    errorMessage.value = err instanceof Error ? err.message : 'Unable to load chart data.';
+    errorMessage.value = err instanceof Error ? err.message : t('chart.graphFailed');
   } finally {
     loading.value = false;
   }
@@ -182,7 +183,7 @@ watch(
 );
 
 function formatGroupLabel(fieldName: string, raw: unknown): string {
-  if (raw === null || raw === undefined || raw === '') return 'Unassigned';
+  if (raw === null || raw === undefined || raw === '') return t('chart.unassigned');
   const meta = props.fieldsMeta[fieldName];
   if (!meta) return String(raw);
   switch (meta.type) {
@@ -199,7 +200,7 @@ function formatGroupLabel(fieldName: string, raw: unknown): string {
     case 'datetime':
       return formatDate(raw as string | Date);
     case 'boolean':
-      return raw ? 'Yes' : 'No';
+      return raw ? t('screen.yes') : t('screen.no');
     default:
       return String(raw);
   }
@@ -271,21 +272,21 @@ const summaryStats = computed(() => {
 });
 
 const measureHeader = computed(() => {
-  if (aggregateOp.value === 'count') return 'Count';
+  if (aggregateOp.value === 'count') return t('chart.count');
   const fieldLabel = props.fieldsMeta[measureField.value]?.string || measureField.value;
-  return `${aggregateOp.value.toUpperCase()} (${fieldLabel})`;
+  return `${t(aggregateOp.value === 'sum' ? 'chart.sum' : 'chart.avg')} (${fieldLabel})`;
 });
 
 const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
   {
     id: 'label',
     accessorKey: 'label',
-    header: props.fieldsMeta[dimensionField.value]?.string || dimensionField.value || 'Group',
+    header: props.fieldsMeta[dimensionField.value]?.string || dimensionField.value || t('chart.group'),
   },
   {
     id: 'count',
     accessorKey: 'count',
-    header: 'Records',
+    header: t('chart.records'),
   },
   {
     id: 'formattedValue',
@@ -299,7 +300,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="flex flex-wrap items-end gap-3">
-        <UFormField label="Group by" size="xs">
+        <UFormField :label="t('chart.groupBy')" size="xs">
           <USelect
             v-model="dimensionField"
             :items="dimensionOptions"
@@ -311,7 +312,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
           />
         </UFormField>
 
-        <UFormField label="Aggregate" size="xs">
+        <UFormField :label="t('chart.aggregate')" size="xs">
           <USelect
             v-model="aggregateOp"
             :items="opOptions"
@@ -322,7 +323,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
           />
         </UFormField>
 
-        <UFormField v-if="aggregateOp !== 'count'" label="Measure" size="xs">
+        <UFormField v-if="aggregateOp !== 'count'" :label="t('chart.measure')" size="xs">
           <USelect
             v-model="measureField"
             :items="measureFieldOptions"
@@ -337,7 +338,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
 
       <div class="flex items-center gap-1 rounded-md border border-default p-0.5">
         <UButton
-          label="Bar"
+          :label="t('chart.bar')"
           icon="i-lucide-bar-chart-3"
           size="xs"
           :color="chartMode === 'bar' ? 'primary' : 'neutral'"
@@ -346,7 +347,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
           @click="chartMode = 'bar'"
         />
         <UButton
-          label="Horizontal"
+          :label="t('chart.horizontal')"
           icon="i-lucide-bar-chart-horizontal"
           size="xs"
           :color="chartMode === 'horizontal' ? 'primary' : 'neutral'"
@@ -355,7 +356,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
           @click="chartMode = 'horizontal'"
         />
         <UButton
-          label="Summary"
+          :label="t('chart.summary')"
           icon="i-lucide-layout-grid"
           size="xs"
           :color="chartMode === 'summary' ? 'primary' : 'neutral'"
@@ -371,12 +372,12 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
       color="error"
       variant="subtle"
       icon="i-lucide-alert-circle"
-      title="Unable to load chart data"
+      :title="t('chart.graphFailed')"
       :description="errorMessage"
     >
       <template #actions>
         <UButton
-          label="Retry"
+          :label="t('staff.retry')"
           color="error"
           variant="outline"
           size="xs"
@@ -389,22 +390,22 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
     <UEmpty
       v-else-if="dimensionOptions.length === 0"
       icon="i-lucide-bar-chart-3"
-      title="Graph view unavailable"
-      description="This model has no groupable fields."
+      :title="t('chart.graphUnavailable')"
+      :description="t('chart.noGroupable')"
     />
 
     <UEmpty
       v-else-if="!loading && chartPoints.length === 0"
       icon="i-lucide-inbox"
-      title="No chart data"
-      description="No records match your active search or filter."
+      :title="t('chart.graphEmpty')"
+      :description="t('chart.noMatch')"
     />
 
     <template v-else>
       <UCard v-if="chartMode === 'bar'">
         <div
           role="img"
-          :aria-label="`Vertical bar chart of ${measureHeader} grouped by ${dimensionField}`"
+          :aria-label="t('chart.barAria', { measure: measureHeader, field: fieldsMeta[dimensionField]?.string || dimensionField })"
           class="flex items-end gap-3 overflow-x-auto pt-4 pb-2 min-h-[220px]"
         >
           <div
@@ -443,7 +444,7 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
       <UCard v-else-if="chartMode === 'horizontal'">
         <div
           role="img"
-          :aria-label="`Horizontal bar chart of ${measureHeader} grouped by ${dimensionField}`"
+          :aria-label="t('chart.horizontalAria', { measure: measureHeader, field: fieldsMeta[dimensionField]?.string || dimensionField })"
           class="flex flex-col gap-3"
         >
           <div
@@ -470,20 +471,20 @@ const tableColumns = computed<TableColumn<ChartPoint>[]>(() => [
 
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <UCard>
-          <div class="text-xs text-muted">Total {{ measureHeader }}</div>
+          <div class="text-xs text-muted">{{ t('chart.totalOf', { measure: measureHeader }) }}</div>
           <div class="text-2xl font-semibold mt-1 tabular-nums">{{ summaryStats.totalFormatted }}</div>
         </UCard>
         <UCard>
-          <div class="text-xs text-muted">Average per Group</div>
+          <div class="text-xs text-muted">{{ t('chart.avgPerGroup') }}</div>
           <div class="text-2xl font-semibold mt-1 tabular-nums">{{ summaryStats.avgFormatted }}</div>
         </UCard>
         <UCard>
-          <div class="text-xs text-muted">Top Group</div>
+          <div class="text-xs text-muted">{{ t('chart.topGroup') }}</div>
           <div class="text-lg font-semibold mt-1 truncate">{{ summaryStats.topLabel }}</div>
           <div class="text-xs text-muted tabular-nums">{{ summaryStats.topValue }}</div>
         </UCard>
         <UCard>
-          <div class="text-xs text-muted">Groups / Records</div>
+          <div class="text-xs text-muted">{{ t('chart.groupsRecords') }}</div>
           <div class="text-2xl font-semibold mt-1 tabular-nums">
             {{ summaryStats.groups }} / {{ formatNumber(summaryStats.totalCount, 0) }}
           </div>

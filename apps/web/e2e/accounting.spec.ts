@@ -188,7 +188,8 @@ test.describe('บัญชี: รายงาน', () => {
   test('มุมมอง Pivot ของรายการบัญชีแสดงผลได้ (รายงานแบบโต้ตอบ)', async ({ page }) => {
     await useSession(page, st.accountant.token);
     await page.goto('/app/studio.action_x_move_line');
-    await page.getByRole('button', { name: /^Pivot$/i }).first().click();
+    await page.getByTestId('list-more').click();
+    await page.getByRole('menuitem', { name: /^(Pivot|ตารางสรุป)$/ }).click();
     await expect(page.locator('table').first()).toBeVisible();
   });
 

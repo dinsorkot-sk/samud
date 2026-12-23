@@ -168,7 +168,8 @@ test.describe('นำเข้า / ส่งออก xlsx', () => {
   test('ส่งออกหน่วยนับจากปุ่ม "ส่งออก" (CSV) แล้วนำไฟล์เดิมเข้า (dry run) ได้โดยไม่มีข้อผิดพลาด', async ({ page }) => {
     await useSession(page, st.token);
     await page.goto('/app/studio.action_x_uom');
-    const exportBtn = page.getByRole('button', { name: 'ส่งออก' }).first();
+    await page.getByTestId('list-more').click();
+    const exportBtn = page.getByRole('menuitem', { name: 'ส่งออก', exact: true });
     await expect(exportBtn).toBeEnabled();
     const response = page.waitForResponse((r) => r.url().includes('/model/x_uom/export'));
     await exportBtn.click();
@@ -176,7 +177,7 @@ test.describe('นำเข้า / ส่งออก xlsx', () => {
     expect(res.status(), `${res.request().postData()} -> ${await res.text()}`).toBe(200);
     const { csv } = (await res.json()) as { csv: string };
     expect(csv).toContain('ชิ้น');
-    await expect(page.getByText('Export downloaded').first()).toBeVisible();
+    await expect(page.getByText('ดาวน์โหลดไฟล์แล้ว').first()).toBeVisible();
     const seed = await erpSeed();
     const result = await seed.api.post<{ messages?: { type?: string }[] }>('/model/x_uom/import', { csv, dryRun: true });
     expect((result.messages ?? []).filter((m) => m.type === 'error')).toEqual([]);
@@ -236,7 +237,7 @@ test.describe('Navigation smoke', () => {
     const failed: string[] = [];
     for (const action of actions) {
       await page.goto(`/app/${action}`);
-      await expect(page.getByRole('button', { name: /^List$/ }).first().or(page.getByText(/ไม่พบรายการ|ไม่มีสิทธิ์/).first())).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(List|ตาราง)$/ }).first().or(page.getByText(/ไม่พบรายการ|ไม่มีสิทธิ์/).first())).toBeVisible();
       if (await page.getByText(/ไม่สามารถโหลด|Unable to load|Failed to load/).first().isVisible().catch(() => false)) failed.push(action);
     }
     expect(failed).toEqual([]);

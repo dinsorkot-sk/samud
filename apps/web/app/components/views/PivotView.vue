@@ -10,6 +10,7 @@ const props = defineProps<{
 
 const api = useApi();
 const { formatMoney, formatDate, formatNumber } = useFormatters();
+const { t } = useI18n();
 
 const NONE_COL = '__none__';
 
@@ -89,18 +90,18 @@ const rowFieldOptions = computed(() =>
 );
 
 const colFieldOptions = computed(() => [
-  { label: 'None', value: NONE_COL },
+  { label: t('chart.none'), value: NONE_COL },
   ...groupableFields.value
     .filter((f) => f.name !== rowGroupField.value)
     .map((f) => ({ label: f.label, value: f.name })),
 ]);
 
 const opOptions = computed(() => [
-  { label: 'Count', value: 'count' as const },
+  { label: t('chart.count'), value: 'count' as const },
   ...(numericFields.value.length > 0
     ? [
-        { label: 'Sum', value: 'sum' as const },
-        { label: 'Average', value: 'avg' as const },
+        { label: t('chart.sum'), value: 'sum' as const },
+        { label: t('chart.avg'), value: 'avg' as const },
       ]
     : []),
 ]);
@@ -188,7 +189,7 @@ async function fetchPivot(): Promise<void> {
     if (colSpec) specs.push({ field: colGroupField.value, key: colSpec });
     await resolveGroupM2oLabels(rawGroups.value, specs);
   } catch (err: unknown) {
-    errorMessage.value = err instanceof Error ? err.message : 'Unable to load pivot data.';
+    errorMessage.value = err instanceof Error ? err.message : t('chart.pivotFailed');
   } finally {
     loading.value = false;
   }
@@ -203,7 +204,7 @@ watch(
 );
 
 function formatGroupValue(fieldName: string, raw: unknown): string {
-  if (raw === null || raw === undefined || raw === '') return 'Unassigned';
+  if (raw === null || raw === undefined || raw === '') return t('chart.unassigned');
   const meta = props.fieldsMeta[fieldName];
   if (!meta) return String(raw);
   switch (meta.type) {
@@ -220,7 +221,7 @@ function formatGroupValue(fieldName: string, raw: unknown): string {
     case 'datetime':
       return formatDate(raw as string | Date);
     case 'boolean':
-      return raw ? 'Yes' : 'No';
+      return raw ? t('screen.yes') : t('screen.no');
     default:
       return String(raw);
   }
@@ -320,13 +321,13 @@ const matrixRows = computed<Array<Record<string, unknown>>>(() => {
 });
 
 const measureHeader = computed(() => {
-  if (aggregateOp.value === 'count') return 'Count';
+  if (aggregateOp.value === 'count') return t('chart.count');
   const fieldLabel = props.fieldsMeta[measureField.value]?.string || measureField.value;
-  return `${aggregateOp.value.toUpperCase()} (${fieldLabel})`;
+  return `${t(aggregateOp.value === 'sum' ? 'chart.sum' : 'chart.avg')} (${fieldLabel})`;
 });
 
 const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
-  const rowHeader = props.fieldsMeta[rowGroupField.value]?.string || rowGroupField.value || 'Group';
+  const rowHeader = props.fieldsMeta[rowGroupField.value]?.string || rowGroupField.value || t('chart.group');
   const cols: TableColumn<Record<string, unknown>>[] = [
     { id: 'rowLabel', accessorKey: 'rowLabel', header: rowHeader },
   ];
@@ -341,7 +342,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
     cols.push({
       id: 'total',
       accessorKey: 'total',
-      header: aggregateOp.value === 'avg' ? 'Average' : 'Total',
+      header: aggregateOp.value === 'avg' ? t('chart.avg') : t('chart.total'),
     });
   } else {
     cols.push({
@@ -357,7 +358,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-end gap-3">
-      <UFormField label="Rows" size="xs">
+      <UFormField :label="t('chart.rows')" size="xs">
         <USelect
           v-model="rowGroupField"
           :items="rowFieldOptions"
@@ -369,7 +370,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
         />
       </UFormField>
 
-      <UFormField label="Columns" size="xs">
+      <UFormField :label="t('chart.columns')" size="xs">
         <USelect
           v-model="colGroupField"
           :items="colFieldOptions"
@@ -381,7 +382,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
         />
       </UFormField>
 
-      <UFormField label="Aggregate" size="xs">
+      <UFormField :label="t('chart.aggregate')" size="xs">
         <USelect
           v-model="aggregateOp"
           :items="opOptions"
@@ -392,7 +393,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
         />
       </UFormField>
 
-      <UFormField v-if="aggregateOp !== 'count'" label="Measure" size="xs">
+      <UFormField v-if="aggregateOp !== 'count'" :label="t('chart.measure')" size="xs">
         <USelect
           v-model="measureField"
           :items="measureFieldOptions"
@@ -405,7 +406,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
       </UFormField>
 
       <UButton
-        label="Refresh"
+        :label="t('chart.refresh')"
         icon="i-lucide-refresh-cw"
         color="neutral"
         variant="outline"
@@ -420,12 +421,12 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
       color="error"
       variant="subtle"
       icon="i-lucide-alert-circle"
-      title="Unable to load pivot matrix"
+      :title="t('chart.pivotFailed')"
       :description="errorMessage"
     >
       <template #actions>
         <UButton
-          label="Retry"
+          :label="t('staff.retry')"
           color="error"
           variant="outline"
           size="xs"
@@ -438,15 +439,15 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
     <UEmpty
       v-else-if="rowFieldOptions.length === 0"
       icon="i-lucide-table-2"
-      title="Pivot view unavailable"
-      description="This model has no groupable fields."
+      :title="t('chart.pivotUnavailable')"
+      :description="t('chart.noGroupable')"
     />
 
     <UEmpty
       v-else-if="!loading && matrixRows.length === 0"
       icon="i-lucide-inbox"
-      title="No pivot data"
-      description="No records match your active search or filter."
+      :title="t('chart.pivotEmpty')"
+      :description="t('chart.noMatch')"
     />
 
     <template v-else>
@@ -474,7 +475,7 @@ const tableColumns = computed<TableColumn<Record<string, unknown>>[]>(() => {
                 <span class="font-medium">{{ row[`col_${col.key}`] }}</span>
               </div>
               <div class="flex items-center justify-between gap-2 pt-1 border-t border-default/60 font-semibold">
-                <span>{{ aggregateOp === 'avg' ? 'Average' : 'Total' }}</span>
+                <span>{{ aggregateOp === 'avg' ? t('chart.avg') : t('chart.total') }}</span>
                 <span>{{ row.total }}</span>
               </div>
             </div>
