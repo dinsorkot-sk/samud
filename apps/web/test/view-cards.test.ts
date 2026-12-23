@@ -29,18 +29,18 @@ describe('overview cards', () => {
     expect(readOverviewCards('x')).toEqual([]);
   });
 
-  it('turns a period into UTC calendar days like the documents, across month and year ends', () => {
+  it('turns a period into calendar days of the user like the documents, across month and year ends', () => {
     const card = (range: 'today' | 'week' | 'month') => ({ label: 'A', model: 'x_a', domain: [['x_state', '=', 'posted']], period: { field: 'x_date', range } });
-    const now = new Date('2027-01-01T03:30:00+07:00'); // 31 December in UTC, a Thursday
+    const now = new Date(2027, 0, 1, 3, 30); // a Friday; still 31 December in UTC on a Thai clock
     const days = (range: 'today' | 'week' | 'month') => overviewDomain(card(range), now).slice(1).map((term) => (term as string[])[2]);
-    expect(days('today')).toEqual(['2026-12-31', '2027-01-01']);
+    expect(days('today')).toEqual(['2027-01-01', '2027-01-02']);
     expect(days('week')).toEqual(['2026-12-28', '2027-01-04']);
-    expect(days('month')).toEqual(['2026-12-01', '2027-01-01']);
+    expect(days('month')).toEqual(['2027-01-01', '2027-02-01']);
   });
 });
 
 describe('links from an overview card', () => {
-  const now = new Date('2026-12-15T05:00:00Z');
+  const now = new Date(2026, 11, 15, 5);
   it('carry the filter of the number, so the list shows the same records', () => {
     const link = overviewLink({ label: 'A', model: 'x_a', domain: [['x_state', '=', 'posted']], period: { field: 'x_date', range: 'today' }, action: 'pack_a.action_b' }, now)!;
     expect(link.path).toBe('/app/pack_a.action_b');

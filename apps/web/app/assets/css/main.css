@@ -69,7 +69,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* a page that prints its own sheet (Teleport to body) prints nothing else */
+.samud-print-sheet {
+  display: none;
+}
+
 @media print {
+  .samud-print-sheet {
+    display: block;
+  }
+
+  body:has(> .samud-print-sheet) > :not(.samud-print-sheet) {
+    display: none !important;
+  }
+
   .samud-no-print {
     display: none !important;
   }

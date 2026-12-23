@@ -68,6 +68,9 @@ const isWorkQueue = computed(() => actionMeta.value?.viewTypes?.[0] === 'kanban'
 /** filter carried by a link from an overview card; shown on the page and removable like any other filter */
 const linkedDomain = computed(() => readLinkedDomain(route.query.domain));
 const overviewCards = computed(() => (actionMeta.value?.context?.nx_page === 'overview' ? readOverviewCards(actionMeta.value.context.nx_cards) : null));
+const summaryTabs = computed(() => (actionMeta.value?.context?.nx_page === 'summary' ? readSummaryTabs(actionMeta.value.context.nx_tabs) : null));
+/** a page of its own instead of the records of the model */
+const isPage = computed(() => overviewCards.value !== null || summaryTabs.value !== null);
 /** fields of the stored kanban view (label + widget per card line); empty: the card uses the list fields */
 const cardLines = ref<CardLine[]>([]);
 const cardOrder = ref<string | null>(null);
@@ -317,7 +320,7 @@ async function initializeWorkspace(): Promise<void> {
       await navigateTo('/app/reconciliation', { replace: true });
       return;
     }
-    if (action.context?.nx_page === 'overview') return;
+    if (action.context?.nx_page === 'overview' || action.context?.nx_page === 'summary') return;
     if (!action.model) {
       errorMessage.value = `Action '${action.name}' does not target a model.`;
       return;
@@ -535,7 +538,7 @@ const showingRange = computed(() => {
           {{ screenName || actionXmlId }}
         </h1>
         <UBadge
-          v-if="!loading && !permissionDenied && !overviewCards"
+          v-if="!loading && !permissionDenied && !isPage"
           :label="`${totalCount}`"
           color="neutral"
           variant="subtle"
@@ -552,7 +555,7 @@ const showingRange = computed(() => {
 
       <div class="flex flex-wrap items-center gap-2">
         <UButton
-          v-if="canCreate && !isWorkQueue"
+          v-if="canCreate && !isWorkQueue && !summaryTabs"
           :label="t('staff.newRecord')"
           icon="i-lucide-plus"
           color="primary"
@@ -571,7 +574,7 @@ const showingRange = computed(() => {
       :description="t('staff.paymentStatusOnlyNotice')"
     />
 
-    <UDashboardToolbar v-if="!overviewCards && !permissionDenied" :class="isWorkQueue && !narrowed ? 'max-md:hidden' : ''">
+    <UDashboardToolbar v-if="!isPage && !permissionDenied" :class="isWorkQueue && !narrowed ? 'max-md:hidden' : ''">
       <template #left>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <UInput
@@ -682,6 +685,7 @@ const showingRange = computed(() => {
     </UAlert>
 
     <ViewsOverviewView v-else-if="overviewCards" :cards="overviewCards" />
+    <ViewsSummaryView v-else-if="summaryTabs" :key="actionXmlId" :tabs="summaryTabs" :title="screenName" />
 
     <ViewsKanbanView
       v-else-if="activeView === 'kanban' && modelName"

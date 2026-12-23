@@ -1,6 +1,6 @@
 {
   "name": "th_wholesale_delivery",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "freshFrom": "1.0.0",
   "title": "Thailand Wholesale & Daily Delivery",
   "description": "Customer spec and delivery profiles, daily order preparation and weighing queue with photo attachments, PromptPay QR billing reference, credit hold enforcement, and low/dead stock alerts.",
@@ -2880,6 +2880,76 @@
     },
     {
       "record": {
+        "id": "rule_sale_invoice_accounting",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_invoice accounting reads all",
+          "model_name": "x_sale_invoice",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_accounting"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_sale_invoice_line_accounting",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_sale_invoice_line accounting reads all",
+          "model_name": "x_sale_invoice_line",
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_wd_accounting"
+                }
+              ]
+            }
+          ],
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
         "id": "lifecycle_prep_order",
         "model": "ir.lifecycle",
         "values": {
@@ -3740,6 +3810,229 @@
                 ]
               ],
               "action": "pack_th_wholesale_delivery.action_stock_alerts"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "sales_summary",
+        "name": "Sales Summary",
+        "parent": "wholesale_root",
+        "model": "x_move_line",
+        "sequence": 2,
+        "groups": [
+          "th_wholesale_delivery.owner",
+          "th_wholesale_delivery.accounting",
+          "th_wholesale_delivery.manager"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "context": {
+          "nx_page": "summary",
+          "nx_tabs": [
+            {
+              "label": "By Day",
+              "model": "x_move_line",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "posted"
+                ],
+                [
+                  "x_move_type",
+                  "in",
+                  [
+                    "out_invoice",
+                    "out_refund",
+                    "out_debit"
+                  ]
+                ]
+              ],
+              "date": "x_date",
+              "by": "x_date",
+              "columns": [
+                {
+                  "key": "bills",
+                  "label": "Bills",
+                  "kind": "count",
+                  "field": "x_move_id",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ],
+                    [
+                      "x_move_type",
+                      "=",
+                      "out_invoice"
+                    ]
+                  ]
+                },
+                {
+                  "key": "sales",
+                  "label": "Net Sales",
+                  "kind": "money",
+                  "field": "x_balance",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ]
+                  ]
+                },
+                {
+                  "key": "settled",
+                  "label": "Settled",
+                  "kind": "money",
+                  "minus": [
+                    "sales",
+                    "outstanding"
+                  ]
+                },
+                {
+                  "key": "outstanding",
+                  "label": "Still Outstanding",
+                  "kind": "money",
+                  "field": "x_residual",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ]
+                  ]
+                }
+              ],
+              "note": "Net sales are what the bills ask the customers to pay: VAT included, less credit notes and any tax withheld on the bill itself. Settled is net sales less what is still outstanding: it includes tax withheld at payment, and a credit note matched to a bill of another day counts as settled on the day of the bill and as a minus on its own day. Outstanding is as of today, and a payment lowers it once it is matched to the bill."
+            },
+            {
+              "label": "By Customer",
+              "model": "x_move_line",
+              "domain": [
+                [
+                  "x_state",
+                  "=",
+                  "posted"
+                ],
+                [
+                  "x_move_type",
+                  "in",
+                  [
+                    "out_invoice",
+                    "out_refund",
+                    "out_debit"
+                  ]
+                ]
+              ],
+              "date": "x_date",
+              "by": "x_partner_id",
+              "comodel": "res.partner",
+              "sort": "sales",
+              "columns": [
+                {
+                  "key": "bills",
+                  "label": "Bills",
+                  "kind": "count",
+                  "field": "x_move_id",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ],
+                    [
+                      "x_move_type",
+                      "=",
+                      "out_invoice"
+                    ]
+                  ]
+                },
+                {
+                  "key": "sales",
+                  "label": "Net Sales",
+                  "kind": "money",
+                  "field": "x_balance",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ]
+                  ]
+                },
+                {
+                  "key": "settled",
+                  "label": "Settled",
+                  "kind": "money",
+                  "minus": [
+                    "sales",
+                    "outstanding"
+                  ]
+                },
+                {
+                  "key": "outstanding",
+                  "label": "Still Outstanding",
+                  "kind": "money",
+                  "field": "x_residual",
+                  "domain": [
+                    [
+                      "x_is_receivable",
+                      "=",
+                      true
+                    ]
+                  ]
+                }
+              ],
+              "note": "Net sales are what the bills ask the customers to pay: VAT included, less credit notes and any tax withheld on the bill itself. Settled is net sales less what is still outstanding: it includes tax withheld at payment, and a credit note matched to a bill of another day counts as settled on the day of the bill and as a minus on its own day. Outstanding is as of today, and a payment lowers it once it is matched to the bill."
+            },
+            {
+              "label": "By Product",
+              "model": "x_sale_invoice_line",
+              "domain": [
+                [
+                  "x_invoice_id.x_state",
+                  "=",
+                  "posted"
+                ]
+              ],
+              "date": "x_invoice_id.x_date",
+              "by": "x_product_id",
+              "comodel": "x_product",
+              "sort": "amount",
+              "columns": [
+                {
+                  "key": "qty",
+                  "label": "Quantity Sold",
+                  "kind": "qty",
+                  "field": "x_qty"
+                },
+                {
+                  "key": "amount",
+                  "label": "Billed Amount",
+                  "kind": "money",
+                  "field": "x_total"
+                }
+              ],
+              "note": "Amounts of the bills made from sales orders, VAT included, before credit notes. Invoices entered directly in accounting have no products here, so the total can differ from the other tabs.",
+              "currency": {
+                "model": "x_sale_invoice",
+                "field": "x_currency_id",
+                "date": "x_date",
+                "domain": [
+                  [
+                    "x_state",
+                    "=",
+                    "posted"
+                  ]
+                ]
+              }
             }
           ]
         }

@@ -156,6 +156,10 @@ describe('Recordset public ORM paths', () => {
     expect(groups.find((g) => g.category === 'a')).toMatchObject({ __count: 2, amount_sum: 5, score_avg: 1.75, name_count: 2, amount_count_distinct: 2 });
     expect(await project.readGroup([['name', 'in', ['Group 1', 'Group 2', 'Group 3']]], [], [{ field: 'amount', op: 'sum' }]))
       .toEqual([expect.objectContaining({ __count: 3, amount_sum: 12 })]);
+    // the number of different linked records, not of lines
+    expect(await project.readGroup([['name', 'in', ['Group 1', 'Group 2', 'Group 3']]], [], [{ field: 'owner_id', op: 'count_distinct' }]))
+      .toEqual([expect.objectContaining({ __count: 3, owner_id_count_distinct: 1 })]);
+    await expect(project.readGroup([], [], [{ field: 'owner_id', op: 'sum' }])).rejects.toThrow(/requires a numeric field/);
     await expect(project.readGroup([], ['lines'], [])).rejects.toThrow(ValidationError);
     await expect(project.readGroup([], ['happened_on:hour'], [])).rejects.toThrow(ValidationError);
     await expect(project.readGroup([], Array(9).fill('category'), [])).rejects.toThrow(/at most eight/);

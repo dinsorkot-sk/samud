@@ -10,7 +10,7 @@ interface PackField { label?: string; help?: string; selection?: Array<[string, 
 interface PackStep {
   field?: PackField;
   view?: { arch?: unknown };
-  menu?: { context?: { nx_cards?: Array<{ label: string }> } };
+  menu?: { context?: { nx_cards?: Array<{ label: string }>; nx_tabs?: Array<{ label: string; note?: string; columns: Array<{ label: string }> }> } };
   record?: { model: string; values?: { name?: string } };
 }
 
@@ -35,6 +35,7 @@ function shippedLabels(): string[] {
       for (const option of step.field?.selection ?? []) add(option[1]);
       walk(step.view?.arch);
       for (const card of step.menu?.context?.nx_cards ?? []) add(card.label);
+      for (const tab of step.menu?.context?.nx_tabs ?? []) for (const text of [tab.label, tab.note, ...tab.columns.map((column) => column.label)]) add(text);
       if (step.record && ['ir.button', 'ir.actions.report'].includes(step.record.model)) add(step.record.values?.name);
     }
   }

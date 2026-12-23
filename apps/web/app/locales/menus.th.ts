@@ -114,4 +114,5 @@ export const MENU_TH: Readonly<Record<string, string>> = {
   "Work Centers": "ศูนย์งานผลิต",
   "Work Orders": "ใบสั่งงาน",
   "Overview": "ภาพรวม",
+  "Sales Summary": "สรุปยอดขาย",
 };

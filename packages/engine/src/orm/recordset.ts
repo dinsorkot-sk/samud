@@ -140,7 +140,8 @@ export class RecordsetImpl implements Recordset {
       if (!isColumn(field) || field.delegated || field.type === 'one2many' || field.type === 'many2many') {
         throw new ValidationError(`Field '${aggregate.field}' cannot be aggregated`);
       }
-      if (aggregate.op !== 'count' && !['integer', 'float', 'monetary'].includes(field.type)) throw new ValidationError(`Aggregate '${aggregate.op}' requires a numeric field`);
+      const countsLinks = aggregate.op === 'count_distinct' && field.type === 'many2one';
+      if (aggregate.op !== 'count' && !countsLinks && !['integer', 'float', 'monetary'].includes(field.type)) throw new ValidationError(`Aggregate '${aggregate.op}' requires a numeric field`);
     }
     const params: unknown[] = [];
     const where = await this.whereClause(this.activeDomain(domain), params);

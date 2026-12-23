@@ -1,4 +1,5 @@
 /** Cards described by metadata: the stored kanban view of a model, and the summary cards of an overview menu. */
+import { localDay } from './localDay';
 
 const NAME = /^[a-z][a-z0-9_]{0,62}$/;
 
@@ -101,27 +102,21 @@ export function readOverviewCards(raw: unknown): OverviewCard[] {
   return cards.slice(0, 12);
 }
 
-const day = (y: number, m: number, d: number): Date => new Date(Date.UTC(y, m, d));
-
-function isoDay(date: Date): string {
-  const two = (n: number): string => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${two(date.getUTCMonth() + 1)}-${two(date.getUTCDate())}`;
-}
-
 /**
  * Domain of a card, with its period as calendar days: from the first day up to, not including, the day after. The days are
- * UTC days because pack scripts date documents that way; a card must agree with the dates it adds up.
+ * those of the user's own clock, like the dates of the documents.
  */
 export function overviewDomain(card: OverviewCard, now: Date): unknown[] {
   if (!card.period) return card.domain;
-  const [y, m, d] = [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()];
-  const monday = d - ((now.getUTCDay() + 6) % 7);
+  const day = (y: number, m: number, d: number): Date => new Date(y, m, d);
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  const monday = d - ((now.getDay() + 6) % 7);
   const [from, to] = {
     today: [day(y, m, d), day(y, m, d + 1)],
     week: [day(y, m, monday), day(y, m, monday + 7)],
     month: [day(y, m, 1), day(y, m + 1, 1)],
   }[card.period.range] as [Date, Date];
-  return [...card.domain, [card.period.field, '>=', isoDay(from)], [card.period.field, '<', isoDay(to)]];
+  return [...card.domain, [card.period.field, '>=', localDay(from)], [card.period.field, '<', localDay(to)]];
 }
 
 /** Where a card leads: its action, narrowed to the records the number is made of. */

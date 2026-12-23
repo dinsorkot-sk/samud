@@ -688,6 +688,102 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     await expect(driver.model('x_sale_invoice').searchCount([])).rejects.toThrow();
   });
 
+  it('adds up the sales of a period for the owner and accounting: payments, credit notes, other companies and salespeople', async () => {
+    const su = handle.env({ uid: 1 });
+    interface Column { key: string; kind: string; field?: string; domain?: never[]; minus?: [string, string] }
+    interface Tab { label: string; model: string; domain: never[]; date: string; by: string; comodel?: string; columns: Column[]; currency?: { model: string; field: string; date: string; domain: never[] } }
+    const owner = await makeUser('wd.owner.sales', 'th_wholesale_delivery.owner');
+    const acct = await makeUser('wd.acct.sales', 'th_wholesale_delivery.accounting');
+    const manager = await makeUser('wd.manager.sales', 'th_wholesale_delivery.manager');
+    const xmlId = 'pack_th_wholesale_delivery.action_sales_summary';
+    const tabs = (await getAction(owner, xmlId)).context!.nx_tabs as Tab[];
+    expect(tabs.map((tab) => tab.label)).toEqual(['By Day', 'By Customer', 'By Product']);
+
+    // the same reads as the page, for one row
+    const today = (await su.model('x_prep_order').searchRead([['x_name', '=', 'PREP-BILL-1']], ['x_billed_date']))[0]!.x_billed_date as string;
+    const rowOf = async (env: Env, tab: Tab, key: unknown) => {
+      const values: Record<string, number> = {};
+      for (const { key: name, kind, field, domain, minus } of tab.columns) {
+        if (minus) continue;
+        const groups = await env.model(tab.model).readGroup(
+          [...tab.domain, [tab.date, '>=', today], [tab.date, '<=', today], ...(domain ?? [])] as never[], [tab.by], field ? [{ field, op: kind === 'count' ? 'count_distinct' : 'sum' }] : [],
+        );
+        const group = groups.find((g) => g[tab.by] === key);
+        values[name] = Math.round(Number((field ? group?.[`${field}_${kind === 'count' ? 'count_distinct' : 'sum'}`] : group?.__count) ?? 0) * 100) / 100;
+      }
+      for (const { key: name, minus } of tab.columns) if (minus) values[name] = Math.round((values[minus[0]]! - values[minus[1]]!) * 100) / 100;
+      return values;
+    };
+    const [day, customer, item] = tabs as [Tab, Tab, Tab];
+    const before = await rowOf(owner, day, today);
+
+    const goods = await makeStockedProduct('Summary goods', 50);
+    const shop = await makeProfile('Summary Shop', { x_billing_method: 'transfer' });
+    const partner = idOf((await su.model('x_customer_profile').browse([shop]).read(['x_partner_id']))[0]!.x_partner_id);
+    const moves: number[] = [];
+    // each bill by a different accounting user: a salesperson sees only the own bills, the summary must show all
+    for (const [i, weight] of [10, 4].entries()) {
+      const id = await readyOrder(`PREP-SUM-${i}`, goods, weight, shop);
+      await press(await makeUser(`wd.acct.sales${i}`, 'th_wholesale_delivery.accounting'), id, 'bill');
+      const [prep] = await su.model('x_prep_order').browse(id).read(['x_invoice_id']);
+      moves.push(idOf((await su.model('x_sale_invoice').browse(idOf(prep!.x_invoice_id)).read(['x_move_id']))[0]!.x_move_id));
+    }
+    for (const env of [owner, acct, manager]) {
+      expect(await rowOf(env, customer, partner)).toEqual({ bills: 2, sales: 2100, outstanding: 2100, settled: 0 });
+      expect(await rowOf(env, item, goods)).toEqual({ qty: 14, amount: 2100 });
+      expect((await env.model('x_product').browse([goods]).read(['display_name']))[0]!.display_name).toContain('Summary goods');
+      expect((await env.model('res.partner').browse([partner]).read(['display_name']))[0]!.display_name).toBeTruthy();
+      const { model, field, date, domain } = item.currency!;
+      expect(await env.model(model).readGroup([...domain, [date, '>=', today]] as never[], [field], [])).toHaveLength(1);
+    }
+
+    // 500 paid on the first bill, and a credit note of 100 for it
+    const [first] = await su.model('x_move').browse(moves[0]!).read(['x_currency_id', 'x_company_currency_id', 'x_journal_id']);
+    const currency = { x_currency_id: idOf(first!.x_currency_id), x_company_currency_id: idOf(first!.x_company_currency_id), x_company_id: mainCompanyId };
+    const lines = await su.model('x_move_line').searchRead([['x_move_id', '=', moves[0]!]], ['x_role', 'x_account_id', 'x_partner_id']);
+    const receivable = idOf(lines.find((l) => l.x_role === 'receivable')!.x_account_id);
+    const income = idOf(lines.find((l) => l.x_role === 'base')!.x_account_id);
+    const cash = (await su.model('x_account').search([['x_code', '=', '1110'], ['x_company_id', '=', mainCompanyId]])).ids[0]!;
+    const misc = (await su.model('x_journal').search([['x_code', '=', 'MISC'], ['x_company_id', '=', mainCompanyId]])).ids[0]!;
+    const post = async (type: string, journal: number, amount: number, debit: { account: number; role?: string }, extra = {}) => {
+      const [move] = (await su.model('x_move').create({
+        x_move_type: type, x_journal_id: journal, x_date: today, x_partner_id: partner, ...currency, ...extra,
+        x_line_ids: [
+          { op: 'create', values: { x_name: 'Debit', ...(debit.role ? { x_role: debit.role } : {}), x_account_id: debit.account, x_debit: amount, x_credit: 0, x_amount_currency: amount, ...currency } },
+          { op: 'create', values: { x_name: 'Receivable', x_role: 'receivable', x_account_id: receivable, x_partner_id: partner, x_debit: 0, x_credit: amount, x_amount_currency: -amount, ...currency } },
+        ],
+      })).ids;
+      await new ButtonService(su).execute('x_move', [move!], { action: 'th_accounting.move_post' });
+      return move!;
+    };
+    const receivableLine = async (move: number) => (await su.model('x_move_line').search([['x_move_id', '=', move], ['x_role', '=', 'receivable']])).ids[0]!;
+    const paid = await post('entry', misc, 500, { account: cash });
+    await new ButtonService(su).execute('x_move_line', [await receivableLine(moves[0]!), await receivableLine(paid)], { action: 'th_accounting.reconcile' });
+    await post('out_refund', idOf(first!.x_journal_id), 100, { account: income, role: 'base' }, { x_origin_move_id: moves[0]!, x_cn_reason: 'price_goods' });
+    for (const env of [owner, acct, manager]) {
+      expect(await rowOf(env, customer, partner)).toEqual({ bills: 2, sales: 2000, outstanding: 1500, settled: 500 });
+      const after = await rowOf(env, day, today);
+      expect({ bills: after.bills! - before.bills!, sales: Math.round((after.sales! - before.sales!) * 100) / 100 }).toEqual({ bills: 2, sales: 2000 });
+    }
+
+    // another company's user sees none of it, and accounting still changes only the own bills
+    const [other] = (await su.model('res.company').create({ name: 'Summary Other Co' })).ids;
+    const outsider = await makeUser('wd.owner.other', 'th_wholesale_delivery.owner');
+    await su.model('res.users').browse([outsider.uid]).write({ company_id: other, company_ids: [{ op: 'set', ids: [other!] }] });
+    const elsewhere = handle.env({ uid: outsider.uid, companyIds: [other!] });
+    expect(await rowOf(elsewhere, customer, partner)).toEqual({ bills: 0, sales: 0, outstanding: 0, settled: 0 });
+    expect(await rowOf(elsewhere, item, goods)).toEqual({ qty: 0, amount: 0 });
+    const [foreign] = await su.model('x_sale_invoice').search([['x_move_id', '=', moves[0]!]]).then((r) => r.ids);
+    await expect(acct.model('x_sale_invoice').browse([foreign!]).write({ x_name: 'x' })).rejects.toThrow();
+
+    const names = (menus: Awaited<ReturnType<typeof getMenus>>): string[] => menus.flatMap((m) => [m.name, ...names(m.children)]);
+    for (const env of [owner, acct, manager]) expect(names(await getMenus(env))).toContain('Sales Summary');
+    for (const role of ['driver', 'prep', 'stock', 'order_admin']) {
+      const env = await makeUser(`wd.${role}.nosales`, `th_wholesale_delivery.${role}`);
+      expect(names(await getMenus(env)), role).not.toContain('Sales Summary');
+    }
+  });
+
   it('opens posted invoices for the owner with every field of the list and form, also when the owner has a second role', async () => {
     const su = handle.env({ uid: 1 });
     const acct = await makeUser('wd.acct.owner', 'th_wholesale_delivery.accounting');
