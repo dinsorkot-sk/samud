@@ -121,6 +121,10 @@ pnpm --filter @samud/api tenant:backup backup-all /secure/samud-backups
   (the folder of `platform-tenants.json`, the list of sign-ups; default: the data folder).
 - It ends with an error code if any workspace failed or its data is gone. The set then keeps the ending `.partial`, does
   not count as a backup, and no old set is removed. Let your scheduler alert on the error code.
+- A workspace in an older set that is no longer on the server also counts as failed, in case the settings point to the
+  wrong server. If you removed it on purpose, or it is an unused leftover, name it in `SAMUD_BACKUP_IGNORE`
+  (comma-separated).
+- The set also holds the list of sign-ups and the licence activated in the app (`license.json`).
 - **PostgreSQL:** the server can stay on. `pg_dump` of the same major version or newer must be on `PATH`.
 - **PGlite:** stop the API first (it is one process that owns the files), start it again afterwards.
 - Keep a copy on **another machine or storage**. The folder contains customer data: encrypt it.
@@ -135,13 +139,14 @@ A restore never writes over the live data. การกู้คืนจะไ�
 # PGlite: every workspace into a new folder, then stop the API and set SAMUD_DATA_DIR to it
 pnpm --filter @samud/api tenant:backup recover-all /secure/samud-backups/samud-20261223-010000 /srv/samud-restored
 
-# PostgreSQL: one workspace into a separate recovery cluster
+# PostgreSQL: one workspace into a separate recovery cluster (SAMUD_DB=postgres and SAMUD_PG_URL must be set too)
 SAMUD_RECOVERY_PG_URL="postgres://samud:STRONG_PW@recovery:5432/postgres" \
   pnpm --filter @samud/api tenant:backup recover-postgres acme /secure/samud-backups/samud-20261223-010000/acme
 ```
 
 Then copy `platform-tenants.json` from the backup to `SAMUD_REGISTRY_DIR` (always for PostgreSQL; for PGlite only if you
-set that variable). Without it, workspaces made by sign-up cannot be opened.
+set that variable). Without it, workspaces made by sign-up cannot be opened. For PostgreSQL also copy `license.json`, if the
+backup has one, to `SAMUD_DATA_DIR`.
 
 - **Schedule:** daily, plus PostgreSQL WAL archiving (PITR) if losing a day is too much.
 - **Restore drill:** at least monthly, restore the newest set, sign in, and compare the Trial Balance with the live one.

@@ -14,7 +14,8 @@ async function main(): Promise<void> {
   const config = loadEngineConfig();
   if (command === 'backup-all') {
     if (!first || second) throw new ValidationError(USAGE);
-    const result = await backupAll(config, first, Number(process.env.SAMUD_BACKUP_KEEP?.trim() || 14));
+    const ignore = new Set((process.env.SAMUD_BACKUP_IGNORE ?? '').split(',').map((name) => name.trim()).filter(Boolean));
+    const result = await backupAll(config, first, Number(process.env.SAMUD_BACKUP_KEEP?.trim() || 14), new Date(), ignore);
     console.log(`Saved: ${result.saved.join(', ') || 'nothing'}\nFolder: ${result.path}`);
     if (result.empty.length) console.log(`No data yet: ${result.empty.join(', ')}`);
     if (result.removed.length) console.log(`Removed old backups: ${result.removed.join(', ')}`);

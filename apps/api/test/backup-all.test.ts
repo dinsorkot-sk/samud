@@ -25,6 +25,7 @@ describe('backup of every workspace', () => {
     await writeFile(join(live, 'platform-tenants.json'), JSON.stringify([
       { slug: 'shop-a', name: 'Shop A', plan: 'pro', status: 'active', createdAt: '2026-01-01T00:00:00.000Z' },
     ]));
+    await writeFile(join(live, 'license.json'), JSON.stringify({ key: 'example' }));
   }, slow);
   afterAll(() => rm(work, { recursive: true, force: true }));
 
@@ -40,7 +41,7 @@ describe('backup of every workspace', () => {
 
     const target = join(work, 'restored');
     expect(await recoverAll(config(), third.path, target)).toEqual(['shop-a']);
-    expect((await readdir(target)).sort()).toEqual(['platform-tenants.json', 'shop-a']);
+    expect((await readdir(target)).sort()).toEqual(['license.json', 'platform-tenants.json', 'shop-a']);
     expect(await readFile(join(target, 'platform-tenants.json'), 'utf8')).toContain('Shop A');
     const restored = new PgliteTenantManager({ rootDir: target });
     try {
@@ -68,10 +69,26 @@ describe('backup of every workspace', () => {
     // the wrong folder for the list of sign-ups is an error, not a silent gap
     const noList = await backupAll({ ...config(), registryDir: join(work, 'nowhere') }, folder, 1, new Date('2026-01-03T00:00:00Z'));
     expect(noList.failed.map((f) => f.tenant)).toEqual(['platform-tenants.json']);
+    // settings that point to another server must not push the real backups out
+    const other = join(work, 'other');
+    const manager = new PgliteTenantManager({ rootDir: other });
+    await manager.open('dev');
+    await manager.closeAll();
+    const wrong = { ...config(), dataDir: other, registryDir: other, tenants: new Set(['dev']) };
+    const wrongServer = await backupAll(wrong, folder, 1, new Date('2026-01-03T12:00:00Z'));
+    expect(wrongServer.failed.map((f) => f.tenant)).toEqual(['shop-a', 'platform-tenants.json']);
+    expect(await readdir(folder)).toContain('samud-20260101-000000');
+
     // the next complete set replaces the old one and the incomplete ones before it
     const good = await backupAll(config(), folder, 1, new Date('2026-01-04T00:00:00Z'));
-    expect(good.removed).toHaveLength(3);
+    expect(good.removed).toHaveLength(4);
     expect(await readdir(folder)).toEqual(['samud-20260104-000000']);
+  }, slow);
+
+  it('skips a workspace that was removed on purpose', async () => {
+    const registry = join(work, 'registry');
+    const result = await backupAll({ ...config(), registryDir: registry }, join(work, 'ignored'), 1, new Date(), new Set(['lost-shop']));
+    expect(result).toMatchObject({ saved: ['shop-a'], failed: [] });
   }, slow);
 
   it('refuses relative folders and restores on a server that has no data yet', async () => {
