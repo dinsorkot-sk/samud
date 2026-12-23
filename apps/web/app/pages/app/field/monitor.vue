@@ -126,7 +126,7 @@ function saved(): void { picked.value = new Set(); selected.value = null; void l
   <div class="space-y-4">
     <div class="flex flex-wrap items-center gap-3">
       <h1 class="mr-auto text-2xl font-semibold tracking-tight">{{ t('field.monitor') }}</h1>
-      <UInput v-model="date" type="date" :aria-label="t('field.date')" />
+      <UInput :model-value="date || board?.today" @update:model-value="date = $event === board?.today ? '' : String($event ?? '')" type="date" :aria-label="t('field.date')" />
       <UButton v-if="date" color="neutral" variant="ghost" :label="t('field.today')" @click="date = ''" />
       <template v-if="settings?.can.dispatch">
         <UButton color="neutral" variant="outline" icon="i-lucide-plus" :label="t('field.blankNew')" @click="blankOpen = true" />
