@@ -5,7 +5,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // The real-PostgreSQL suite (test/pg) runs separately: `pnpm test:pg` (vitest.pg.config.ts).
 export default defineConfig({
   test: {
-    testTimeout: 30_000, hookTimeout: 60_000, maxWorkers: 2, minWorkers: 1,
+    testTimeout: 30_000, hookTimeout: 60_000, maxWorkers: 2,
     exclude: [...configDefaults.exclude, 'test/pg/**'],
   },
 });

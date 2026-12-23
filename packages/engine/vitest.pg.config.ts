@@ -9,6 +9,6 @@ export default defineConfig({
     include: ['test/pg/**/*.test.ts', ...PARITY.map((f) => `test/${f}.test.ts`)],
     globalSetup: ['test/pg/global-setup.ts'],
     setupFiles: ['test/pg/parity-setup.ts'],
-    testTimeout: 60_000, hookTimeout: 180_000, maxWorkers: 2, minWorkers: 1,
+    testTimeout: 60_000, hookTimeout: 180_000, maxWorkers: 2,
   },
 });
