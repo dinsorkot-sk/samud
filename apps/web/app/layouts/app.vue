@@ -357,10 +357,12 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
 
     <UDashboardPanel>
       <template #header>
-        <UDashboardNavbar>
+        <!-- phones: the menu button keeps its size, the company name shrinks, search and account are icons -->
+        <UDashboardNavbar :ui="{ left: 'shrink-0', right: 'flex-1 min-w-0 shrink justify-end' }">
           <template #right>
-            <div class="flex items-center gap-2">
-              <UDashboardSearchButton size="sm" />
+            <div class="flex flex-1 items-center justify-end gap-2 min-w-0">
+              <UDashboardSearchButton size="sm" collapsed class="sm:hidden shrink-0 order-1" />
+              <UDashboardSearchButton size="sm" class="hidden sm:flex shrink-0" />
 
               <USelectMenu
                 v-if="companyOptions.length > 0"
@@ -370,18 +372,21 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
                 label-key="label"
                 :placeholder="t('appShell.selectCompany')"
                 size="sm"
-                class="w-40"
+                class="flex-1 min-w-0 sm:flex-none sm:w-40"
               />
 
               <UDropdownMenu :items="userMenuItems">
                 <UButton
                   data-testid="user-menu"
                   :label="auth.me.value?.name || 'User'"
+                  :aria-label="auth.me.value?.name || 'User'"
                   icon="i-lucide-user"
                   trailing-icon="i-lucide-chevron-down"
                   color="neutral"
                   variant="ghost"
                   size="sm"
+                  class="shrink-0 order-2"
+                  :ui="{ label: 'hidden sm:block max-w-40', trailingIcon: 'hidden sm:block' }"
                 />
               </UDropdownMenu>
             </div>

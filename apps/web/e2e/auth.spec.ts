@@ -42,6 +42,21 @@ test.describe('การยืนยันตัวตน (auth)', () => {
     await api.dispose();
   });
 
+  test('แถบด้านบนบนมือถือไม่ซ้อนกันและไม่ล้นจอ', async ({ page }) => {
+    await useSession(page, await apiLogin(ws.tenant, ws.email, ws.password));
+    for (const width of [320, 390, 640, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/app');
+      const bar = page.locator('[data-slot="root"]:has(> [data-slot="right"] [data-testid="user-menu"])');
+      await expect(bar.locator('button:visible')).toHaveCount(width < 1024 ? 4 : 3); // menu button (below lg), company, search, account
+      const boxes = await bar.locator('button:visible').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })).sort((x, y) => x.left - y.left));
+      boxes.forEach((box, i) => {
+        expect(box.left, `width ${width}, button ${i}`).toBeGreaterThanOrEqual(i ? boxes[i - 1]!.right : 0);
+        expect(box.right, `width ${width}, button ${i}`).toBeLessThanOrEqual(width);
+      });
+    }
+  });
+
   test('หน้าที่ต้องเข้าสู่ระบบส่งผู้ใช้ที่ไม่มี session ไปหน้า /login', async ({ page }) => {
     await page.goto('/app');
     await page.waitForURL(/\/login/);
