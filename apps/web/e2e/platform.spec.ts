@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { SamudApi, SamudApiError, PASSWORD, apiLogin, uid, useSession, type Workspace } from './helpers/api';
+import { BASE_URL, SamudApi, SamudApiError, PASSWORD, apiLogin, uid, useSession, type Workspace } from './helpers/api';
 import { erpSeed, loadErpState, type ErpState } from './helpers/erp';
+import { mockSseBus } from './helpers/samud';
 import { trackConsoleErrors, waitForHydration } from './helpers/ui';
 
 let st: ErpState;
@@ -246,6 +247,7 @@ test.describe('Navigation smoke', () => {
 
   test('หน้าหลักของแอป (studio, admin, settings, docs, updates) เปิดได้โดยไม่มี console error', async ({ page }) => {
     await useSession(page, st.token);
+    await mockSseBus(page); // the live stream stays open, so the network would never be idle
     const errors = trackConsoleErrors(page);
     for (const path of ['/app', '/app/reconciliation', '/studio/models', '/studio/views', '/studio/copilot', '/studio/marketplace',
       '/admin/users', '/admin/roles', '/admin/company', '/admin/billing', '/settings/security', '/docs', '/updates']) {
@@ -263,5 +265,24 @@ test.describe('Navigation smoke', () => {
     const { menus } = await api.get<{ menus: { name: string }[] }>('/ui/menus');
     expect(menus.map((m) => m.name)).not.toContain('Settings');
     await api.dispose();
+  });
+});
+
+test.describe('Live updates', () => {
+  test('เปิดและปิดหน้าเว็บหลายครั้ง การอัปเดตสดยังทำงาน', async () => {
+    // the API allows five open streams per user: a closed browser must free its stream through the web server
+    const { token, tenant } = loadErpState().plain;
+    const url = `${BASE_URL}/api/bus`;
+    const headers = { authorization: `Bearer ${token}`, 'x-samud-tenant': tenant, accept: 'text/event-stream' };
+    for (let i = 0; i < 12; i += 1) {
+      await expect(async () => {
+        const browser = new AbortController();
+        const response = await fetch(url, { headers, signal: browser.signal });
+        browser.abort();
+        expect(response.status, `connection ${i + 1}`).toBe(200);
+        expect(response.headers.get('content-type')).toContain('text/event-stream');
+      }).toPass({ timeout: 5_000 });
+    }
+    expect((await fetch(url)).status).toBe(401);
   });
 });

@@ -226,7 +226,11 @@ async function loadGroups() {
   }
 }
 
+let matrixLoad = 0;
+
 async function loadMatrix(groupId: number) {
+  // a slower, earlier load must not replace the rows of a later one
+  const load = ++matrixLoad;
   loadingMatrix.value = true;
   saveError.value = null;
   try {
@@ -247,6 +251,7 @@ async function loadMatrix(groupId: number) {
         limit: 500,
       }).catch(() => ({ records: [] })),
     ]);
+    if (load !== matrixLoad) return;
 
     const modelSet = new Set(knownModels.value);
     for (const item of allModelsRes.records ?? []) {
@@ -288,11 +293,12 @@ async function loadMatrix(groupId: number) {
         };
       });
   } catch (err: unknown) {
+    if (load !== matrixLoad) return;
     saveError.value = err instanceof ApiError
       ? err.message
       : 'Unable to load permissions for the selected group.';
   } finally {
-    loadingMatrix.value = false;
+    if (load === matrixLoad) loadingMatrix.value = false;
   }
 }
 
