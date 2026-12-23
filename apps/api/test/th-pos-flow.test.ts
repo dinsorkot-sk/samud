@@ -1,8 +1,9 @@
 import 'reflect-metadata';
-import { ButtonService, ReportService, type Env, type TenantHandle } from '@samud/engine';
+import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
+import { printHtml } from './report-print';
 
 describe('th_pos V09-T1 starter pack flow', { timeout: 120_000 }, () => {
   const TENANT = `pos_flow_${Date.now().toString(36)}`;
@@ -198,10 +199,9 @@ describe('th_pos V09-T1 starter pack flow', { timeout: 120_000 }, () => {
     expect(byCode.get('2150')).toEqual({ debit: 0, credit: 17.5 });
 
     // 5. Verify ABB Tax Invoice report renders properly
-    const [reportId] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_pos_order']], { limit: 1 })).ids;
-    expect(reportId).toBeGreaterThan(0);
-    const [renderedFile] = await new ReportService(su).render(reportId!, [order1Id!], 'html');
-    const rendered = renderedFile!.content;
+    const rendered = await printHtml(cashierA, [['model_name', '=', 'x_pos_order']], order1Id!, 'pos-receipt');
+    for (const text of ['250.00', '17.50', '267.50', 'เงินสด']) expect(rendered).toContain(text);
+    expect(rendered).not.toContain('DRAFT');
     expect(rendered).toContain('ใบกำกับภาษีอย่างย่อ');
     expect(rendered).toContain(String(order1?.x_name));
     expect(rendered).toContain('Iced Espresso');
@@ -236,6 +236,12 @@ describe('th_pos V09-T1 starter pack flow', { timeout: 120_000 }, () => {
       x_company_id: companyA,
     })).ids;
     expect(draftOrderId).toBeGreaterThan(0);
+
+    // An unpaid or cancelled receipt says so on paper
+    const [cancelledId] = (await cashierA.model('x_pos_order').create({ x_session_id: sessionId, x_payment_method: 'cash', x_paid_amount: 0, x_company_id: companyA })).ids;
+    expect(await printHtml(cashierA, [['model_name', '=', 'x_pos_order']], cancelledId!)).toContain('DRAFT');
+    await new ButtonService(cashierA).execute('x_pos_order', [cancelledId!], { action: 'th_pos.order_cancel' });
+    expect(await printHtml(cashierA, [['model_name', '=', 'x_pos_order']], cancelledId!)).toContain('CANCELLED');
 
     // 8. Close session and verify aggregated posted totals (267.5 + 107 = 374.5, count = 2)
     await new ButtonService(cashierA).execute('x_pos_session', [sessionId!], { action: 'th_pos.session_close' });

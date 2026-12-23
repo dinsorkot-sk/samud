@@ -1,6 +1,6 @@
 {
   "name": "th_payroll",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "freshFrom": "1.0.0",
   "title": "Thailand Payroll",
   "description": "Thai Payroll starter pack with data-driven SSO configuration, Revenue Department PIT tax brackets (ภ.ง.ด.1 / ภ.ง.ด.1ก), payroll runs, payslips, bank payment export view, PDF payslip report, and automatic GL posting.",
@@ -724,7 +724,38 @@
         "values": {
           "name": "สลิปเงินเดือน / Employee Payslip",
           "model_name": "x_payslip",
-          "body_html": "<h1>สลิปเงินเดือน / Employee Payslip</h1><p><strong>{{ x_company_id.name }}</strong><br>เลขที่เอกสาร / Ref: {{ x_name }} | งวด / Period: {{ x_month }}/{{ x_year }} | วันที่จ่าย / Pay Date: {{ x_date | date }}</p><h3>ข้อมูลพนักงาน / Employee Details</h3><p>ชื่อ-สกุล / Employee: {{ x_employee_id.x_name }} ({{ x_employee_id.x_code }})<br>เลขประจำตัวผู้เสียภาษี / Tax ID: {{ x_employee_id.x_tax_id }} | เลขประกันสังคม / SSO No.: {{ x_employee_id.x_sso_no }}<br>บัญชีธนาคาร / Bank Account: {{ x_bank_name }} {{ x_bank_account }}</p><table><thead><tr><th>รายได้ / Earnings</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>เงินเดือนพื้นฐาน / Base Salary</td><td>{{ x_wage }}</td></tr><tr><td>ค่าตำแหน่ง/เบี้ยเลี้ยง / Allowance</td><td>{{ x_allowance }}</td></tr><tr><td>ค่าล่วงเวลา / Overtime</td><td>{{ x_overtime }}</td></tr><tr><td>โบนัส / Bonus</td><td>{{ x_bonus }}</td></tr><tr><td><strong>รวมรายได้ / Gross Pay</strong></td><td><strong>{{ x_gross_pay }}</strong></td></tr></tbody></table><table><thead><tr><th>รายการหัก / Deductions</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>ประกันสังคม (ส่วนลูกจ้าง) / Social Security (Employee)</td><td>{{ x_sso_employee }}</td></tr><tr><td>กองทุนสำรองเลี้ยงชีพ / Provident Fund (PVD)</td><td>{{ x_pvd_employee }}</td></tr><tr><td>ภาษีหัก ณ ที่จ่าย (ภ.ง.ด.1) / Withholding Tax (PND1)</td><td>{{ x_wht_pnd1 }}</td></tr><tr><td>รายการหักอื่น / Other Deductions</td><td>{{ x_other_deduction }}</td></tr><tr><td><strong>เงินได้สุทธิ / Net Pay (THB)</strong></td><td><strong>{{ x_net_pay }}</strong></td></tr></tbody></table><p>หมายเหตุ: เงินสมทบประกันสังคมส่วนนายจ้าง / Employer SSO Contribution: {{ x_sso_employer }} THB | สถานะ / Status: {{ x_state }}</p>"
+          "body_html": "<h1>สลิปเงินเดือน / Employee Payslip</h1><p><strong>{{ x_company_id.name }}</strong><br>เลขที่เอกสาร / Ref: {{ x_name }} | งวด / Period: {{ x_month }}/{{ x_year }} | วันที่จ่าย / Pay Date: {{ x_date | date }}</p><h3>ข้อมูลพนักงาน / Employee Details</h3><p>ชื่อ-สกุล / Employee: {{ x_employee_id.x_name }} ({{ x_employee_id.x_code }})<br>เลขประจำตัวผู้เสียภาษี / Tax ID: {{ x_employee_id.x_tax_id }} | เลขประกันสังคม / SSO No.: {{ x_employee_id.x_sso_no }}<br>บัญชีธนาคาร / Bank Account: {{ x_bank_name }} {{ x_bank_account }}</p><table><thead><tr><th>รายได้ / Earnings</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>เงินเดือนพื้นฐาน / Base Salary</td><td>{{ x_wage }}</td></tr><tr><td>ค่าตำแหน่ง/เบี้ยเลี้ยง / Allowance</td><td>{{ x_allowance }}</td></tr><tr><td>ค่าล่วงเวลา / Overtime</td><td>{{ x_overtime }}</td></tr><tr><td>โบนัส / Bonus</td><td>{{ x_bonus }}</td></tr><tr><td><strong>รวมรายได้ / Gross Pay</strong></td><td><strong>{{ x_gross_pay }}</strong></td></tr></tbody></table><table><thead><tr><th>รายการหัก / Deductions</th><th>จำนวนเงิน (บาท / THB)</th></tr></thead><tbody><tr><td>ประกันสังคม (ส่วนลูกจ้าง) / Social Security (Employee)</td><td>{{ x_sso_employee }}</td></tr><tr><td>กองทุนสำรองเลี้ยงชีพ / Provident Fund (PVD)</td><td>{{ x_pvd_employee }}</td></tr><tr><td>ภาษีหัก ณ ที่จ่าย (ภ.ง.ด.1) / Withholding Tax (PND1)</td><td>{{ x_wht_pnd1 }}</td></tr><tr><td>รายการหักอื่น / Other Deductions</td><td>{{ x_other_deduction }}</td></tr><tr><td><strong>เงินได้สุทธิ / Net Pay (THB)</strong></td><td><strong>{{ x_net_pay }}</strong></td></tr></tbody></table><p>หมายเหตุ: เงินสมทบประกันสังคมส่วนนายจ้าง / Employer SSO Contribution: {{ x_sso_employer }} THB | สถานะ / Status: {{ x_state }}</p>",
+          "design_source": {
+            "version": 1,
+            "lang": "th_TH",
+            "tz": "Asia/Bangkok",
+            "pageLabel": "หน้า",
+            "pieces": {
+              "shop": { "label": "ข้อมูลบริษัท", "template": "<b>{{ x_company_id.name }}</b><br>[[text]]", "text": "{% if x_company_id.partner_id.street %}{{ x_company_id.partner_id.street }} {% endif %}{% if x_company_id.partner_id.street2 %}{{ x_company_id.partner_id.street2 }} {% endif %}{% if x_company_id.partner_id.city %}{{ x_company_id.partner_id.city }} {% endif %}{{ x_company_id.partner_id.zip }}{% if x_company_id.partner_id.phone %}<br>โทร {{ x_company_id.partner_id.phone }}{% endif %}{% if x_company_id.partner_id.vat %}<br>เลขประจำตัวผู้เสียภาษี {{ x_company_id.partner_id.vat }}{% endif %}", "textLabel": "ที่อยู่ เบอร์โทร และเลขผู้เสียภาษี", "example": "ชื่อบริษัท\nที่อยู่ เบอร์โทร และเลขผู้เสียภาษี" },
+              "title": { "label": "ชื่อเอกสาร", "required": true, "template": "<div class=\"rd-title\">[[text]]</div>{% if x_state == 'cancelled' %}<b>ยกเลิกแล้ว</b><br>{% elif x_state == 'draft' or x_state == 'computed' %}<b>ร่าง ยังไม่อนุมัติ</b><br>{% endif %}เลขที่ {{ x_name }}<br>งวดเดือน {{ x_month }}/{{ x_year + 543 }}<br>วันที่จ่าย {{ x_date | longdate }}", "text": "สลิปเงินเดือน", "textLabel": "ชื่อเอกสาร", "example": "สลิปเงินเดือน\nงวดเดือน 1/2569" },
+              "employee": { "label": "พนักงาน", "required": true, "template": "<b>{{ x_employee_id.x_name }}</b> ({{ x_employee_id.x_code }}){% if x_employee_id.x_tax_id %}<br>เลขประจำตัวผู้เสียภาษี {{ x_employee_id.x_tax_id }}{% endif %}{% if x_employee_id.x_sso_no %}<br>เลขประกันสังคม {{ x_employee_id.x_sso_no }}{% endif %}", "example": "ชื่อพนักงาน (รหัส)\nเลขประจำตัวผู้เสียภาษี" },
+              "bank": { "label": "บัญชีรับเงิน", "template": "<b>บัญชีรับเงิน</b><br>{{ x_bank_name }} {{ x_bank_account }}", "when": "x_bank_account", "example": "บัญชีรับเงิน\nธนาคารและเลขบัญชี" },
+              "earnings": { "label": "รายได้", "required": true, "template": "<table class=\"rd-kv\"><tbody><tr class=\"rd-head\"><td>รายได้</td><td>บาท</td></tr><tr><td>เงินเดือน</td><td>{{ x_wage | money(null) }}</td></tr><tr><td>ค่าตำแหน่ง/เบี้ยเลี้ยง</td><td>{{ x_allowance | money(null) }}</td></tr><tr><td>ค่าล่วงเวลา</td><td>{{ x_overtime | money(null) }}</td></tr><tr><td>โบนัส</td><td>{{ x_bonus | money(null) }}</td></tr><tr class=\"rd-total\"><td>รวมรายได้</td><td>{{ x_gross_pay | money(null) }}</td></tr></tbody></table>", "example": "รายได้\nรวมรายได้ 30,000.00" },
+              "deductions": { "label": "รายการหัก", "required": true, "template": "<table class=\"rd-kv\"><tbody><tr class=\"rd-head\"><td>รายการหัก</td><td>บาท</td></tr><tr><td>ประกันสังคม</td><td>{{ x_sso_employee | money(null) }}</td></tr><tr><td>กองทุนสำรองเลี้ยงชีพ</td><td>{{ x_pvd_employee | money(null) }}</td></tr><tr><td>ภาษีหัก ณ ที่จ่าย</td><td>{{ x_wht_pnd1 | money(null) }}</td></tr><tr><td>หักอื่น ๆ</td><td>{{ x_other_deduction | money(null) }}</td></tr><tr class=\"rd-total\"><td>รวมรายการหัก</td><td>{{ ((x_sso_employee or 0) + (x_pvd_employee or 0) + (x_wht_pnd1 or 0) + (x_other_deduction or 0)) | money(null) }}</td></tr></tbody></table>", "example": "รายการหัก\nรวมรายการหัก 1,500.00" },
+              "net": { "label": "เงินได้สุทธิ", "required": true, "template": "เงินได้สุทธิ<div class=\"rd-amount\">{{ x_net_pay | money(null) }} บาท</div>", "example": "เงินได้สุทธิ\n28,500.00 บาท" },
+              "employer": { "label": "ประกันสังคมส่วนนายจ้าง", "template": "<small>ประกันสังคมส่วนที่นายจ้างสมทบ {{ x_sso_employer | money(null) }} บาท</small>", "when": "x_sso_employer", "example": "ประกันสังคมส่วนที่นายจ้างสมทบ 750.00 บาท" },
+              "sign": { "label": "ช่องเซ็น", "template": "<table class=\"rd-sign\"><tbody><tr><td><div>ผู้จ่ายเงิน</div></td><td><div>ผู้รับเงิน</div></td></tr></tbody></table>", "example": "ผู้จ่ายเงิน ....................  ผู้รับเงิน ...................." }
+            },
+            "default": {
+              "version": 1,
+              "size": "A4",
+              "style": "plain",
+              "color": "#1d5fd1",
+              "logo": null,
+              "page": "C",
+              "bands": {
+                "ph": [ [ { "key": "logo", "align": "L" }, { "key": "shop", "align": "L" }, { "key": "title", "align": "R" } ] ],
+                "head": [ [ { "key": "employee", "align": "L" }, { "key": "bank", "align": "L", "hide": true } ], [ { "key": "earnings", "align": "L" }, { "key": "deductions", "align": "L" } ] ],
+                "sum": [ [ { "key": "employer", "align": "L", "hide": true }, { "key": "net", "align": "R" } ], [ { "key": "sign", "align": "L" } ] ]
+              },
+              "columns": []
+            }
+          }
         }
       }
     },

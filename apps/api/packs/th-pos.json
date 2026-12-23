@@ -1,6 +1,6 @@
 {
   "name": "th_pos",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "freshFrom": "1.0.0",
   "title": "Thailand Point of Sale (POS)",
   "description": "Offline-capable Point of Sale with registers, sessions, orders, Thai Abbreviated Tax Invoices (ABB), and automatic GL posting.",
@@ -1220,7 +1220,42 @@
         "values": {
           "name": "ใบกำกับภาษีอย่างย่อ / ABB Tax Invoice",
           "model_name": "x_pos_order",
-          "body_html": "<h1>ใบกำกับภาษีอย่างย่อ / ABB Tax Invoice</h1>{% if x_state != 'posted' %}<p><strong>ร่าง ยังไม่ใช่เอกสารภาษี / DRAFT, not a tax document</strong></p>{% endif %}<p><strong>{{ x_company_id.name }}</strong><br>เลขประจำตัวผู้เสียภาษีอากร / Tax ID: {{ x_company_id.partner_id.vat }}</p><p>เลขที่ใบเสร็จ / ABB No.: <strong>{{ x_name }}</strong><br>วันที่ / Date: {{ x_date | date }}<br>วิธีชำระเงิน / Payment Method: {{ x_payment_method }}</p><table><thead><tr><th>รายการ / Item</th><th>จำนวน / Qty</th><th>ราคาต่อหน่วย / Unit Price</th><th>รวม / Subtotal</th></tr></thead><tbody>{% for line in x_line_ids %}<tr><td>{{ line.x_description or line.x_product_id.x_name }}</td><td>{{ line.x_qty }}</td><td>{{ line.x_unit_price }}</td><td>{{ line.x_subtotal }}</td></tr>{% endfor %}</tbody></table><table><tr><td>มูลค่าสินค้าก่อนภาษี / Subtotal</td><td>{{ x_subtotal }}</td></tr><tr><td>ภาษีมูลค่าเพิ่ม 7% / VAT 7%</td><td>{{ x_vat_amount }}</td></tr><tr><td><strong>รวมสุทธิ / Grand Total (THB)</strong></td><td><strong>{{ x_total_amount }}</strong></td></tr><tr><td>รับเงิน / Paid</td><td>{{ x_paid_amount }}</td></tr><tr><td>เงินทอน / Change</td><td>{{ x_change_amount }}</td></tr></table><p><strong>VAT INCLUDED / ราคารวมภาษีมูลค่าเพิ่มแล้ว</strong></p>"
+          "body_html": "<h1>ใบกำกับภาษีอย่างย่อ / ABB Tax Invoice</h1>{% if x_state != 'posted' %}<p><strong>ร่าง ยังไม่ใช่เอกสารภาษี / DRAFT, not a tax document</strong></p>{% endif %}<p><strong>{{ x_company_id.name }}</strong><br>เลขประจำตัวผู้เสียภาษีอากร / Tax ID: {{ x_company_id.partner_id.vat }}</p><p>เลขที่ใบเสร็จ / ABB No.: <strong>{{ x_name }}</strong><br>วันที่ / Date: {{ x_date | date }}<br>วิธีชำระเงิน / Payment Method: {{ x_payment_method }}</p><table><thead><tr><th>รายการ / Item</th><th>จำนวน / Qty</th><th>ราคาต่อหน่วย / Unit Price</th><th>รวม / Subtotal</th></tr></thead><tbody>{% for line in x_line_ids %}<tr><td>{{ line.x_description or line.x_product_id.x_name }}</td><td>{{ line.x_qty }}</td><td>{{ line.x_unit_price }}</td><td>{{ line.x_subtotal }}</td></tr>{% endfor %}</tbody></table><table><tr><td>มูลค่าสินค้าก่อนภาษี / Subtotal</td><td>{{ x_subtotal }}</td></tr><tr><td>ภาษีมูลค่าเพิ่ม 7% / VAT 7%</td><td>{{ x_vat_amount }}</td></tr><tr><td><strong>รวมสุทธิ / Grand Total (THB)</strong></td><td><strong>{{ x_total_amount }}</strong></td></tr><tr><td>รับเงิน / Paid</td><td>{{ x_paid_amount }}</td></tr><tr><td>เงินทอน / Change</td><td>{{ x_change_amount }}</td></tr></table><p><strong>VAT INCLUDED / ราคารวมภาษีมูลค่าเพิ่มแล้ว</strong></p>",
+          "design_source": {
+            "version": 1,
+            "lang": "th_TH",
+            "tz": "Asia/Bangkok",
+            "pageLabel": "หน้า",
+            "lines": "x_line_ids",
+            "pieces": {
+              "shop": { "label": "ข้อมูลร้าน", "required": true, "template": "<b>{{ x_company_id.name }}</b><br>เลขประจำตัวผู้เสียภาษีอากร / Tax ID: {{ x_company_id.partner_id.vat }}<br>[[text]]", "text": "{% if x_company_id.partner_id.street %}{{ x_company_id.partner_id.street }} {% endif %}{% if x_company_id.partner_id.street2 %}{{ x_company_id.partner_id.street2 }} {% endif %}{% if x_company_id.partner_id.city %}{{ x_company_id.partner_id.city }} {% endif %}{{ x_company_id.partner_id.zip }}{% if x_company_id.partner_id.phone %}<br>โทร {{ x_company_id.partner_id.phone }}{% endif %}", "textLabel": "ที่อยู่และเบอร์โทรร้าน", "example": "ชื่อร้านของคุณ\nเลขผู้เสียภาษี ที่อยู่ และเบอร์โทร" },
+              "title": { "label": "ชื่อเอกสาร เลขที่ วันที่", "required": true, "template": "<div class=\"rd-title\">ใบกำกับภาษีอย่างย่อ</div>ABB Tax Invoice<br>{% if x_state == 'cancelled' %}<b>ยกเลิกแล้ว ใช้เป็นเอกสารภาษีไม่ได้ / CANCELLED</b><br>{% elif x_state != 'posted' %}<b>ร่าง ยังไม่ใช่เอกสารภาษี / DRAFT, not a tax document</b><br>{% endif %}เลขที่ / No.: {{ x_name }}<br>วันที่ / Date: {{ x_date | longdate }}", "example": "ใบกำกับภาษีอย่างย่อ\nเลขที่ / No.: ตัวอย่าง-0001" },
+              "customer": { "label": "ลูกค้า", "template": "ลูกค้า: {{ x_partner_id.name }}", "when": "x_partner_id.id", "example": "ลูกค้า: ชื่อลูกค้า" },
+              "payment": { "label": "การชำระเงิน", "template": "ชำระด้วย: {% if x_payment_method == 'cash' %}เงินสด{% elif x_payment_method == 'promptpay' %}พร้อมเพย์{% elif x_payment_method == 'card' %}บัตร{% else %}-{% endif %}<br>รับเงิน {{ x_paid_amount | money(null) }}<br>เงินทอน {{ x_change_amount | money(null) }}", "example": "ชำระด้วย: เงินสด\nรับเงิน 200.00\nเงินทอน 93.00" },
+              "total": { "label": "ยอดรวม", "required": true, "template": "<table class=\"rd-kv\"><tbody><tr><td>มูลค่าก่อนภาษี</td><td>{{ x_subtotal | money(null) }}</td></tr><tr><td>ภาษีมูลค่าเพิ่ม / VAT</td><td>{{ x_vat_amount | money(null) }}</td></tr><tr class=\"rd-total\"><td>รวมสุทธิ (บาท)</td><td>{{ x_total_amount | money(null) }}</td></tr></tbody></table>", "example": "รวมสุทธิ (บาท) 107.00" },
+              "vat": { "label": "ข้อความรวมภาษีแล้ว", "required": true, "template": "<b>ยอดรวมสุทธิรวมภาษีมูลค่าเพิ่มแล้ว / VAT INCLUDED</b>", "example": "ยอดรวมสุทธิรวมภาษีมูลค่าเพิ่มแล้ว / VAT INCLUDED" }
+            },
+            "columns": {
+              "item": { "label": "รายการ", "required": true, "template": "{{ line.x_description or line.x_product_id.x_name }}", "example": "สินค้าตัวอย่าง" },
+              "qty": { "label": "จำนวน", "template": "{{ line.x_qty }}", "num": true, "example": "1" },
+              "price": { "label": "ราคาก่อนภาษี", "template": "{{ line.x_unit_price | money(null) }}", "num": true, "example": "100.00" },
+              "sum": { "label": "รวมก่อนภาษี", "required": true, "template": "{{ line.x_subtotal | money(null) }}", "num": true, "example": "100.00" }
+            },
+            "default": {
+              "version": 1,
+              "size": "A5",
+              "style": "plain",
+              "color": "#1d5fd1",
+              "logo": null,
+              "page": "C",
+              "bands": {
+                "ph": [ [ { "key": "logo", "align": "L" }, { "key": "shop", "align": "L" }, { "key": "title", "align": "R" } ] ],
+                "head": [ [ { "key": "customer", "align": "L", "hide": true } ] ],
+                "sum": [ [ { "key": "payment", "align": "L" }, { "key": "total", "align": "R" } ], [ { "key": "vat", "align": "C" } ], [ { "key": "note", "align": "C", "text": "ขอบคุณที่ใช้บริการ" } ] ]
+              },
+              "columns": [ { "key": "item", "label": "รายการ" }, { "key": "qty", "label": "จำนวน" }, { "key": "price", "label": "ราคาก่อนภาษี" }, { "key": "sum", "label": "รวมก่อนภาษี" } ]
+            }
+          }
         }
       }
     },

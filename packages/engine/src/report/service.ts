@@ -5,7 +5,7 @@ import { ExternalIdService } from '../services/external-ids.js';
 import { getAction } from '../ui-meta/views.js';
 import { parsePdfLayout, type PdfLayout } from './layout.js';
 import {
-  compileCatalog, compileDesign, designCss, designMargins, designPageFooter, designPieces, designQr, parseReportDesign, parseReportDesignSource,
+  compileCatalog, compileDesign, designCss, designMargins, designPageFooter, designPieces, designQr, parseReportDesign, parseReportDesignSource, usableDesign,
   DESIGN_CSS, DESIGN_CUT, DESIGN_REPEATABLE, type ReportDesign, type ReportDesignSource,
 } from './design.js';
 
@@ -30,7 +30,9 @@ export interface DesignSample {
   pageLabel: string;
   /** `html` holds [[text]] where the user's own text replaces `text` */
   pieces: { key: string; label: string; html: string; text: string; textLabel: string | null; empty: boolean; canHide: boolean; required: boolean; repeatable: boolean }[];
-  columns: { key: string; label: string; num: boolean }[];
+  columns: { key: string; label: string; num: boolean; required: boolean }[];
+  /** the documents this report is for, to offer the right ones to look at */
+  domain: Domain;
   rows: string[][];
   rowCount: number;
   qr: string | null;
@@ -84,8 +86,9 @@ export class ReportService {
     const registry = (this.env as EnvImpl).registry;
     const model = registry.models.get(report.model_name);
     if (!model?.table || model.def.transient) throw new ValidationError('Report model is unavailable');
-    if (report.design && report.design_source) {
-      return this.renderDesign(report.model_name, ids, parseReportDesign(report.design), parseReportDesignSource(report.design_source), format);
+    if (report.design_source) {
+      const source = parseReportDesignSource(report.design_source);
+      return this.renderDesign(report.model_name, ids, usableDesign(report.design, source) ?? source.default, source, format);
     }
     validateTemplate({ body_html: report.body_html });
 
@@ -136,7 +139,7 @@ export class ReportService {
   async previewDesign(reportId: number, recordId: number, design: unknown): Promise<RenderedReport> {
     if (!this.pdfRenderer) throw new ValidationError('PDF renderer is not configured');
     const { model, source } = await this.designable(reportId);
-    const [file] = await this.renderDesign(model, [recordId], parseReportDesign(design), source, 'pdf');
+    const [file] = await this.renderDesign(model, [recordId], parseReportDesign(design, source), source, 'pdf');
     if (!file) throw new ValidationError('Report output is unavailable');
     return file;
   }
@@ -147,14 +150,15 @@ export class ReportService {
     const env = this.designEnv(source);
     let id = recordId;
     if (id === undefined) {
-      const newest = async (domain: Domain) => (await env.model(model).search(domain, { limit: 1, order: 'id desc' })).ids[0];
-      id = (source.sampleDomain ? await newest(source.sampleDomain) : undefined) ?? await newest([]);
+      // without a suitable document the examples show, never another kind of document
+      [id] = (await env.model(model).search((source.sampleDomain ?? []) as Domain, { limit: 1, order: 'id desc' })).ids;
     }
     const pieces = designPieces(source);
     const columns = Object.entries(source.columns);
     const base = {
       name, current: design, default: source.default, pageLabel: source.pageLabel ?? 'Page', css: DESIGN_CSS,
-      columns: columns.map(([key, column]) => ({ key, label: column.label, num: column.num === true })),
+      columns: columns.map(([key, column]) => ({ key, label: column.label, num: column.num === true, required: column.required === true })),
+      domain: source.sampleDomain ?? [],
     };
     const describe = (parts: (key: string) => { html: string; text: string; empty: boolean }) => Object.entries(pieces).map(([key, piece]) => ({
       key, label: piece.label, ...parts(key), textLabel: piece.textLabel ?? null,
@@ -167,7 +171,7 @@ export class ReportService {
         pieces: describe((key) => (Object.hasOwn(source.pieces, key)
           ? { html: example(source.pieces[key]!.example), text: '', empty: false }
           : { html: pieces[key]!.template, text: '', empty: false })),
-        rows: [columns.map(([, column]) => example(column.example))], rowCount: 1,
+        rows: columns.length ? [columns.map(([, column]) => example(column.example))] : [], rowCount: columns.length ? 1 : 0,
       };
     }
     const [rendered] = await new MailTemplateService(env).renderInline(model, [id], {
@@ -177,7 +181,7 @@ export class ReportService {
     const parts = sanitizeHtml(rendered!.body_html, { allowImages: false }).split(DESIGN_CUT);
     const keys = Object.keys(pieces);
     const cells = parts.slice(keys.length * 3, -1);
-    const rowCount = Math.floor(cells.length / columns.length);
+    const rowCount = columns.length ? Math.floor(cells.length / columns.length) : 0;
     return {
       ...base, record: { id, name: String(record?.display_name ?? id) }, qr: designQr(rendered!.subject),
       pieces: describe((key) => {
@@ -194,9 +198,10 @@ export class ReportService {
     const [report] = await this.env.model('ir.actions.report').browse(reportId).read(['name', 'model_name', 'design_source', 'design']);
     if (!report) throw new AccessError('Report is unavailable');
     if (!report.design_source) throw new ValidationError('This report has no pieces to arrange');
+    const source = parseReportDesignSource(report.design_source);
     return {
-      model: String(report.model_name), name: String(report.name), source: parseReportDesignSource(report.design_source),
-      design: report.design ? parseReportDesign(report.design) : null,
+      model: String(report.model_name), name: String(report.name), source,
+      design: usableDesign(report.design, source),
     };
   }
 

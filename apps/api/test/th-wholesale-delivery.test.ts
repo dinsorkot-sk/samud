@@ -282,13 +282,14 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
 
     const [report] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']], { limit: 1 })).ids;
     const [file] = await new ReportService(su).render(report!, [id], 'html');
-    expect(file!.content).toContain('Delivery Bill');
+    expect(file!.content).toContain('ใบส่งของ');
     expect(file!.content).toContain('Pork Belly (stock)');
-    expect(file!.content).toContain(String(prep!.x_promptpay_payload));
+    expect(file!.content).toContain('rd-qr');
+    expect(file!.css).toContain('--rd-qr:url(');
     expect(file!.content).toContain('blue cooler');
   });
 
-  it('prints the arranged bill for every role that works with it, only after it is switched on', async () => {
+  it('prints the arranged bill for every role that works with it, and keeps the shop\'s own layout', async () => {
     const su = handle.env({ uid: 1 });
     const driver = await makeUser('wd.driver.bill', 'th_wholesale_delivery.driver');
     const [prep] = await su.model('x_prep_order').searchRead([['x_name', '=', 'PREP-BILL-1']], ['id', 'x_billed_date', 'x_promptpay_qr_ref', 'x_promptpay_payload']);
@@ -302,7 +303,6 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(before.columns.map((column) => column.key)).toEqual(['item', 'qty', 'kg', 'price', 'sum', 'note']);
     expect(before.qr).toBeTruthy();
 
-    await report.write({ design });
     try {
       const [file] = await new ReportService(driver).render(report.ids[0]!, [prep!.id as number], 'html');
       for (const part of ['ใบส่งของ', String(prep!.x_promptpay_qr_ref), 'ลูกค้า: Fresh Market Shop A', 'blue cooler', 'เครดิต', 'Pork Belly (stock)', '10.50', '1,575.00 บาท', 'ผู้รับของ', 'กรุณาตรวจสินค้า']) {
@@ -317,8 +317,10 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
       expect(old!.content).not.toContain(String(year));
       await su.model('x_prep_order').browse(prep!.id as number).write({ x_billed_date: prep!.x_billed_date });
       // an upgrade refreshes the catalog and keeps the shop's own layout
+      await report.write({ design: { ...design, color: '#112233' } });
       await packs.apply(handle, async () => handle.env({ uid: 1 }), await packs.load('th_wholesale_delivery'), { company: mainCompanyId });
-      expect((await report.read(['design']))[0]!.design).toMatchObject({ size: 'A4' });
+      expect((await report.read(['design']))[0]!.design).toMatchObject({ size: 'A4', color: '#112233' });
+      expect((await new ReportService(driver).render(report.ids[0]!, [prep!.id as number], 'html'))[0]!.css).toContain('--rd-c:#112233');
     } finally {
       await report.write({ design: null });
     }
@@ -331,22 +333,16 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     const id = await readyOrder('PREP-QR', await makeStockedProduct('Pork QR (stock)', 50), 10);
     await press(acct, id, 'bill');
     const report = su.model('ir.actions.report').browse((await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']])).ids[0]!);
-    const design = ((await report.read(['design_source']))[0]!.design_source as { default: Record<string, unknown> }).default;
     const due = async () => (await handle.env({ uid: driver.uid, companyIds: [mainCompanyId] }).model('x_prep_order').browse(id).read(['x_amount_due', 'x_billed_amount', 'x_promptpay_payload']))[0]!;
     const payload = String((await due()).x_promptpay_payload);
     expect(payload).toMatch(/^000201/);
     const qrShown = async () => {
-      const print = async () => (await new ReportService(handle.env({ uid: driver.uid, companyIds: [mainCompanyId] })).render(report.ids[0]!, [id], 'html'))[0]!;
-      const plain = (await print()).content.includes(payload);
-      await report.write({ design });
-      try {
-        const { content, css } = await print();
-        expect(content.includes('rd-qr')).toBe(Boolean(css?.includes('--rd-qr:url(')));
-        return [plain, content.includes('rd-qr')];
-      } finally { await report.write({ design: null }); }
+      const [file] = await new ReportService(handle.env({ uid: driver.uid, companyIds: [mainCompanyId] })).render(report.ids[0]!, [id], 'html');
+      expect(file!.content.includes('rd-qr')).toBe(Boolean(file!.css?.includes('--rd-qr:url(')));
+      return file!.content.includes('rd-qr');
     };
     expect(await due()).toMatchObject({ x_amount_due: 1500, x_billed_amount: 1500 });
-    expect(await qrShown()).toEqual([true, true]);
+    expect(await qrShown()).toBe(true);
 
     const [invoice] = await su.model('x_prep_order').browse(id).read(['x_invoice_id']);
     const [inv] = await su.model('x_sale_invoice').browse(idOf(invoice!.x_invoice_id)).read(['x_move_id']);
@@ -368,13 +364,11 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     };
     await pay(500);
     expect((await due()).x_amount_due).toBe(1000);
-    expect(await qrShown()).toEqual([false, false]);
-    expect((await new ReportService(su).render(report.ids[0]!, [id], 'html'))[0]!.content).toContain('Outstanding (THB): 1000');
-    await report.write({ design });
-    try { expect((await new ReportService(su).render(report.ids[0]!, [id], 'html'))[0]!.content).toContain('ยอดค้างชำระ 1,000.00 บาท'); } finally { await report.write({ design: null }); }
+    expect(await qrShown()).toBe(false);
+    expect((await new ReportService(su).render(report.ids[0]!, [id], 'html'))[0]!.content).toContain('ยอดค้างชำระ 1,000.00 บาท');
     await pay(1000);
     expect((await due()).x_amount_due).toBe(0);
-    expect(await qrShown()).toEqual([false, false]);
+    expect(await qrShown()).toBe(false);
   });
 
   it('bills an order of 45 products at different prices within the default limits', async () => {

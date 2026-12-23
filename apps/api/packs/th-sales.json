@@ -1,6 +1,6 @@
 {
   "name": "th_sales",
-  "version": "1.14.3",
+  "version": "1.14.4",
   "freshFrom": "1.5.0",
   "title": "Thailand Sales",
   "description": "Quotations, sales orders, order lines, stored totals, sequences, role-based access, and the sales delivery bridge to inventory (AVCO) and COGS GL.",
@@ -3729,7 +3729,47 @@
         "values": {
           "name": "Quotation / Sales Order",
           "model_name": "x_sale_order",
-          "body_html": "<h1>Quotation {{ x_name }}</h1><p>Customer: {{ x_partner_id }}</p><p>Status: {{ x_state }}</p><p>Untaxed: {{ x_amount_untaxed }}</p><p>VAT: {{ x_amount_tax }}</p><p>Total: {{ x_amount_total }}</p>"
+          "body_html": "<h1>Quotation {{ x_name }}</h1><p>Customer: {{ x_partner_id }}</p><p>Status: {{ x_state }}</p><p>Untaxed: {{ x_amount_untaxed }}</p><p>VAT: {{ x_amount_tax }}</p><p>Total: {{ x_amount_total }}</p>",
+          "design_source": {
+            "version": 1,
+            "lang": "th_TH",
+            "tz": "Asia/Bangkok",
+            "pageLabel": "หน้า",
+            "lines": "x_line_ids",
+            "pieces": {
+              "shop": { "label": "ข้อมูลร้าน", "template": "<b>{{ x_company_id.name }}</b><br>[[text]]", "text": "{% if x_company_id.partner_id.street %}{{ x_company_id.partner_id.street }} {% endif %}{% if x_company_id.partner_id.street2 %}{{ x_company_id.partner_id.street2 }} {% endif %}{% if x_company_id.partner_id.city %}{{ x_company_id.partner_id.city }} {% endif %}{{ x_company_id.partner_id.zip }}{% if x_company_id.partner_id.phone %}<br>โทร {{ x_company_id.partner_id.phone }}{% endif %}{% if x_company_id.partner_id.vat %}<br>เลขประจำตัวผู้เสียภาษี {{ x_company_id.partner_id.vat }}{% endif %}", "textLabel": "ที่อยู่ เบอร์โทร และเลขผู้เสียภาษีของร้าน", "example": "ชื่อร้านของคุณ\nที่อยู่ เบอร์โทร และเลขผู้เสียภาษี" },
+              "title": { "label": "ชื่อเอกสาร", "required": true, "template": "<div class=\"rd-title\">[[text]]</div>{% if x_state == 'cancel' %}<b>ยกเลิกแล้ว</b><br>{% endif %}เลขที่ {{ x_name }}{% if x_date %}<br>วันที่ {{ x_date | longdate }}{% endif %}", "text": "{% if x_state == 'sale' or x_state == 'done' %}ใบสั่งขาย{% else %}ใบเสนอราคา{% endif %}", "textLabel": "ชื่อเอกสาร", "example": "ใบเสนอราคา\nเลขที่ ตัวอย่าง-0001" },
+              "customer": { "label": "ลูกค้า", "required": true, "template": "<b>ลูกค้า: {{ x_partner_id.name }}</b><br>{% if x_partner_id.street %}{{ x_partner_id.street }} {% endif %}{% if x_partner_id.street2 %}{{ x_partner_id.street2 }} {% endif %}{% if x_partner_id.city %}{{ x_partner_id.city }} {% endif %}{{ x_partner_id.zip }}{% if x_partner_id.phone %}<br>โทร {{ x_partner_id.phone }}{% endif %}{% if x_partner_id.vat %}<br>เลขประจำตัวผู้เสียภาษี {{ x_partner_id.vat }}{% endif %}", "example": "ลูกค้า: ชื่อลูกค้า\nที่อยู่และเบอร์โทร" },
+              "seller": { "label": "พนักงานขาย", "template": "พนักงานขาย: {{ x_user_id.name }}", "when": "x_user_id.id", "example": "พนักงานขาย: ชื่อพนักงาน" },
+              "terms": { "label": "เงื่อนไข", "template": "<b>เงื่อนไข</b><div class=\"rd-text\">{{ x_note }}</div>", "when": "x_note", "example": "เงื่อนไข\nยืนราคา 30 วัน" },
+              "total": { "label": "ยอดรวม", "required": true, "template": "<table class=\"rd-kv\"><tbody><tr><td>รวมก่อนภาษี</td><td>{{ x_amount_untaxed | money(x_currency_id) }}</td></tr>{% if x_amount_tax %}<tr><td>ภาษีมูลค่าเพิ่ม</td><td>{{ x_amount_tax | money(x_currency_id) }}</td></tr>{% endif %}<tr class=\"rd-total\"><td>รวมทั้งสิ้น</td><td>{{ x_amount_total | money(x_currency_id) }}</td></tr></tbody></table>", "example": "รวมทั้งสิ้น 1,070.00" },
+              "signed": { "label": "ลายเซ็นออนไลน์", "template": "ลูกค้ายืนยันออนไลน์แล้ว: {{ x_signed_by }}{% if x_signed_at %} ({{ x_signed_at | longdate }}){% endif %}", "when": "x_signed_by", "example": "ลูกค้ายืนยันออนไลน์แล้ว: ชื่อลูกค้า" },
+              "sign": { "label": "ช่องเซ็น", "template": "<table class=\"rd-sign\"><tbody><tr><td><div>ผู้เสนอราคา</div></td><td><div>ผู้อนุมัติซื้อ</div></td></tr></tbody></table>", "example": "ผู้เสนอราคา ....................  ผู้อนุมัติซื้อ ...................." }
+            },
+            "columns": {
+              "item": { "label": "รายการ", "required": true, "template": "{{ line.x_name or line.x_product_id.x_name }}", "example": "สินค้าตัวอย่าง" },
+              "qty": { "label": "จำนวน", "template": "{{ line.x_qty }} {{ line.x_uom_id.x_name }}", "num": true, "example": "10 ชิ้น" },
+              "price": { "label": "ราคาต่อหน่วย", "template": "{{ line.x_price_unit | money(null) }}", "num": true, "example": "100.00" },
+              "discount": { "label": "ส่วนลด", "template": "{% if line.x_discount %}{{ line.x_discount }}%{% else %}-{% endif %}", "num": true, "example": "-" },
+              "sum": { "label": "รวมก่อนภาษี", "required": true, "template": "{{ line.x_price_subtotal | money(null) }}", "num": true, "example": "1,000.00" },
+              "tax": { "label": "ภาษี", "template": "{{ line.x_price_tax | money(null) }}", "num": true, "example": "70.00" },
+              "gross": { "label": "รวมภาษี", "template": "{{ line.x_price_total | money(null) }}", "num": true, "example": "1,070.00" }
+            },
+            "default": {
+              "version": 1,
+              "size": "A4",
+              "style": "plain",
+              "color": "#1d5fd1",
+              "logo": null,
+              "page": "C",
+              "bands": {
+                "ph": [ [ { "key": "logo", "align": "L" }, { "key": "shop", "align": "L" }, { "key": "title", "align": "R" } ] ],
+                "head": [ [ { "key": "customer", "align": "L" }, { "key": "seller", "align": "R", "hide": true } ] ],
+                "sum": [ [ { "key": "terms", "align": "L", "hide": true }, { "key": "total", "align": "R" } ], [ { "key": "signed", "align": "L", "hide": true } ], [ { "key": "sign", "align": "L" } ] ]
+              },
+              "columns": [ { "key": "item", "label": "รายการ" }, { "key": "qty", "label": "จำนวน" }, { "key": "price", "label": "ราคาต่อหน่วย" }, { "key": "discount", "label": "ส่วนลด" }, { "key": "sum", "label": "รวมก่อนภาษี" } ]
+            }
+          }
         }
       }
     },

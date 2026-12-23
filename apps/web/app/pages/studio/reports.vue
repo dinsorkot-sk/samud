@@ -66,6 +66,7 @@ interface RenderedHtmlItem {
   format: 'html';
   contentType: string;
   content: string;
+  css?: string;
 }
 
 const PAPER_SIZES: Array<{ label: string; value: PaperSize }> = [
@@ -411,7 +412,9 @@ function snippetForField(field: { name: string; type: string }): string {
   return `{{ ${field.name} }}`;
 }
 
-function buildPreviewDocument(bodyHtml: string): string {
+function buildPreviewDocument(bodyHtml: string, css?: string): string {
+  // an arranged layout brings its own look, and has no separate header and footer
+  if (css) return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:16px;background:#fff}${css}</style></head><body>${bodyHtml}</body></html>`;
   const headerBlock = formHeaderHtml.value.trim()
     ? `<header style="font-size:11px;color:#475569;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:12px;">${formHeaderHtml.value}</header>`
     : '';
@@ -446,7 +449,7 @@ async function handlePreviewHtml(): Promise<void> {
       previewError.value = 'No preview output returned.';
       return;
     }
-    previewHtml.value = buildPreviewDocument(rendered.content);
+    previewHtml.value = buildPreviewDocument(rendered.content, rendered.css);
   } catch (err: unknown) {
     previewError.value = err instanceof ApiError ? err.message : 'Unable to render HTML preview.';
   } finally {
@@ -671,7 +674,7 @@ async function confirmDelete(): Promise<void> {
         :description="saveError"
       />
       <UAlert
-        v-if="reports.find((report) => report.id === editingId)?.design"
+        v-if="reports.find((report) => report.id === editingId)?.design_source"
         color="warning"
         variant="subtle"
         icon="i-lucide-layout-template"

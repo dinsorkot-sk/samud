@@ -8,7 +8,7 @@ import { validateTemplate } from '../mail/template.js';
  *
  * `design_source` (shipped by a pack or module) is the catalog: which ready-made pieces and columns
  * a document offers and how each one is rendered. `design` is the layout an administrator arranged
- * from that catalog. A layout never contains template code: its texts are always escaped, so it only
+ * from that catalog; without one the document prints with the `default` layout of the catalog. A layout never contains template code: its texts are always escaped, so it only
  * can show what the catalog offers. Upgrades replace the catalog and leave the layout alone, so a
  * layout that names a piece the catalog no longer has skips that piece instead of failing.
  *
@@ -58,15 +58,18 @@ export interface DesignPiece {
   example?: string;
   required?: boolean;
 }
-export interface DesignSourceColumn { label: string; template: string; num?: boolean; example?: string }
+/** `required` columns and pieces cannot be taken off in the designer, for what the law asks of a document. */
+export interface DesignSourceColumn { label: string; template: string; num?: boolean; example?: string; required?: boolean }
 export interface ReportDesignSource {
   version: 1;
   lang?: string;
   tz?: string;
   /** word before the page number */
   pageLabel?: string;
-  /** field path of the item lines; column templates use the loop variable `line` */
-  lines: string;
+  /** field path of the item lines; column templates use the loop variable `line`. Left out: a document without an item table */
+  lines?: string;
+  /** NX-Expr: print only the lines it holds for, e.g. `line.x_is_base` */
+  lineWhen?: string;
   pieces: Record<string, DesignPiece>;
   columns: Record<string, DesignSourceColumn>;
   /** `payload` is an NX-Expr giving the text to encode */
@@ -166,8 +169,27 @@ function parseBox(value: unknown, size: ReportDesign['size']): DesignBox {
   return box;
 }
 
-/** Check and normalize a layout. Piece and column names are not checked against a catalog. */
-export function parseReportDesign(value: unknown): ReportDesign {
+/** What a layout must have for this catalog but does not, or null when it is complete. */
+export function missingInDesign(design: ReportDesign, source: Pick<ReportDesignSource, 'lines' | 'pieces' | 'columns'>): string | null {
+  if (source.lines && !design.columns.length) return 'the table needs at least one column';
+  const used = new Set(Object.values(design.bands).flat(2).map((block) => block.key));
+  const shown = new Set(design.columns.map((column) => column.key));
+  const lost = Object.entries(source.pieces).find(([name, piece]) => piece.required && !used.has(name))
+    ?? Object.entries(source.columns).find(([name, column]) => column.required && !shown.has(name));
+  return lost ? `'${lost[1].label}' cannot be left out` : null;
+}
+
+/**
+ * A stored layout when it is complete for this catalog, else the standard one, so that a document
+ * never prints without a required part, also after an upgrade that adds one.
+ */
+export function usableDesign(value: unknown, source: ReportDesignSource): ReportDesign | null {
+  const design = value ? parseReportDesign(value) : null;
+  return design && !missingInDesign(design, source) ? design : null;
+}
+
+/** Check and normalize a layout. Piece and column names are not checked; pass the catalog to check that nothing is missing. */
+export function parseReportDesign(value: unknown, source?: Pick<ReportDesignSource, 'lines' | 'pieces' | 'columns'>): ReportDesign {
   const raw = object(value, 'layout', ['version', 'size', 'style', 'color', 'logo', 'page', 'mode', 'heights', 'bands', 'columns']);
   if (raw.version !== 1) fail('unsupported version');
   const size = oneOf(raw.size, 'size', ['A4', 'A5'] as const);
@@ -201,7 +223,6 @@ export function parseReportDesign(value: unknown): ReportDesign {
       ...(column.width === undefined ? {} : { width: decimal(column.width, 'column width', 1, 100) }),
     };
   });
-  if (!columns.length) fail('the table needs at least one column');
   if (new Set(columns.map((column) => column.key)).size !== columns.length) fail('a column can be used once');
   if (typeof raw.color !== 'string' || !COLOR.test(raw.color)) fail('color must look like #1d5fd1');
   let heights: ReportDesign['heights'];
@@ -212,7 +233,7 @@ export function parseReportDesign(value: unknown): ReportDesign {
       decimal(given[band], `height of ${band}`, 0, MAX_BAND_MM[size]), ...bands[band].flat().map(({ box }) => Math.round((box!.y + box!.h) * 10) / 10),
     )])) as Record<DesignBand, number>;
   }
-  return {
+  const design: ReportDesign = {
     version: 1,
     size,
     style: oneOf(raw.style, 'style', ['plain', 'grid'] as const),
@@ -223,6 +244,9 @@ export function parseReportDesign(value: unknown): ReportDesign {
     bands,
     columns,
   };
+  const missing = source ? missingInDesign(design, source) : null;
+  if (missing) fail(missing);
+  return design;
 }
 
 function catalog(value: unknown, what: string): [string, unknown][] {
@@ -235,9 +259,10 @@ function catalog(value: unknown, what: string): [string, unknown][] {
 
 /** Check and normalize a catalog, including the syntax of every template in it. */
 export function parseReportDesignSource(value: unknown): ReportDesignSource {
-  const raw = object(value, 'catalog', ['version', 'lang', 'tz', 'pageLabel', 'lines', 'pieces', 'columns', 'qr', 'sampleDomain', 'default']);
+  const raw = object(value, 'catalog', ['version', 'lang', 'tz', 'pageLabel', 'lines', 'lineWhen', 'pieces', 'columns', 'qr', 'sampleDomain', 'default']);
   if (raw.version !== 1) fail('unsupported catalog version');
-  if (typeof raw.lines !== 'string' || !PATH.test(raw.lines)) fail('lines must be a field path');
+  if (raw.lines !== undefined && (typeof raw.lines !== 'string' || !PATH.test(raw.lines))) fail('lines must be a field path');
+  if (raw.lines === undefined && raw.lineWhen !== undefined) fail('lineWhen needs lines');
   const optional = (from: Record<string, unknown>, name: string, max: number) => (from[name] === undefined ? {} : { [name]: text(from[name], name, max) });
   const pieces = Object.fromEntries(catalog(raw.pieces, 'pieces').map(([name, item]): [string, DesignPiece] => {
     if (Object.hasOwn(BUILTIN, name) || name === 'qr') fail(`'${name}' is a built-in piece`);
@@ -250,29 +275,31 @@ export function parseReportDesignSource(value: unknown): ReportDesignSource {
       ...(piece.required ? { required: true } : {}),
     }];
   }));
-  const columns = Object.fromEntries(catalog(raw.columns, 'columns').map(([name, item]): [string, DesignSourceColumn] => {
-    const column = object(item, `column ${name}`, ['label', 'template', 'num', 'example']);
+  const columns = Object.fromEntries(catalog(raw.columns ?? {}, 'columns').map(([name, item]): [string, DesignSourceColumn] => {
+    const column = object(item, `column ${name}`, ['label', 'template', 'num', 'example', 'required']);
+    if (column.required !== undefined && typeof column.required !== 'boolean') fail('required must be true or false');
     if (column.num !== undefined && typeof column.num !== 'boolean') fail('num must be true or false');
     return [name, {
       label: text(column.label, 'label', MAX_LABEL, true),
       template: text(column.template, 'template', 5_000, true),
-      ...(column.num ? { num: true } : {}), ...optional(column, 'example', 200),
+      ...(column.num ? { num: true } : {}), ...optional(column, 'example', 200), ...(column.required ? { required: true } : {}),
     }];
   }));
-  if (!Object.keys(columns).length) fail('the catalog needs at least one column');
+  if (raw.lines !== undefined && !Object.keys(columns).length) fail('the catalog needs at least one column');
+  if (raw.lines === undefined && Object.keys(columns).length) fail('columns need lines');
   let qr: ReportDesignSource['qr'];
   if (raw.qr !== undefined) {
     const item = object(raw.qr, 'qr', ['payload', 'caption', 'example']);
     qr = { payload: text(item.payload, 'payload', 1_000, true), ...optional(item, 'caption', 1_000), ...optional(item, 'example', 500) };
   }
   if (raw.sampleDomain !== undefined && !Array.isArray(raw.sampleDomain)) fail('sampleDomain must be a list');
-  const standard = parseReportDesign(raw.default);
+  const standard = parseReportDesign(raw.default, { lines: raw.lines, pieces, columns });
   // the database does not keep the key order of json objects: show the catalog in the order of the default layout
   const ordered = <T>(items: Record<string, T>, used: string[]) => Object.fromEntries(
     [...new Set([...used, ...Object.keys(items)])].flatMap((name) => (Object.hasOwn(items, name) ? [[name, items[name]!]] : [])),
   ) as Record<string, T>;
   const source: ReportDesignSource = {
-    version: 1, lines: raw.lines,
+    version: 1, ...(raw.lines === undefined ? {} : { lines: raw.lines }), ...optional(raw, 'lineWhen', 1_000),
     pieces: ordered(pieces, DESIGN_BANDS.flatMap((band) => standard.bands[band].flat().map((block) => block.key))),
     columns: ordered(columns, standard.columns.map((column) => column.key)), ...(qr ? { qr } : {}),
     ...optional(raw, 'lang', 20), ...optional(raw, 'tz', 60), ...optional(raw, 'pageLabel', 40),
@@ -376,6 +403,12 @@ function freeClass(block: DesignBlock): string {
   return `rd-fb rd-${block.align}${block.frame ? ' rd-frame' : ''}${upright ? ' rd-up' : ''}`;
 }
 
+/** `row` once for every item line that belongs on the document. */
+function eachLine(source: ReportDesignSource, row: string): string {
+  if (!source.lines) return '';
+  return `{% for line in ${source.lines} %}${source.lineWhen ? `{% if ${source.lineWhen} %}${row}{% endif %}` : row}{% endfor %}`;
+}
+
 /** The template of a layout; its look comes from DESIGN_CSS and designCss(). */
 export function compileDesign(design: ReportDesign, source: ReportDesignSource): string {
   const pieces = designPieces(source);
@@ -405,7 +438,7 @@ export function compileDesign(design: ReportDesign, source: ReportDesignSource):
   const cls = (item: DesignSourceColumn) => (item.num ? ' class="rd-num"' : '');
   const items = columns.length
     ? `<table class="rd-items${fixed}"><thead><tr>${columns.map(({ column, item }) => `<th${cls(item)}>${literal(column.label)}</th>`).join('')}</tr></thead>` +
-      `<tbody>{% for line in ${source.lines} %}<tr>${columns.map(({ item }) => `<td${cls(item)}>${item.template}</td>`).join('')}</tr>{% endfor %}</tbody></table>`
+      `<tbody>${eachLine(source, `<tr>${columns.map(({ item }) => `<td${cls(item)}>${item.template}</td>`).join('')}</tr>`)}</tbody></table>`
     : '';
   const header = band('ph');
   // the outer table repeats its head on every page
@@ -421,7 +454,7 @@ export function compileCatalog(source: ReportDesignSource): string {
   const pieces = Object.values(designPieces(source)).flatMap((piece) => [
     piece.template, piece.text ?? '', piece.when ? `{% if ${piece.when} %}1{% endif %}` : '1',
   ]);
-  const lines = `{% for line in ${source.lines} %}${Object.values(source.columns).map((column) => column.template + DESIGN_CUT).join('')}{% endfor %}`;
+  const lines = eachLine(source, Object.values(source.columns).map((column) => column.template + DESIGN_CUT).join(''));
   return [...pieces, lines].join(DESIGN_CUT);
 }
 
@@ -471,6 +504,14 @@ export const DESIGN_CSS = [
   '.rd .rd-sign{margin-top:38px}',
   '.rd .rd-sign td{width:50%;text-align:center;padding:0 18px}',
   '.rd .rd-sign div{border-top:1px dotted #333;padding-top:3px}',
+  // amounts beside their names
+  '.rd .rd-L .rd-kv{width:96%}',
+  '.rd .rd-R .rd-kv{max-width:92mm;margin-left:auto}',
+  '.rd .rd-kv td{padding:2px 0;text-align:left;vertical-align:top}',
+  '.rd .rd-kv td+td{padding-left:12px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}',
+  '.rd .rd-kv .rd-head td{font-weight:700;border-bottom:2px solid var(--rd-c)}',
+  '.rd .rd-kv .rd-total td{font-weight:700;border-top:1px solid #8d98a9;padding-top:4px}',
+  '.rd .rd-text{white-space:pre-line}',
   '.rd .rd-items{margin:8px 0}',
   '.rd .rd-items th{text-align:left;font-weight:700;padding:6px 5px;border-bottom:2px solid var(--rd-c);vertical-align:bottom}',
   '.rd .rd-items td{padding:5px;border-bottom:1px solid #dfe4ec;vertical-align:top}',

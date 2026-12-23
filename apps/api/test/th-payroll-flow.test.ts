@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
+import { printHtml } from './report-print';
 
 interface GoldenFixture {
   label: string;
@@ -382,6 +383,13 @@ describe('th_payroll V08-T2 starter pack — Thai SSO, PND1/PND1Kor, GL posting,
       expect(slip?.x_bank_name, fx.label).toBe(fx.bankName);
       expect(slip?.x_bank_account, fx.label).toBe(fx.bankAccount);
     }
+
+    // The payslip has no item table and shows every amount
+    const paper = await printHtml(payrollUserA, [['model_name', '=', 'x_payslip']], slipIds[2]!, 'payslip');
+    const { gross, ssoEmp, whtPnd1, netPay } = GOLDEN_FIXTURES[2]!.expected;
+    for (const amount of [gross, ssoEmp, whtPnd1, netPay]) expect(paper).toContain(amount.toLocaleString('en-US', { minimumFractionDigits: 2 }));
+    for (const text of [GOLDEN_FIXTURES[2]!.name, 'งวดเดือน 3/2569', '31 มี.ค. 2569', 'ร่าง ยังไม่อนุมัติ']) expect(paper).toContain(text);
+    expect(paper).not.toContain('<table class="rd-items');
 
     // RBAC: Non-manager (payrollUserA) CANNOT post payslips (neither via ButtonService nor ServerActionService)
     await expect(new ButtonService(payrollUserA).execute('x_payslip', [slipIds[2]!], {

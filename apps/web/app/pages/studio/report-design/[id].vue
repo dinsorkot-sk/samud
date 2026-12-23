@@ -19,7 +19,8 @@ interface Sample {
   default: ReportDesign;
   pageLabel: string;
   pieces: Piece[];
-  columns: { key: string; label: string; num: boolean }[];
+  columns: { key: string; label: string; num: boolean; required: boolean }[];
+  domain: unknown[];
   rows: string[][];
   rowCount: number;
   qr: string | null;
@@ -152,7 +153,7 @@ async function load(): Promise<void> {
     const edit = (value: ReportDesign) => toEditor(value, loaded.pieces.map((piece) => piece.key), loaded.columns.map((item) => item.key));
     design.value = edit(loaded.current ?? loaded.default);
     savedJson.value = loaded.current ? JSON.stringify(fromEditor(design.value)) : null;
-    // while the original form is in use, only an untouched standard layout may be left without a warning
+    // without a layout of its own the document prints with the standard one
     startJson.value = JSON.stringify(fromEditor(edit(loaded.default)));
     const report = await api.post<{ records: { model_name: string }[] }>('/model/ir.actions.report/search_read', {
       domain: [['id', '=', reportId]], fields: ['model_name'],
@@ -160,7 +161,7 @@ async function load(): Promise<void> {
     const model = report.records[0]?.model_name;
     if (model) {
       const found = await api.post<{ records: { id: number; display_name?: string }[] }>(`/model/${encodeURIComponent(model)}/search_read`, {
-        domain: [], fields: ['id', 'display_name'], limit: 50, order: 'id desc',
+        domain: loaded.domain, fields: ['id', 'display_name'], limit: 50, order: 'id desc',
       });
       records.value = found.records;
     }
@@ -231,11 +232,14 @@ function addColumn(key: string): void {
   selected.value = { column: key };
 }
 
+/** The table keeps at least one column, and the ones the document must have. */
+const columnStays = computed(() => design.value!.columns.length < 2 || columns.value.get(column.value?.key ?? '')?.required === true);
+
 function removeSelected(): void {
   const item = block.value;
   if (item && pieces.value.get(item.key)?.required) return;
   if (item) change((value) => removeBlock(value, item.id));
-  else if (column.value && design.value!.columns.length > 1) {
+  else if (column.value && !columnStays.value) {
     const key = column.value.key;
     change((value) => { value.columns = value.columns.filter((entry) => entry.key !== key); });
   } else return;
@@ -704,6 +708,11 @@ async function save(value: ReportDesign | null): Promise<void> {
   try {
     await api.post('/model/ir.actions.report/write', { ids: [reportId], values: { design: value } });
     savedJson.value = value ? JSON.stringify(value) : null;
+    if (!value) {
+      const { pieces: known, columns: cols, default: standard } = sample.value!;
+      selected.value = null;
+      change(() => { design.value = toEditor(standard, known.map((piece) => piece.key), cols.map((item) => item.key)); });
+    }
     toast.add({ title: t(value ? 'reportDesign.saved' : 'reportDesign.oldRestored'), color: 'success' });
   } catch (err: unknown) {
     toast.add({ title: message(err), color: 'error' });
@@ -807,7 +816,7 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
         <UButton icon="i-lucide-undo-2" color="neutral" variant="outline" :aria-label="t('reportDesign.undo')" :label="t('reportDesign.undo')" :ui="{ label: 'hidden sm:block' }" :disabled="!history.length" @click="undo" />
         <UButton color="neutral" variant="outline" :label="t('reportDesign.reset')" @click="reset" />
         <UButton icon="i-lucide-eye" color="neutral" variant="outline" :label="t('reportDesign.preview')" :loading="previewing" :disabled="recordId === undefined" data-testid="design-preview" @click="preview" />
-        <UButton icon="i-lucide-check" :label="t('reportDesign.use')" :loading="saving" :disabled="active && !dirty" data-testid="design-save" @click="save(fromEditor(design))" />
+        <UButton icon="i-lucide-check" :label="t('reportDesign.use')" :loading="saving" :disabled="!dirty" data-testid="design-save" @click="save(fromEditor(design))" />
       </template>
     </div>
 
@@ -888,7 +897,7 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
             @click.self="select(null)"
           >
             <template v-for="band in DESIGN_BANDS" :key="band">
-              <div v-if="band === 'sum'" data-items class="design-items" @click.self="select(null)">
+              <div v-if="band === 'sum' && sample.columns.length" data-items class="design-items" @click.self="select(null)">
                 <table class="rd-items" :class="{ 'rd-fixed': widths }">
                   <thead>
                     <tr>
@@ -1078,7 +1087,8 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-left" :label="t('reportDesign.toLeft')" @click="shiftColumn(-1)" />
             <UButton class="flex-1 justify-center" size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-right" :label="t('reportDesign.toRight')" @click="shiftColumn(1)" />
           </div>
-          <UButton size="sm" color="error" variant="soft" icon="i-lucide-trash-2" :label="t('reportDesign.remove')" :disabled="design.columns.length < 2" @click="removeSelected" />
+          <p v-if="columns.get(column.key)?.required" class="text-sm text-muted">{{ t('reportDesign.required') }}</p>
+          <UButton v-else size="sm" color="error" variant="soft" icon="i-lucide-trash-2" :label="t('reportDesign.remove')" :disabled="columnStays" @click="removeSelected" />
         </section>
         <p v-else class="text-sm text-muted">{{ t(free ? 'reportDesign.freeHint' : 'reportDesign.selectHint') }}</p>
 
@@ -1113,7 +1123,7 @@ const pageOptions = computed(() => [{ value: 'off' as const, label: t('reportDes
               @change="(event: Event) => change((value) => { value.color = (event.target as HTMLInputElement).value.toLowerCase(); })"
             >
           </div>
-          <div class="flex gap-1" role="group" :aria-label="t('reportDesign.table')">
+          <div v-if="sample.columns.length" class="flex gap-1" role="group" :aria-label="t('reportDesign.table')">
             <UButton v-for="style in (['plain', 'grid'] as const)" :key="style" class="flex-1 justify-center" size="sm" color="neutral" :variant="design.style === style ? 'solid' : 'outline'" :aria-pressed="design.style === style" :label="t(style === 'plain' ? 'reportDesign.plain' : 'reportDesign.grid')" @click="change((value) => { value.style = style; })" />
           </div>
           <div class="flex gap-1" role="group" :aria-label="t('reportDesign.paper')">

@@ -32,6 +32,7 @@ async function validateReports(records: Recordset): Promise<void> {
     }
     parsePdfLayout(row.paper_format);
     if (row.design_source) parseReportDesignSource(row.design_source);
+    // not checked against the pieces: an upgrade that adds a required one must not fail on a stored layout
     if (row.design) parseReportDesign(row.design);
   }
 }

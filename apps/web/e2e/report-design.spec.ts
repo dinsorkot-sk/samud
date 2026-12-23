@@ -106,10 +106,13 @@ test.describe('Report designer', () => {
     await page.reload();
     await waitForHydration(page);
     await expect(page.locator('[data-piece="note"]')).toHaveText('Thank you <b>');
-    await page.getByRole('button', { name: /กลับไปใช้แบบเดิม|original form/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /กลับไปใช้แบบเดิม|original form/ }).click();
+    await page.getByRole('button', { name: /กลับไปใช้แบบมาตรฐาน|standard layout/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /กลับไปใช้แบบมาตรฐาน|standard layout/ }).click();
     await expect.poll(stored).toBeNull();
-    // the arranged layout is only on this page now, so leaving asks first
+    await expect(page.locator('[data-piece="note"]')).toHaveCount(0);
+    await expect(page.getByTestId('design-save')).toBeDisabled();
+    // undo brings the arranged layout back, only on this page, so leaving asks first
+    await page.getByRole('button', { name: /ย้อนกลับ|Undo/ }).click();
     page.once('dialog', (dialog) => dialog.dismiss());
     await page.getByRole('link', { name: /กลับไปหน้ารายงาน|Back to reports/ }).click();
     await expect(page.locator('[data-piece="note"]')).toHaveText('Thank you <b>');

@@ -8,6 +8,7 @@ import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { ReportPdfService } from '../src/engine/report-pdf.service';
+import { printHtml } from './report-print';
 
 const TENANT = 'salesflow';
 const GUARD_TENANT = 'salesguard';
@@ -148,6 +149,10 @@ describe('th_sales V06-T2 E2E sales flow', { timeout: 60_000 }, () => {
       args: [[orderId]],
     }, adminToken);
     expect(pdfRes.status).toBe(200);
+
+    const quotation = await printHtml(salesEnv, [['id', '=', reportId!]], orderId, 'quotation');
+    for (const text of ['ใบเสนอราคา', 'QT-2026-001', 'Siam Buyer Co.', 'Thai Silk Scarf', '2 Unit', '2,000.00', '140.00', '2,140.00']) expect(quotation).toContain(text);
+    expect(quotation).not.toContain('ใบสั่งขาย');
   });
 
   it('validates portal link permissions and executes single-use portal sign/accept', async () => {
@@ -349,6 +354,7 @@ describe('th_sales V06-T2 E2E sales flow', { timeout: 60_000 }, () => {
     await new ServerActionService(salesEnv).run('th_sales.create_invoice', { model: 'x_sale_order', ids: [soDraftInvId!] });
     await new ServerActionService(salesEnv).run('th_sales.cancel', { model: 'x_sale_order', ids: [soDraftInvId!] });
     expect((await salesEnv.model('x_sale_order').browse(soDraftInvId!).read(['x_state']))[0]?.x_state).toBe('cancel');
+    expect(await printHtml(salesEnv, [['model_name', '=', 'x_sale_order'], ['name', '=', 'Quotation / Sales Order']], soDraftInvId!)).toContain('ยกเลิกแล้ว');
     // The draft invoice of a cancelled order cannot be posted: no revenue and no invoice number for it
     const [cancelledSo] = await salesEnv.model('x_sale_order').browse(soDraftInvId!).read(['x_invoice_id']);
     const orphanInvId = oneId(cancelledSo?.x_invoice_id);

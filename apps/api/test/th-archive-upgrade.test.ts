@@ -123,8 +123,8 @@ describe('upgrade from the packs before the archive flag (#52)', { timeout: 300_
     const sales = await fx.packs.load('th_sales');
     const purchasing = await fx.packs.load('th_purchasing');
     const upgraded = [await apply(product), await apply(sales), await apply(purchasing)];
-    expect(upgraded.map((r) => [r.pack, r.version])).toEqual([['th_product', '1.1.0'], ['th_sales', '1.14.3'], ['th_purchasing', '1.6.2']]);
-    expect(await installed()).toEqual({ th_product: '1.1.0', th_sales: '1.14.3', th_purchasing: '1.6.2' });
+    expect(upgraded.map((r) => [r.pack, r.version])).toEqual([['th_product', '1.1.0'], ['th_sales', '1.14.4'], ['th_purchasing', '1.6.2']]);
+    expect(await installed()).toEqual({ th_product: '1.1.0', th_sales: '1.14.4', th_purchasing: '1.6.2' });
     await expectState();
 
     // a user archives the unit that the line uses, and it keeps working for the line
@@ -140,9 +140,9 @@ describe('upgrade from the packs before the archive flag (#52)', { timeout: 300_
     const revisionsBefore = await revisions();
     const again = [await apply(product), await apply(sales), await apply(purchasing)];
     const none = { models: 0, fields: 0, records: 0, menus: 0, views: 0 };
-    expect(again.map((r) => [r.pack, r.version, r.created])).toEqual([['th_product', '1.1.0', none], ['th_sales', '1.14.3', none], ['th_purchasing', '1.6.2', none]]);
+    expect(again.map((r) => [r.pack, r.version, r.created])).toEqual([['th_product', '1.1.0', none], ['th_sales', '1.14.4', none], ['th_purchasing', '1.6.2', none]]);
     expect(await revisions()).toEqual(revisionsBefore); // a second apply writes no metadata revision
-    expect(await installed()).toEqual({ th_product: '1.1.0', th_sales: '1.14.3', th_purchasing: '1.6.2' });
+    expect(await installed()).toEqual({ th_product: '1.1.0', th_sales: '1.14.4', th_purchasing: '1.6.2' });
     await expectState();
     await su().model('x_product_template').browse(ids.template!).write({ x_active: false });
     await apply(product);

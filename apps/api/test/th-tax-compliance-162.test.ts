@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
 import { ReportPdfService } from '../src/engine/report-pdf.service';
+import { printHtml } from './report-print';
 
 // Issue #162: Thai tax compliance gaps (Revenue Code s.86 para 3, s.86/4, s.86/9, s.86/10, s.82/9).
 const TENANT = `tax162_${Date.now().toString(36)}`;
@@ -95,12 +96,7 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
   };
   const post = (id: number) => new ButtonService(acct).execute('x_move', [id], { action: 'th_accounting.move_post' });
   const read = async (id: number, fields: string[]) => (await su.model('x_move').browse(id).read(fields))[0]!;
-  const html = async (name: string, id: number) => {
-    const [reportId] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_move'], ['name', '=', name]], { limit: 1 })).ids;
-    expect(reportId).toBeGreaterThan(0);
-    const [file] = await new ReportService(acct).render(reportId!, [id], 'html');
-    return file!.content;
-  };
+  const html = (name: string, id: number, file?: string) => printHtml(acct, [['model_name', '=', 'x_move'], ['name', '=', name]], id, file);
 
   it('item 2: validates 13-digit Thai tax IDs with the check digit, and 5-digit branch codes', async () => {
     await expect(quiet(acct.model('res.partner').create({ name: 'Bad', vat: '0105551234568' }))).rejects.toThrow(/TAXID-INVALID/);
@@ -145,7 +141,11 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
     expect(await html('ใบกำกับภาษี / Tax Invoice', id)).toContain('DRAFT');
     await post(id);
     const [inv] = await su.model('x_move').browse(id).read(['x_name']);
-    const out = await html('ใบกำกับภาษี / Tax Invoice', id);
+    const out = await html('ใบกำกับภาษี / Tax Invoice', id, 'tax-invoice');
+    expect(out).toContain('12 ก.ค. 2569');
+    // only the goods and services are items; the receivable and VAT entries are not
+    expect(out.split('Consulting service')).toHaveLength(2);
+    expect(out).not.toContain('Output VAT');
     for (const s of ['ใบกำกับภาษี', String(inv!.x_name), VALID_SELLER_TAX_ID, '1 Silom Rd', 'Buyer 162', '9 Rama IV', VALID_BUYER_TAX_ID,
       'สาขาที่ / Branch 00003', 'Consulting service', 'ภาษีมูลค่าเพิ่ม', '1,000.00', '70.00', '1,070.00', 'บาท']) expect(out).toContain(s);
     expect(out).not.toContain('DRAFT');
@@ -165,6 +165,9 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
     await post(inv);
     const bare = await move('out_debit', '2026-07-20', {}, { base: 200 });
     await expect(quiet(post(bare))).rejects.toThrow(/DN-NO-ORIGIN/);
+    const early = await html('ใบเพิ่มหนี้ / Debit Note', bare); // still prints, as a draft without its original invoice
+    for (const s of ['DRAFT', '200.00']) expect(early).toContain(s);
+    expect(early).not.toMatch(/undefined|NaN|\[object/);
     await acct.model('x_move').browse(bare).write({ x_dn_origin_id: inv });
     await expect(quiet(post(bare))).rejects.toThrow(/DN-NO-REASON/);
     await acct.model('x_move').browse(bare).write({ x_dn_reason: 'other_dg' });
@@ -181,7 +184,8 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
     await expect(quiet(post(misuse))).rejects.toThrow(/DN-ORIGIN-TYPE/);
 
     const [orig] = await su.model('x_move').browse(inv).read(['x_name']);
-    const out = await html('ใบเพิ่มหนี้ / Debit Note', bare);
+    const out = await html('ใบเพิ่มหนี้ / Debit Note', bare, 'debit-note');
+    expect(out).toContain('1 ก.ค. 2569'); // date of the original invoice
     for (const s of ['ใบเพิ่มหนี้', String(orig!.x_name), 'มูลค่าที่ถูกต้อง', '1,200.00', 'ผลต่าง', '200.00', '14.00', 'เพิ่มราคาค่าบริการ', 'Extra 2 hours of service', VALID_BUYER_TAX_ID]) {
       expect(out).toContain(s);
     }
@@ -193,7 +197,7 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
     const cn = await move('out_refund', '2026-08-05', { x_origin_move_id: inv, x_cn_reason: 'goods_return' }, { base: 300 });
     await post(cn);
     const [orig] = await su.model('x_move').browse(inv).read(['x_name']);
-    const out = await html('ใบลดหนี้ / Credit Note', cn);
+    const out = await html('ใบลดหนี้ / Credit Note', cn, 'credit-note');
     for (const s of ['ใบลดหนี้', String(orig!.x_name), 'มูลค่าที่ถูกต้อง', '700.00', '300.00', '21.00', 'ส่งคืน', VALID_SELLER_TAX_ID]) expect(out).toContain(s);
   });
 
@@ -222,7 +226,7 @@ describe('Issue #162 Thai tax compliance', { timeout: 300_000 }, () => {
     expect(await read(id, ['x_is_foreign_currency', 'x_amount_untaxed_thb', 'x_amount_vat_thb', 'x_amount_total_thb', 'x_amount_untaxed_fc', 'x_amount_vat_fc'])).toMatchObject({
       x_is_foreign_currency: true, x_amount_untaxed_thb: 3500, x_amount_vat_thb: 245, x_amount_total_thb: 3745, x_amount_untaxed_fc: 100, x_amount_vat_fc: 7,
     });
-    const out = await html('ใบกำกับภาษี / Tax Invoice', id);
-    for (const s of ['3,500.00', '245.00', '3,745.00', 'บาท']) expect(out).toContain(s);
+    const out = await html('ใบกำกับภาษี / Tax Invoice', id, 'tax-invoice-usd');
+    for (const s of ['3,500.00', '245.00', '3,745.00', 'บาท', '100.00', '7.00']) expect(out).toContain(s);
   });
 });

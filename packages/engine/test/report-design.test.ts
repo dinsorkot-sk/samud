@@ -66,10 +66,14 @@ beforeAll(async () => {
 afterAll(async () => { await manager.closeAll(); });
 
 describe('drag-and-drop report designs', () => {
-  it('keeps using the code template until a design is active, and again after it is cleared', async () => {
+  it('prints with the standard layout until the shop has its own, and with the code template only without a catalog', async () => {
     const id = await newReport();
     const service = new ReportService(root, fake);
-    expect((await service.render(id, [full]))[0]).toEqual({ res_id: full, format: 'html', contentType: 'text/html', content: '<p>code &lt;A &amp; B&gt;</p>' });
+    const [standard] = await service.render(id, [full]);
+    expect(standard!.content).toContain('<div class="rd-title">Bill</div>&lt;A &amp; B&gt;');
+    expect(standard!.content).not.toContain('code');
+    await root.model('ir.actions.report').browse(id).write({ design: design({ color: '#112233' }) });
+    expect((await service.render(id, [full]))[0]!.css).toContain('--rd-c:#112233');
     await root.model('ir.actions.report').browse(id).write({ design: design() });
     const [html] = await service.render(id, [full]);
     expect(html!.content).toContain('&lt;A &amp; B&gt; 23 ธ.ค. 2569');
@@ -78,9 +82,55 @@ describe('drag-and-drop report designs', () => {
     expect(html!.css).toContain('--rd-c:#18794e');
     expect(html!.css).toContain('--rd-qr:url(data:image/svg+xml;base64,');
     await root.model('ir.actions.report').browse(id).write({ design: null });
-    expect((await service.render(id, [full]))[0]!.content).toContain('code');
+    expect(await service.render(id, [full])).toEqual([standard]);
     await root.model('ir.actions.report').browse(id).write({ design: design(), design_source: null });
-    expect((await service.render(id, [full]))[0]!.content).toContain('code');
+    expect((await service.render(id, [full]))[0]).toEqual({ res_id: full, format: 'html', contentType: 'text/html', content: '<p>code &lt;A &amp; B&gt;</p>' });
+  });
+
+  it('prints and shows only the lines that belong on the document', async () => {
+    const id = await newReport({ design_source: source({ lineWhen: 'line.amount > 1004' }) });
+    const service = new ReportService(root, fake);
+    const [html] = await service.render(id, [full]);
+    expect(html!.content.match(/<td>Item \d<\/td>/g)).toEqual(['<td>Item 5</td>', '<td>Item 6</td>']);
+    expect(await service.designSample(id, full)).toMatchObject({ rowCount: 2, rows: [['Item 5', '1,005.00'], ['Item 6', '1,006.00']] });
+    await expect(newReport({ design_source: source({ lineWhen: 'line.amount >' }) })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('prints a document without an item table', async () => {
+    const rest = { ...source({ default: design({ columns: [] }) }) } as Record<string, unknown>;
+    delete rest.lines;
+    delete rest.columns;
+    const id = await newReport({ design_source: rest });
+    const service = new ReportService(root, fake);
+    const [html] = await service.render(id, [full]);
+    expect(html!.content).toContain('&lt;A &amp; B&gt;');
+    expect(html!.content).not.toContain('rd-items');
+    expect(await service.designSample(id)).toMatchObject({ columns: [], rows: [], rowCount: 0 });
+    await root.model('ir.actions.report').browse(id).write({ design: design({ columns: [] }) });
+    // a document that has lines keeps its table
+    await expect(new ReportService(root, fake).previewDesign(await newReport(), full, design({ columns: [] }))).rejects.toThrow(/at least one column/);
+    await expect(newReport({ design_source: source({ default: design({ columns: [] }) }) })).rejects.toThrow(/at least one column/);
+    await expect(newReport({ design_source: { ...rest, columns: { item: { label: 'a', template: 'a' } } } })).rejects.toThrow(/need lines/);
+    await expect(newReport({ design_source: { ...rest, lineWhen: 'name' } })).rejects.toThrow(/lineWhen/);
+  });
+
+  it('never prints without a required part', async () => {
+    const required = source({ pieces: { ...source().pieces, must: { label: 'Must', template: 'MUST', required: true } } });
+    const bands = required.default.bands as Record<string, unknown[]>;
+    required.default = { ...required.default, bands: { ...bands, sum: [...(bands.sum ?? []), [{ key: 'must', align: 'L' }]] } } as never;
+    // a layout saved before the part became required: the upgrade works, and the standard layout prints
+    const id = await newReport({ design: design() });
+    await root.model('ir.actions.report').browse(id).write({ design_source: required });
+    const service = new ReportService(root, fake);
+    expect((await service.render(id, [full]))[0]!.content).toContain('MUST');
+    expect((await service.designSample(id)).current).toBeNull();
+    await expect(service.previewDesign(id, full, design())).rejects.toThrow(/'Must' cannot be left out/);
+    await expect(newReport({ design_source: { ...required, default: design() } })).rejects.toThrow(/cannot be left out/);
+  });
+
+  it('shows the examples when no suitable document exists', async () => {
+    const id = await newReport({ design_source: source({ sampleDomain: [['id', '=', -1]] }) });
+    expect((await new ReportService(root, fake).designSample(id)).record).toBeNull();
   });
 
   it('hides pieces without content and unknown pieces, and gives the PDF its own layout', async () => {
@@ -114,11 +164,15 @@ describe('drag-and-drop report designs', () => {
   });
 
   it('gives the designer ready pieces, the first lines and the QR of a document', async () => {
-    const id = await newReport({ design_source: source({ sampleDomain: [['pay', '!=', null]] }) });
+    const id = await newReport({ design_source: source({
+      sampleDomain: [['pay', '!=', null]], columns: { ...source().columns, item: { ...source().columns.item!, required: true } },
+    }) });
     const service = new ReportService(root, fake);
     const sample = await service.designSample(id);
     expect(sample.record).toEqual({ id: full, name: '<A & B>' });
     expect(sample.current).toBeNull();
+    expect(sample.domain).toEqual([['pay', '!=', null]]);
+    expect(sample.columns).toEqual([{ key: 'item', label: 'Item', num: false, required: true }, { key: 'sum', label: 'Total', num: true, required: false }]);
     expect(sample.rowCount).toBe(6);
     expect(sample.rows).toEqual([1, 2, 3, 4].map((i) => [`Item ${i}`, `1,00${i}.00`]));
     expect(sample.pieces.map((piece) => piece.key)).toEqual(['logo', 'title', 'drop', 'qr', 'note', 'line']);
@@ -146,7 +200,7 @@ describe('drag-and-drop report designs', () => {
     const bad: unknown[] = [
       design({ bands: { ph: [[{ key: 'title', align: 'L' }]], head: [[{ key: 'title', align: 'L' }]], sum: [] } }),
       { ...design(), version: 2 }, { ...design(), extra: 1 }, design({ color: 'red;}' }), design({ logo: 'https://example.test/a.png' }),
-      design({ logo: PNG.replace('png', 'svg+xml') }), design({ logo: PNG.replace('png', 'jpeg') }), design({ columns: [] }),
+      design({ logo: PNG.replace('png', 'svg+xml') }), design({ logo: PNG.replace('png', 'jpeg') }),
       design({ columns: [{ key: 'item', label: 'a' }, { key: 'item', label: 'b' }] }), design({ size: 'A3' as 'A4' }),
       design({ bands: { ph: [[]], head: [], sum: [] } }),
       design({ bands: { ph: [Array.from({ length: 4 }, () => ({ key: 'note', align: 'L' as const }))], head: [], sum: [] } }),
