@@ -54,8 +54,8 @@ pnpm dev
 pnpm build
 pnpm --filter @samud/api auth:provision dev admin
 
-# Backup / recover a tenant (PGlite or PostgreSQL)
-pnpm --filter @samud/api tenant:backup backup-offline dev /secure/samud-backup
+# Back up every tenant (stop the API first with PGlite); restore: docs/deployment-guide.md
+pnpm --filter @samud/api tenant:backup backup-all /secure/samud-backups
 
 # Issue an offline Ed25519 commercial license key
 pnpm --filter @samud/api license:issue --edition pro --holder "Acme Co." --private-key-file /secure/ed25519.pem
@@ -107,8 +107,8 @@ pnpm dev
 pnpm build
 pnpm --filter @samud/api auth:provision dev admin
 
-# สำรองข้อมูล tenant
-pnpm --filter @samud/api tenant:backup backup-offline dev /secure/samud-backup
+# สำรองข้อมูลทุก tenant (ถ้าใช้ PGlite ให้หยุด API ก่อน) วิธีกู้คืนอยู่ใน docs/deployment-guide.md
+pnpm --filter @samud/api tenant:backup backup-all /secure/samud-backups
 
 # ตรวจสอบคุณภาพโค้ดทั้งหมด
 pnpm lint && pnpm typecheck && pnpm test && pnpm build

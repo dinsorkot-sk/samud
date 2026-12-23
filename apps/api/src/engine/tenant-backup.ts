@@ -1,11 +1,38 @@
 import { backupOfflinePgliteTenant, backupPgTenant, recoverOfflinePgliteTenant, recoverPgTenant, ValidationError } from '@samud/engine';
+import { backupAll, recoverAll } from './backup-all';
 import { loadEngineConfig } from './config';
 
+const USAGE = `Usage:
+  tenant:backup backup-all <folder>                      every workspace, into a new dated folder
+  tenant:backup recover-all <backup> <new-data-folder>   every workspace of a backup (PGlite)
+  tenant:backup backup-offline|backup-postgres <workspace> <archive>
+  tenant:backup recover-staged <workspace> <archive> <new-data-folder>
+  tenant:backup recover-postgres <workspace> <archive>`;
+
 async function main(): Promise<void> {
-  const [command, tenant, archive, recovery, ...unexpected] = process.argv.slice(2);
+  const [command, first, second, third, ...unexpected] = process.argv.slice(2);
   const config = loadEngineConfig();
-  if (!tenant || !config.tenants.has(tenant)) throw new ValidationError('Tenant is not configured in SAMUD_TENANTS');
-  if (!archive || unexpected.length) throw new ValidationError('Usage: tenant:backup backup-offline|backup-postgres|recover-staged|recover-postgres <tenant> <archive> [new-data-root]');
+  if (command === 'backup-all') {
+    if (!first || second) throw new ValidationError(USAGE);
+    const result = await backupAll(config, first, Number(process.env.SAMUD_BACKUP_KEEP?.trim() || 14));
+    console.log(`Saved: ${result.saved.join(', ') || 'nothing'}\nFolder: ${result.path}`);
+    if (result.empty.length) console.log(`No data yet: ${result.empty.join(', ')}`);
+    if (result.removed.length) console.log(`Removed old backups: ${result.removed.join(', ')}`);
+    for (const { tenant, reason } of result.failed) console.error(`FAILED ${tenant}: ${reason}`);
+    if (result.failed.length) {
+      console.error('NOT COMPLETE: this set does not count as a backup, and older sets were kept.');
+      process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === 'recover-all') {
+    if (!first || !second || third) throw new ValidationError(USAGE);
+    const tenants = await recoverAll(config, first, second);
+    console.log(`Restored and verified: ${tenants.join(', ')}\nTo use it, stop the API and set SAMUD_DATA_DIR to the new folder. If you use SAMUD_REGISTRY_DIR, copy platform-tenants.json there.`);
+    return;
+  }
+  const [tenant, archive, recovery] = [first, second, third];
+  if (!tenant || !archive || unexpected.length) throw new ValidationError(USAGE);
   if (command === 'backup-offline' && config.db === 'pglite' && config.dataDir && !recovery) {
     await backupOfflinePgliteTenant(tenant, config.dataDir, archive);
   } else if (command === 'recover-staged' && config.db === 'pglite' && config.dataDir && recovery) {

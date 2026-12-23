@@ -17,6 +17,16 @@ async function directory(path: string): Promise<string> {
   return realpath(path);
 }
 
+/** The live folder a recovery must stay out of. On a new server it does not exist yet. */
+async function liveRoot(path: string): Promise<string> {
+  try {
+    return await directory(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return resolve(path);
+    throw error;
+  }
+}
+
 function contains(parent: string, child: string): boolean {
   const path = relative(parent, child);
   return path === '' || (path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path));
@@ -100,7 +110,7 @@ export async function recoverOfflinePgliteTenant(tenant: string, dataRoot: strin
   const manifest: unknown = JSON.parse(await readFile(manifestPath, 'utf8'));
   const expected = { version: 1, backend: 'pglite', tenant, files: await files(source) };
   if (JSON.stringify(manifest) !== JSON.stringify(expected)) throw new ValidationError('Backup tenant or file checksums do not match');
-  const target = await newPathOutside(recoveryRoot, await directory(dataRoot));
+  const target = await newPathOutside(recoveryRoot, await liveRoot(dataRoot));
   if (contains(archive, target)) throw new ValidationError('Recovery must be outside the backup directory');
   await mkdir(target, { mode: 0o700 });
   try {
