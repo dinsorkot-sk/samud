@@ -130,6 +130,9 @@ const selectedGroup = computed(() =>
   groups.value.find((g) => g.id === selectedGroupId.value) ?? null,
 );
 
+/** rows can only be added to a group whose permissions are on screen */
+const matrixReady = computed(() => !loadingGroups.value && !loadingMatrix.value && selectedGroup.value !== null);
+
 const isSystemGroup = computed(() => {
   const code = selectedGroup.value?.code ?? '';
   return SYSTEM_GROUP_CODES.has(code) || code.startsWith('base.');
@@ -347,11 +350,10 @@ async function onCreateGroup() {
     });
     createGroupForm.name = '';
     createGroupForm.code = '';
+    // switch first: a model added while the page still shows the earlier group would be lost
+    if (typeof newId === 'number') selectedGroupId.value = newId;
     createGroupOpen.value = false;
     await loadGroups();
-    if (typeof newId === 'number') {
-      selectedGroupId.value = newId;
-    }
   } catch (err: unknown) {
     createGroupError.value = err instanceof ApiError
       ? err.message
@@ -605,6 +607,7 @@ async function commitPermissions() {
                 icon="i-lucide-plus"
                 color="neutral"
                 variant="outline"
+                :disabled="!matrixReady"
                 @click="openAddModel"
               />
               <UButton
@@ -647,6 +650,7 @@ async function commitPermissions() {
             <UButton
               label="Add Model"
               icon="i-lucide-plus"
+              :disabled="!matrixReady"
               @click="openAddModel"
             />
           </template>
