@@ -184,6 +184,9 @@ describe('PDF reports through the API', () => {
     expect(fontCss).toContain('font-weight:400');
     expect(fontCss).toContain('font-weight:700');
     expect(fontCss).toContain('data:font/woff2;base64,');
+    // digits and English are embedded for arranged reports only: older reports keep their look
+    expect(fontCss).not.toContain('unicode-range');
+    expect(loadEmbeddedFontCss(true)).toContain('unicode-range');
 
     const pdfService = new ReportPdfService();
     const docHtml = pdfService.buildDocumentHtml('<h1>ใบกำกับภาษี</h1>');
@@ -224,5 +227,49 @@ describe('PDF reports through the API', () => {
       expect(layout.headerHtml).toBe('<div>Ada &amp; Sons</div>');
       expect(layout.footerHtml).toBe('<div>Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>');
     }
+  }, 30_000);
+});
+
+describe('drag-and-drop report designer API', () => {
+  it('shows a sample and previews an unsaved layout to administrators only', async () => {
+    const admin = await session('admin', adminPassword);
+    const member = await session('report-member', memberPassword);
+    const layout = {
+      version: 1, size: 'A5', style: 'plain', color: '#1d5fd1', logo: null, page: 'off',
+      bands: { ph: [[{ key: 'title', align: 'L' }]], head: [], sum: [[{ key: 'note', align: 'L', text: 'See <you>' }]] },
+      columns: [{ key: 'item', label: 'Item' }],
+    };
+    const created = await post('model/ir.actions.report/create', { values: {
+      name: 'Arranged', model_name: 'res.partner', body_html: '<p>code</p>',
+      design_source: {
+        version: 1, lang: 'en_US', pageLabel: 'Page', lines: 'child_ids',
+        pieces: { title: { label: 'Title', template: '<b>{{ name }}</b>' } },
+        columns: { item: { label: 'Item', template: '{{ line.name }}' } },
+        default: layout,
+      },
+    } }, admin);
+    expect(created.status, JSON.stringify(created.body)).toBe(200);
+    const [reportId] = created.body.ids as number[];
+
+    const sample = await post(`reports/${reportId}/design-sample`, { recordId: partnerId }, admin);
+    expect(sample.status).toBe(200);
+    expect(sample.body).toMatchObject({ record: { id: partnerId }, current: null });
+    expect(sample.body.fontCss).toContain('@font-face');
+    for (const [token, status] of [[undefined, 401], [member, 403]] as const) {
+      expect((await post(`reports/${reportId}/design-sample`, {}, token)).status).toBe(status);
+      expect((await post(`reports/${reportId}/design-preview`, { recordId: partnerId, design: layout }, token)).status).toBe(status);
+    }
+
+    const pdf = await postBinary(`reports/${reportId}/design-preview`, { recordId: partnerId, design: layout }, admin);
+    expect(pdf.status).toBe(200);
+    expect(pdf.contentType).toContain('application/pdf');
+    if (process.env.SAMUD_TEST_REAL_PDF !== '1') {
+      expect(vi.mocked(app.get(ReportPdfService).render).mock.lastCall![0]).toContain('See &lt;you&gt;');
+    }
+    const bad = await post(`reports/${reportId}/design-preview`, { recordId: partnerId, design: { ...layout, color: 'red;}' } }, admin);
+    expect(bad.status).toBeGreaterThanOrEqual(400);
+    expect(bad.status).toBeLessThan(500);
+    const [stored] = await su.model('ir.actions.report').browse(reportId!).read(['design', 'body_html']);
+    expect(stored).toMatchObject({ design: null, body_html: '<p>code</p>' });
   }, 30_000);
 });

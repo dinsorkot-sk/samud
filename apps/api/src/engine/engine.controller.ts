@@ -12,7 +12,7 @@ import { assertStudioTarget, createStudioField, createStudioModel, modelName, se
 import { CallerParam, type Caller } from './request-env';
 import { authMe, uiButtons, uiButtonsRequest } from './ui-buttons';
 import { AuthService, type AuthenticatedToken } from './auth.service';
-import { ReportPdfService } from './report-pdf.service';
+import { loadEmbeddedFontCss, ReportPdfService } from './report-pdf.service';
 import { SmtpMailService } from './smtp-mail.service';
 import { applyPackRequest, createStudioMenu, PacksService, parseStarterPack, studioMenuRequest } from './packs.service';
 import type { Request } from 'express';
@@ -33,6 +33,9 @@ const setPasswordRequest = z.strictObject({
 const revokeKeyRequest = z.object({ id: z.number().int().positive() });
 const pathRecordId = z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647));
 const reportPdfRequest = z.strictObject({ recordId: z.number().int().positive().max(2_147_483_647) });
+const designSampleRequest = z.strictObject({ recordId: z.number().int().positive().max(2_147_483_647).optional() });
+// the engine checks the layout itself
+const designPreviewRequest = z.strictObject({ recordId: z.number().int().positive().max(2_147_483_647), design: z.unknown() });
 const webhookRequest = z.strictObject({
   eventId: z.uuid(),
   ids: z.array(z.number().int().positive().max(2_147_483_647)).min(1).max(100),
@@ -1126,6 +1129,40 @@ export class EngineController {
       type: 'application/pdf',
       disposition: `attachment; filename="report-${report}-${recordId}.pdf"`,
     });
+  }
+
+  /** What the drag-and-drop designer shows on its canvas: pieces and lines of one document, ready to place. */
+  @Post('reports/:id/design-sample')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async reportDesignSample(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown) {
+    const report = pathRecordId.parse(id);
+    const { recordId } = designSampleRequest.parse(body ?? {});
+    const env = await this.designerEnv(caller);
+    return { ...await new ReportService(env).designSample(report, recordId), fontCss: loadEmbeddedFontCss(true) };
+  }
+
+  /** The real PDF of a layout that is not saved. */
+  @Post('reports/:id/design-preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async reportDesignPreview(@CallerParam() caller: Caller, @Param('id') id: string, @Body() body: unknown) {
+    const report = pathRecordId.parse(id);
+    const { recordId, design } = designPreviewRequest.parse(body);
+    const file = await new ReportService(await this.designerEnv(caller), this.reportsPdf).previewDesign(report, recordId, design);
+    return new StreamableFile(Buffer.from(file.content, 'base64'), {
+      type: 'application/pdf',
+      disposition: `inline; filename="preview-${report}-${recordId}.pdf"`,
+    });
+  }
+
+  private async designerEnv(caller: Caller): Promise<Env> {
+    const env = await this.env(caller);
+    if (!(await userSecurity(env as Parameters<typeof userSecurity>[0])).groups.has('base.group_system')) {
+      throw new AccessError('Only settings administrators can design reports');
+    }
+    return env;
   }
 
   @Post('mail/templates/:id/queue')

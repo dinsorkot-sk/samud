@@ -10,6 +10,8 @@ export interface PdfLayout {
   marginsMm: Record<(typeof SIDES)[number], number>;
   headerHtml?: string;
   footerHtml?: string;
+  /** Trusted style rules of a report design; never taken from the stored paper format. */
+  css?: string;
 }
 
 export function parsePdfLayout(value: unknown): PdfLayout {

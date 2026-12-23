@@ -1,12 +1,18 @@
 import 'reflect-metadata';
 import { ButtonService, type Env, type TenantHandle } from '@samud/engine';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
 import { PacksService } from '../src/engine/packs.service';
+import { ReportPdfService } from '../src/engine/report-pdf.service';
 import { generatePromptPayPayload } from '../src/engine/payments/promptpay';
 import { ReportService, ServerActionService, getMenus, type MenuNode } from '@samud/engine';
 import { authMe, uiButtons } from '../src/engine/ui-buttons';
 import { getAction, getView } from '@samud/engine';
+
+/** 120 x 60 checkerboard */
+const SAMPLE_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAAAkElEQVR42u3ZMQ0AIAxE0RphxxUmMYITJOChA2nSl/z9krde3D3TjXXSddsN0KBBgwYNGjRo0KBBgwYNGjRo0KBBgwYNGjRo0KCLQsP6swsaNGjQoEGDBg0aNGjQoEGDBg0aNGjQoEGDBg0adFVoWF5w0KBBgwYNGjRo0KBBgwYNGjRo0KBBgwYNGjRo0K2hH5P2khYtTEsSAAAAAElFTkSuQmCC';
 
 const REQUIRED_PACKS = [
   'th_accounting',
@@ -280,6 +286,68 @@ describe('th_wholesale_delivery starter pack (Phase 1)', { timeout: 120_000 }, (
     expect(file!.content).toContain('Pork Belly (stock)');
     expect(file!.content).toContain(String(prep!.x_promptpay_payload));
     expect(file!.content).toContain('blue cooler');
+  });
+
+  it('prints the arranged bill for every role that works with it, only after it is switched on', async () => {
+    const su = handle.env({ uid: 1 });
+    const driver = await makeUser('wd.driver.bill', 'th_wholesale_delivery.driver');
+    const [prep] = await su.model('x_prep_order').searchRead([['x_name', '=', 'PREP-BILL-1']], ['id', 'x_billed_date', 'x_promptpay_qr_ref', 'x_promptpay_payload']);
+    expect(prep!.x_billed_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const report = su.model('ir.actions.report').browse((await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']])).ids[0]!);
+    const [stored] = await report.read(['design', 'design_source']);
+    expect(stored!.design).toBeNull();
+    const design = (stored!.design_source as { default: Record<string, unknown> }).default;
+    const before = await new ReportService(su).designSample(report.ids[0]!);
+    expect(before.record!.id).toBe(prep!.id);
+    expect(before.columns.map((column) => column.key)).toEqual(['item', 'qty', 'kg', 'price', 'sum', 'note']);
+    expect(before.qr).toBeTruthy();
+
+    await report.write({ design });
+    try {
+      const [file] = await new ReportService(driver).render(report.ids[0]!, [prep!.id as number], 'html');
+      for (const part of ['ใบส่งของ', String(prep!.x_promptpay_qr_ref), 'ลูกค้า: Fresh Market Shop A', 'blue cooler', 'เครดิต', 'Pork Belly (stock)', '10.50', '1,575.00 บาท', 'ผู้รับของ', 'กรุณาตรวจสินค้า']) {
+        expect(file!.content).toContain(part);
+      }
+      expect(file!.content).not.toContain('credit');
+      const year = Number(String(prep!.x_billed_date).slice(0, 4)) + 543;
+      expect(file!.content).toContain(String(year));
+      // a bill from before the upgrade has no known bill date: print none rather than the order date
+      await su.model('x_prep_order').browse(prep!.id as number).write({ x_billed_date: null });
+      const [old] = await new ReportService(driver).render(report.ids[0]!, [prep!.id as number], 'html');
+      expect(old!.content).not.toContain(String(year));
+      await su.model('x_prep_order').browse(prep!.id as number).write({ x_billed_date: prep!.x_billed_date });
+      // an upgrade refreshes the catalog and keeps the shop's own layout
+      await packs.apply(handle, async () => handle.env({ uid: 1 }), await packs.load('th_wholesale_delivery'), { company: mainCompanyId });
+      expect((await report.read(['design']))[0]!.design).toMatchObject({ size: 'A4' });
+    } finally {
+      await report.write({ design: null });
+    }
+  });
+
+  it.runIf(process.env.SAMUD_TEST_REAL_PDF === '1')('makes a real multi-page PDF of the arranged bill', async () => {
+    const su = handle.env({ uid: 1 });
+    await su.model('res.company').browse(mainCompanyId).write({ name: 'ร้านไก่สดทดสอบ' });
+    const pork = await makeStockedProduct('อกไก่ลอกหนัง (ทดสอบ)', 5000);
+    const [id] = (await su.model('x_prep_order').create({ x_name: 'PREP-LONG', x_company_id: mainCompanyId, x_customer_profile_id: profileId })).ids;
+    const prepUser = await makeUser('wd.prep.long', 'th_wholesale_delivery.prep');
+    await press(prepUser, id!, 'start_packing');
+    for (let i = 0; i < 45; i++) {
+      await su.model('x_prep_order_line').create({ x_prep_order_id: id!, x_product_id: pork, x_qty_ordered: 2, x_pricing_mode: 'weight', x_price_unit: 80, x_actual_weight_kg: 1.5 + i / 10, x_spec: i % 3 ? '' : 'แพ็กถุงละ 2 กก.' });
+    }
+    await press(prepUser, id!, 'ready');
+    const [billed] = (await su.model('x_prep_order').search([['x_name', '=', 'PREP-BILL-1']])).ids;
+    const [report] = (await su.model('ir.actions.report').search([['model_name', '=', 'x_prep_order']])).ids;
+    const service = new ReportService(su, new ReportPdfService());
+    const { default: standard } = await service.designSample(report!, id);
+    const small = { ...standard, size: 'A5', style: 'grid', color: '#18794e', page: 'R', logo: SAMPLE_LOGO };
+    for (const [name, record, design, many] of [['a4', id!, standard, true], ['a5', id!, small, true], ['qr-a4', billed!, standard, false], ['qr-a5', billed!, small, false]] as const) {
+      const pdf = Buffer.from((await service.previewDesign(report!, record, design)).content, 'base64');
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      const pages = pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length;
+      if (many) expect(pages).toBeGreaterThan(1);
+      else expect(pages).toBe(1);
+      if (process.env.SAMUD_TEST_PDF_DIR) writeFileSync(join(process.env.SAMUD_TEST_PDF_DIR, `bill-${name}.pdf`), pdf);
+    }
   });
 
   it('rolls the bill back when stock is short, leaving the order ready for billing', async () => {

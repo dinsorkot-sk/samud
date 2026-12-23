@@ -68,6 +68,7 @@ export const LABEL_TH: Readonly<Record<string, string>> = {
   "Billable": "เรียกเก็บเงินได้",
   "Billed": "ออกบิลแล้ว",
   "Billed Amount": "ยอดที่ออกบิล",
+  "Billed Date": "วันที่ออกบิล",
   "Billed Qty": "จำนวนที่ออกบิล",
   "Billing & Credit Control": "การวางบิลและคุมเครดิต",
   "Billing & PromptPay QR": "วางบิลและ QR พร้อมเพย์",

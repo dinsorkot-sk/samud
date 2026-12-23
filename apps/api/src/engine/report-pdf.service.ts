@@ -21,12 +21,16 @@ export const REPORT_PDF_CSP = [
   "base-uri 'none'",
 ].join('; ');
 
+const LATIN_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215';
 const FONT_FILES = [
-  { file: 'Sarabun-Regular.woff2', weight: 400 },
-  { file: 'Sarabun-Bold.woff2', weight: 700 },
+  { file: 'Sarabun-Regular.woff2', weight: 400, range: '' },
+  { file: 'Sarabun-Bold.woff2', weight: 700, range: '' },
+  // the files above only hold Thai; without these, digits and English would fall back to whatever font the server has
+  { file: 'Sarabun-Latin-Regular.woff2', weight: 400, range: LATIN_RANGE },
+  { file: 'Sarabun-Latin-Bold.woff2', weight: 700, range: LATIN_RANGE },
 ] as const;
 
-let cachedFontFaceCss: string | null = null;
+const cachedFontFaceCss = new Map<boolean, string>();
 
 function resolveFontsDir(): string | null {
   const candidates = [
@@ -43,24 +47,28 @@ function resolveFontsDir(): string | null {
   return null;
 }
 
-export function loadEmbeddedFontCss(): string {
-  if (cachedFontFaceCss !== null) return cachedFontFaceCss;
+/** `latin`: also embed digits and English (arranged reports); other reports keep the look they always had. */
+export function loadEmbeddedFontCss(latin = false): string {
+  const cached = cachedFontFaceCss.get(latin);
+  if (cached !== undefined) return cached;
   const dir = resolveFontsDir();
   if (!dir) {
-    cachedFontFaceCss = '';
-    return cachedFontFaceCss;
+    cachedFontFaceCss.set(latin, '');
+    return '';
   }
   const rules: string[] = [];
-  for (const { file, weight } of FONT_FILES) {
+  for (const { file, weight, range } of FONT_FILES) {
+    if (range && !latin) continue;
     const filePath = join(dir, file);
     if (!existsSync(filePath)) continue;
     const base64 = readFileSync(filePath).toString('base64');
     rules.push(
-      `@font-face{font-family:'Sarabun';font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${base64}) format('woff2');}`,
+      `@font-face{font-family:'Sarabun';font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${base64}) format('woff2');${range ? `unicode-range:${range};` : ''}}`,
     );
   }
-  cachedFontFaceCss = rules.join('');
-  return cachedFontFaceCss;
+  const css = rules.join('');
+  cachedFontFaceCss.set(latin, css);
+  return css;
 }
 
 @Injectable()
@@ -68,8 +76,9 @@ export class ReportPdfService implements OnModuleDestroy {
   private busy = false;
   private activeBrowser?: Browser;
 
-  buildDocumentHtml(html: string): string {
-    const fontCss = loadEmbeddedFontCss();
+  buildDocumentHtml(html: string, css = ''): string {
+    if (css.includes('<')) throw new ServiceUnavailableException('PDF styles are invalid');
+    const fontCss = loadEmbeddedFontCss(css !== '');
     return (
       '<!doctype html><html><head><meta charset="utf-8">' +
       `<meta http-equiv="Content-Security-Policy" content="${REPORT_PDF_CSP}">` +
@@ -79,6 +88,7 @@ export class ReportPdfService implements OnModuleDestroy {
       'body{overflow-wrap:anywhere;margin:0}' +
       'table{border-collapse:collapse;width:100%}' +
       'th,td{padding:4px 6px;vertical-align:top}' +
+      css +
       '</style>' +
       '</head><body>' +
       html +
@@ -86,16 +96,16 @@ export class ReportPdfService implements OnModuleDestroy {
     );
   }
 
-  buildChromeTemplate(chromeHtml?: string): string {
+  buildChromeTemplate(chromeHtml?: string, latin = false): string {
     if (!chromeHtml || !chromeHtml.trim()) return '<span></span>';
-    const fontCss = loadEmbeddedFontCss();
+    const fontCss = loadEmbeddedFontCss(latin);
     return (
       `<style>${fontCss}.nx-pdf-chrome{width:100%;font-family:'Sarabun',Arial,sans-serif;font-size:9px;color:#475569;padding:0 12mm;box-sizing:border-box}</style>` +
       `<div class="nx-pdf-chrome">${chromeHtml}</div>`
     );
   }
 
-  async render(html: string, { size, landscape, marginsMm, headerHtml, footerHtml }: PdfLayout): Promise<Uint8Array> {
+  async render(html: string, { size, landscape, marginsMm, headerHtml, footerHtml, css }: PdfLayout): Promise<Uint8Array> {
     if (this.busy) throw new ServiceUnavailableException('PDF renderer is busy');
     if (typeof html !== 'string' || Buffer.byteLength(html, 'utf8') > MAX_HTML_BYTES) {
       throw new ServiceUnavailableException('PDF input is too large');
@@ -119,7 +129,7 @@ export class ReportPdfService implements OnModuleDestroy {
       const page = await this.withTimeout(context.newPage(), 'PDF renderer setup timed out');
       page.setDefaultTimeout(RENDER_TIMEOUT_MS);
       await this.withTimeout(page.setContent(
-        this.buildDocumentHtml(html),
+        this.buildDocumentHtml(html, css),
         { waitUntil: 'load', timeout: RENDER_TIMEOUT_MS },
       ), 'PDF content rendering timed out');
 
@@ -133,8 +143,8 @@ export class ReportPdfService implements OnModuleDestroy {
         ...(hasChrome
           ? {
               displayHeaderFooter: true,
-              headerTemplate: this.buildChromeTemplate(headerHtml),
-              footerTemplate: this.buildChromeTemplate(footerHtml),
+              headerTemplate: this.buildChromeTemplate(headerHtml, Boolean(css)),
+              footerTemplate: this.buildChromeTemplate(footerHtml, Boolean(css)),
             }
           : {}),
       }), 'PDF generation timed out');

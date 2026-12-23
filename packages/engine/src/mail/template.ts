@@ -11,7 +11,7 @@ import { escapeHtml, sanitizeHtml } from './sanitize.js';
 /**
  * Template language (concepts of Odoo inline/QWeb templates, own syntax):
  *   {{ expr }}                 NX-Expr output, HTML-escaped in HTML mode
- *   {{ expr | money(cur) }}    filters: money(currency), date, datetime
+ *   {{ expr | money(cur) }}    filters: money(currency), date, datetime, longdate
  *   {% if expr %} {% elif expr %} {% else %} {% endif %}
  *   {% for name in expr %} ... {% endfor %}
  *   {# comment #}
@@ -27,7 +27,7 @@ export const TEMPLATE_LIMITS = {
   maxRecords: 100,
 };
 
-type Filter = { name: 'money' | 'date' | 'datetime'; arg: string | null };
+type Filter = { name: 'money' | 'date' | 'datetime' | 'longdate'; arg: string | null };
 type Node =
   | { kind: 'text'; value: string }
   | { kind: 'out'; expr: string; filters: Filter[] }
@@ -78,7 +78,7 @@ function parseOutput(inner: string): Node {
   const [expr, ...rest] = splitPipes(inner);
   const filters = rest.map((raw): Filter => {
     const m = /^\s*([a-z_]+)\s*(?:\(([\s\S]*)\))?\s*$/.exec(raw);
-    if (!m || !['money', 'date', 'datetime'].includes(m[1]!)) syntax(`unknown filter '${raw.trim()}'`);
+    if (!m || !['money', 'date', 'datetime', 'longdate'].includes(m[1]!)) syntax(`unknown filter '${raw.trim()}'`);
     const name = m[1] as Filter['name'];
     if (name === 'money' && !m[2]?.trim()) syntax('money needs a currency argument');
     if (name !== 'money' && m[2] !== undefined) syntax(`${name} takes no argument`);
@@ -321,6 +321,7 @@ class Renderer {
     }
     const raw = value instanceof Date ? value : typeof value === 'string' ? value : null;
     if (raw === null) throw new ValidationError(`${filter.name} needs a date`);
+    if (filter.name === 'longdate') return this.longDate(raw);
     if (filter.name === 'date' && typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw)) {
       const [year, month, day] = raw.slice(0, 10).split('-') as [string, string, string];
       return strftime(this.lang.dateFormat, { year, month, day });
@@ -336,6 +337,20 @@ class Renderer {
       throw new ValidationError(`Unknown time zone '${this.tz}'`);
     }
     return strftime(filter.name === 'date' ? this.lang.dateFormat : `${this.lang.dateFormat} ${this.lang.timeFormat}`, parts);
+  }
+
+  /** Day, short month name and year the way the language writes them (Thai uses the Buddhist year). */
+  private longDate(raw: string | Date): string {
+    const plain = typeof raw === 'string' ? /^\d{4}-\d{2}-\d{2}$/.test(raw) : false;
+    const date = raw instanceof Date ? raw : new Date(plain || /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`);
+    if (!Number.isFinite(date.getTime())) throw new ValidationError('longdate needs a date');
+    try {
+      return new Intl.DateTimeFormat(this.lang.code.split('@')[0]!.replace('_', '-'), {
+        timeZone: plain ? 'UTC' : this.tz, day: 'numeric', month: 'short', year: 'numeric',
+      }).format(date);
+    } catch {
+      throw new ValidationError(`Unknown time zone '${this.tz}'`);
+    }
   }
 
   private formatNumber(amount: number, places: number): string {

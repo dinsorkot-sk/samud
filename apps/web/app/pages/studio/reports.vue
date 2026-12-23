@@ -37,6 +37,10 @@ interface ReportRecord {
   footer_html?: string | null;
   paper_format?: PaperFormatConfig | null;
   active?: boolean;
+  /** set: the report can be arranged by drag and drop */
+  design_source?: Record<string, unknown> | null;
+  /** set: printing uses this layout instead of the HTML template */
+  design?: Record<string, unknown> | null;
 }
 
 interface StudioModelSummary {
@@ -89,6 +93,7 @@ const DEFAULT_TEMPLATE = `<h1>{{ name }}</h1>
   </tbody>
 </table>`;
 
+const { t } = useI18n();
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -190,7 +195,7 @@ async function loadInitial(): Promise<void> {
       api.get<{ models: StudioModelSummary[] }>('/studio/models'),
       api.post<{ records: ReportRecord[] }>('/model/ir.actions.report/search_read', {
         domain: [],
-        fields: ['id', 'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'active'],
+        fields: ['id', 'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'active', 'design_source', 'design'],
         order: 'name asc, id asc',
       }),
     ]);
@@ -626,6 +631,14 @@ async function confirmDelete(): Promise<void> {
           <template #actions-cell="{ row }">
             <div class="flex items-center justify-end gap-1">
               <UButton
+                v-if="row.original.design_source"
+                :label="t('reportDesign.open')"
+                icon="i-lucide-layout-template"
+                size="xs"
+                :to="`/studio/report-design/${row.original.id}`"
+                data-testid="design-report-btn"
+              />
+              <UButton
                 label="Edit"
                 icon="i-lucide-pencil"
                 size="xs"
@@ -656,6 +669,14 @@ async function confirmDelete(): Promise<void> {
         icon="i-lucide-alert-triangle"
         title="Validation error"
         :description="saveError"
+      />
+      <UAlert
+        v-if="reports.find((report) => report.id === editingId)?.design"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-layout-template"
+        :title="t('reportDesign.codeUnused')"
+        :description="t('reportDesign.codeUnusedNote')"
       />
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

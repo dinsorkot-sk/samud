@@ -3,6 +3,7 @@ import type { EnvImpl } from '../orm/env.js';
 import { TEMPLATE_LIMITS, validateTemplate } from '../mail/template.js';
 import { ReportService } from './service.js';
 import { parsePdfLayout } from './layout.js';
+import { parseReportDesign, parseReportDesignSource } from './design.js';
 
 const SYSTEM = 'base.group_system';
 const USER = 'base.group_user';
@@ -11,7 +12,7 @@ const readOnly = { read: true, write: false, create: false, unlink: false };
 
 async function validateReports(records: Recordset): Promise<void> {
   const rows = await records.env.sudo().model('ir.actions.report').browse([...records.ids]).read([
-    'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format',
+    'name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'design_source', 'design',
   ]);
   const registry = (records.env as EnvImpl).registry;
   for (const row of rows) {
@@ -30,6 +31,8 @@ async function validateReports(records: Recordset): Promise<void> {
       if (row.footer_html.length > 0) validateTemplate({ body_html: row.footer_html });
     }
     parsePdfLayout(row.paper_format);
+    if (row.design_source) parseReportDesignSource(row.design_source);
+    if (row.design) parseReportDesign(row.design);
   }
 }
 
@@ -57,9 +60,11 @@ export const reportModels: ModelDef[] = [{
     header_html: { type: 'html' as const, string: 'Header HTML' },
     footer_html: { type: 'html' as const, string: 'Footer HTML' },
     paper_format: { type: 'json' as const, string: 'Paper Format' },
+    design_source: { type: 'json' as const, string: 'Design Pieces' },
+    design: { type: 'json' as const, string: 'Design' },
     active: { type: 'boolean' as const, default: true },
   },
-  constraints: [{ name: 'report_template_valid', check: validateReports, fields: ['name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format'] }],
+  constraints: [{ name: 'report_template_valid', check: validateReports, fields: ['name', 'model_name', 'body_html', 'header_html', 'footer_html', 'paper_format', 'design_source', 'design'] }],
   methods: { render_html: renderHtml },
 }];
 
