@@ -117,9 +117,9 @@ afterAll(async () => {
 describe('th_sales + th_purchasing E2 run-as and locked links', () => {
   it('both packs are installed at the freshFrom versions', async () => {
     const config = new ConfigParameterService(su);
-    expect(await config.get('pack.th_sales.version')).toBe('1.14.2');
-    expect(await config.get('pack.th_purchasing.version')).toBe('1.6.1');
-    expect(await config.get('pack.th_inventory.version')).toBe('2.4.0');
+    expect(await config.get('pack.th_sales.version')).toBe('1.14.3');
+    expect(await config.get('pack.th_purchasing.version')).toBe('1.6.2');
+    expect(await config.get('pack.th_inventory.version')).toBe('2.4.1');
   });
 
   it('sales and purchasing user groups no longer imply th_inventory or th_accounting', async () => {

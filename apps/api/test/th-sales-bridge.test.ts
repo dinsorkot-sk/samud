@@ -211,6 +211,8 @@ describe('th_sales V06-T4 sales-to-stock bridge', { timeout: 240_000 }, () => {
 
     const gl = oneId(d1Done?.x_gl_move_id);
     expect(gl).toBeGreaterThan(0);
+    // A cost entry, never a customer invoice: it must not take a number of the invoices.
+    expect((await su.model('x_move').browse(gl).read(['x_move_type']))[0]?.x_move_type).toBe('entry');
     const accounts = await su.model('x_account').searchRead([['x_company_id', '=', companyId]], ['id', 'x_code']);
     const codeById = new Map(accounts.map((a) => [a.id as number, String(a.x_code)]));
     const glLines = await su.model('x_move_line').searchRead(
@@ -435,8 +437,9 @@ describe('th_sales V06-T4 sales-to-stock bridge', { timeout: 240_000 }, () => {
     const [retRow] = await sys().model('x_stock_picking').browse(retId!).read(['x_state', 'x_name']);
     expect(retRow?.x_state).toBe('done');
 
-    const retGl = await su.model('x_move').searchRead([['x_stock_picking_id', '=', retId]], ['id', 'x_ref']);
+    const retGl = await su.model('x_move').searchRead([['x_stock_picking_id', '=', retId]], ['id', 'x_ref', 'x_move_type']);
     expect(retGl).toHaveLength(1);
+    expect(retGl[0]?.x_move_type).toBe('entry');
     expect(String(retGl[0]?.x_ref)).toBe(`COGS RETURN ${String(retRow?.x_name)}`);
     const accounts = await su.model('x_account').searchRead([['x_company_id', '=', companyId]], ['id', 'x_code']);
     const codeById = new Map(accounts.map((a) => [a.id as number, String(a.x_code)]));

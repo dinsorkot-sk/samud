@@ -148,7 +148,7 @@ describe('th_inventory #141 per-type transfer numbers', { timeout: 300_000 }, ()
   });
 
   it('upgrades from 2.3.0 with existing pickings and creates the per-type sequences per company', async () => {
-    expect(await new ConfigParameterService(su).get('pack.th_inventory.version')).toBe('2.4.0');
+    expect(await new ConfigParameterService(su).get('pack.th_inventory.version')).toBe('2.4.1');
     // no backfill: the picking validated before the upgrade keeps an empty number
     expect(await number(legacyDone)).toBeFalsy();
     const seqs = await su.model('ir.sequence').searchRead(
