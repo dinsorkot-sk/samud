@@ -123,7 +123,7 @@ pnpm --filter @samud/api tenant:backup backup-all /secure/samud-backups
   not count as a backup, and no old set is removed. Let your scheduler alert on the error code.
 - A workspace in an older set that is no longer on the server also counts as failed, in case the settings point to the
   wrong server. If you removed it on purpose, or it is an unused leftover, name it in `SAMUD_BACKUP_IGNORE`
-  (comma-separated).
+  (comma-separated). A named workspace that is in use again (listed, with data) is still saved.
 - The set also holds the list of sign-ups and the licence activated in the app (`license.json`).
 - **PostgreSQL:** the server can stay on. `pg_dump` of the same major version or newer must be on `PATH`.
 - **PGlite:** stop the API first (it is one process that owns the files), start it again afterwards.

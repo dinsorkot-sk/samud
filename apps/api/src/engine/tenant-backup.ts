@@ -18,6 +18,8 @@ async function main(): Promise<void> {
     const result = await backupAll(config, first, Number(process.env.SAMUD_BACKUP_KEEP?.trim() || 14), new Date(), ignore);
     console.log(`Saved: ${result.saved.join(', ') || 'nothing'}\nFolder: ${result.path}`);
     if (result.empty.length) console.log(`No data yet: ${result.empty.join(', ')}`);
+    if (result.ignored.length) console.log(`NOT saved, because of SAMUD_BACKUP_IGNORE: ${result.ignored.join(', ')}`);
+    console.log(`Licence: ${result.licensed ? 'saved' : 'none found in SAMUD_DATA_DIR'}`);
     if (result.removed.length) console.log(`Removed old backups: ${result.removed.join(', ')}`);
     for (const { tenant, reason } of result.failed) console.error(`FAILED ${tenant}: ${reason}`);
     if (result.failed.length) {

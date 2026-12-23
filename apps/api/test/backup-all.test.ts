@@ -88,7 +88,23 @@ describe('backup of every workspace', () => {
   it('skips a workspace that was removed on purpose', async () => {
     const registry = join(work, 'registry');
     const result = await backupAll({ ...config(), registryDir: registry }, join(work, 'ignored'), 1, new Date(), new Set(['lost-shop']));
-    expect(result).toMatchObject({ saved: ['shop-a'], failed: [] });
+    expect(result).toMatchObject({ saved: ['shop-a'], failed: [], ignored: [], licensed: true });
+  }, slow);
+
+  it('leaves out an ignored leftover, but never a workspace that is in use', async () => {
+    const other = join(work, 'leftover');
+    const manager = new PgliteTenantManager({ rootDir: other });
+    await manager.open('dev');
+    await manager.open('shop-x');
+    await manager.closeAll();
+    const server = { ...config(), dataDir: other, registryDir: other, tenants: new Set(['dev']) };
+    const ignore = new Set(['shop-x']);
+    const before = await backupAll(server, join(work, 'leftover-1'), 1, new Date(), ignore);
+    expect(before).toMatchObject({ saved: ['dev'], ignored: ['shop-x'], failed: [], licensed: false });
+    await writeFile(join(other, 'platform-tenants.json'), JSON.stringify([{ slug: 'shop-x' }]));
+    const after = await backupAll(server, join(work, 'leftover-2'), 1, new Date(), ignore);
+    expect([...after.saved].sort()).toEqual(['dev', 'shop-x']);
+    expect(after.ignored).toEqual([]);
   }, slow);
 
   it('refuses relative folders and restores on a server that has no data yet', async () => {

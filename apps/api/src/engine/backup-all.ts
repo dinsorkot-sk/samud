@@ -24,6 +24,9 @@ interface SetContent {
 
 export interface BackupSetResult extends Omit<SetContent, 'version'> {
   path: string;
+  /** left out because of `ignore` */
+  ignored: string[];
+  licensed: boolean;
   /** older sets removed */
   removed: string[];
 }
@@ -68,7 +71,8 @@ async function readSet(path: string): Promise<SetContent | null> {
  * Backs up every workspace and the list of sign-ups into a new dated folder of `folder`, then keeps the `keep` newest
  * complete sets. One failed workspace does not stop the others, but the set then stays `.partial` and nothing old is
  * removed. A workspace that is known, or is in an older set, but has no data any more counts as failed: the settings may
- * point to the wrong server. `ignore` names workspaces that were removed or left over on purpose.
+ * point to the wrong server. `ignore` names workspaces that were removed or left over on purpose; one that is in use
+ * (listed, with data) is saved anyway, because a leftover name can later belong to a real customer.
  */
 export async function backupAll(
   config: BackupConfig, folder: string, keep: number, now = new Date(), ignore: ReadonlySet<string> = new Set(),
@@ -82,7 +86,10 @@ export async function backupAll(
   const signedUp = new PlatformTenantRegistry(config.registryDir).list().map((tenant) => tenant.slug);
   const registry = config.registryDir ? await readIfExists(join(config.registryDir, REGISTRY_FILE)) : null;
   const license = config.dataDir && config.dataDir !== ':memory:' ? await readIfExists(join(config.dataDir, LICENSE_FILE)) : null;
-  const stored = (await storedTenants(config)).filter((tenant) => !ignore.has(tenant));
+  const inUse = new Set([...config.tenants, ...signedUp]);
+  const found = await storedTenants(config);
+  const stored = found.filter((tenant) => !ignore.has(tenant) || inUse.has(tenant));
+  const ignored = found.filter((tenant) => !stored.includes(tenant));
   if (!stored.length) throw new ValidationError('No workspace has data to back up; check that the settings are the ones the API uses');
 
   await mkdir(root, { recursive: true, mode: 0o700 });
@@ -121,7 +128,7 @@ export async function backupAll(
   if (registry) await writeFile(join(partial, REGISTRY_FILE), registry, { mode: 0o600 });
   if (license) await writeFile(join(partial, LICENSE_FILE), license, { mode: 0o600 });
   await writeFile(join(partial, SET_FILE), JSON.stringify(content, null, 2), { flag: 'wx', mode: 0o600 });
-  if (content.failed.length) return { ...content, path: partial, removed: [] };
+  if (content.failed.length) return { ...content, path: partial, ignored, licensed: license !== null, removed: [] };
 
   const path = join(root, name);
   await rename(partial, path);
@@ -129,7 +136,7 @@ export async function backupAll(
   // an incomplete set is removed only when it is older than every complete one that stays
   const old = sets.filter((set) => !kept.includes(set) && (SET_NAME.test(set) || (PARTIAL_NAME.test(set) && set < kept[0]!)));
   for (const set of old) await rm(join(root, set), { recursive: true, force: true });
-  return { ...content, path, removed: old };
+  return { ...content, path, ignored, licensed: license !== null, removed: old };
 }
 
 /** Restores every workspace of a complete PGlite backup set into a new data folder. The live data is never touched. */
