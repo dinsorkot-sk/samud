@@ -14,6 +14,12 @@ async function bootstrap(): Promise<void> {
   configureBodyParsers(app);
   app.enableShutdownHooks();
 
+  // Node closes idle connections after 5 s by default. The web proxy reuses them, so a request could
+  // meet a connection that was just closed and the user saw "502 Bad Gateway". Keep them longer than the proxy does.
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 75_000;
+  server.headersTimeout = 80_000;
+
   try {
     await app.listen(port, '127.0.0.1');
   } catch (error) {
