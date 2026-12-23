@@ -1,6 +1,6 @@
 {
   "name": "th_mrp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "freshFrom": "1.0.0",
   "title": "Thailand Manufacturing (MRP)",
   "description": "Bills of Materials, work centers, manufacturing orders, work orders, component consumption with inventory integration, and scheduled overdue production alerts.",
@@ -766,7 +766,7 @@
           "name": "Flag Overdue Manufacturing Orders",
           "model_name": "x_mrp_production",
           "type": "script",
-          "code": "const today = new Date().toISOString().slice(0, 10);\nconst overdue = env.model('x_mrp_production').search([['x_state', 'in', ['confirmed', 'in_progress']], ['x_date_planned', '<', today], ['x_is_overdue', '=', false]], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_mrp_production').write(overdue.map((r) => r.id), { x_is_overdue: true });\n}\n"
+          "code": "const overdue = env.model('x_mrp_production').search([['x_state', 'in', ['confirmed', 'in_progress']], ['x_date_planned', '<', today], ['x_is_overdue', '=', false]], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_mrp_production').write(overdue.map((r) => r.id), { x_is_overdue: true });\n}\n"
         }
       }
     },

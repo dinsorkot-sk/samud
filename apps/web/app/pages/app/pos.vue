@@ -462,7 +462,7 @@ async function submitOrderToApi(payload: {
   return {
     orderId,
     receiptNo: posted?.x_name || `ABB/#${orderId}`,
-    date: posted?.x_date || new Date().toISOString().slice(0, 10),
+    date: posted?.x_date || localDay(),
     subtotal: Number(posted?.x_subtotal ?? 0),
     vatAmount: Number(posted?.x_vat_amount ?? 0),
     totalAmount: Number(posted?.x_total_amount ?? 0),
@@ -511,7 +511,7 @@ async function handleCheckout(): Promise<void> {
     });
     lastReceipt.value = {
       receiptNo: `OFFLINE-${queued.clientUid.slice(-6).toUpperCase()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: localDay(),
       paymentMethod: method,
       subtotal: currentSubtotal,
       vatAmount: currentVat,

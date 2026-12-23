@@ -112,6 +112,8 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
         name: payload.name,
         email: payload.email,
         password: payload.password,
+        // the company's documents are dated in the owner's time zone (changeable in company settings)
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
       {
         headers: {

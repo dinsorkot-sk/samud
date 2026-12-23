@@ -1,6 +1,6 @@
 {
   "name": "th_helpdesk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "freshFrom": "1.0.0",
   "title": "Thailand Helpdesk",
   "description": "Helpdesk tickets, stages, SLA policies, ticket lifecycle workflows, scheduled SLA breach detection, and Kanban/Pivot reporting.",
@@ -467,7 +467,7 @@
           "name": "Check Helpdesk SLA Breaches",
           "model_name": "x_helpdesk_ticket",
           "type": "script",
-          "code": "const today = new Date().toISOString().slice(0, 10);\nconst overdue = env.model('x_helpdesk_ticket').search([\n  ['x_state', 'in', ['open', 'in_progress']],\n  ['x_deadline', '<', today],\n  ['x_sla_breached', '=', false]\n], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_helpdesk_ticket').write(overdue.map((r) => r.id), { x_sla_breached: true });\n}\n"
+          "code": "const overdue = env.model('x_helpdesk_ticket').search([\n  ['x_state', 'in', ['open', 'in_progress']],\n  ['x_deadline', '<', today],\n  ['x_sla_breached', '=', false]\n], { fields: ['id'] });\nif (overdue.length > 0) {\n  env.model('x_helpdesk_ticket').write(overdue.map((r) => r.id), { x_sla_breached: true });\n}\n"
         }
       }
     },

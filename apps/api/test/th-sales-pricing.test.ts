@@ -1432,7 +1432,7 @@ describe('Thailand sales pack upgrade from 1.8.1 (#82, #86)', { timeout: 60_000 
     for (const name of ['th_accounting', 'th_product', 'th_inventory']) await packs.apply(upHandle, fresh, await packs.load(name), { company: company! });
     // The 1.8.1 pack: same steps, without the invoice currency field.
     const current = await packs.load('th_sales');
-    expect(current.version).toBe('1.14.0');
+    expect(current.version).toBe('1.14.1');
     const old = structuredClone(current) as typeof current;
     const isField = (step: unknown) => {
       const field = (step as { record?: unknown; field?: { model?: string; name?: string } }).field;

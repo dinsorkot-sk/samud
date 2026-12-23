@@ -96,8 +96,8 @@ const bankJournalOptions = computed(() =>
 const loadingBank = ref(false);
 const importingBank = ref(false);
 const matchingLineId = ref<number | null>(null);
-const stmtRef = ref(`STMT-${new Date().toISOString().slice(0, 10)}`);
-const stmtDate = ref(new Date().toISOString().slice(0, 10));
+const stmtRef = ref(`STMT-${localDay()}`);
+const stmtDate = ref(localDay());
 const stmtBalanceStart = ref(0);
 const stmtJournalId = ref<number | undefined>(undefined);
 const csvText = ref('');

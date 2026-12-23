@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AccessError, MetadataStore, ModuleCatalog, PgliteTenantManager, ServerActionService, ValidationError, baseModule,
-  createExpressionHelpers, evaluateExpression, evaluateExpressionAsync, extractDependencies, resolveModels,
+  AccessError, MetadataStore, ModuleCatalog, PgliteTenantManager, SchedulerService, ServerActionService, ValidationError, baseModule,
+  createExpressionHelpers, evaluateExpression, evaluateExpressionAsync, extractDependencies, resolveModels, withUserContext,
   type Env, type ModelDef, type ModuleManifest, type TenantHandle,
 } from '../src/index.js';
 import { ActivityService, MailThreadService, mailModule } from '../src/mail/index.js';
@@ -130,6 +130,44 @@ describe('NX-Expr async helper extension point', () => {
     const tz = root.withContext({ tz: 'Pacific/Kiritimati' });
     expect(await evaluateEnvExpression(tz, 'today')).toBe(localClock(tz).today);
     expect(await evaluateEnvExpression(tz, 'local_now')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('takes the time zone of the user, else of the company, for requests, scripts and scheduled jobs', async () => {
+    // these two zones are 25 hours apart, so their calendar days always differ
+    const east = 'Pacific/Kiritimati';
+    const west = 'Pacific/Niue';
+    const day = (tz: string) => localClock(root.withContext({ tz })).today;
+    const companyId = await ref('base.main_company');
+    const [company] = await root.model('res.company').browse(companyId).read(['partner_id']);
+    const partner = root.model('res.partner').browse(company!.partner_id as number);
+    const actions = new ServerActionService(root);
+    await actions.define({ key: 'nc.today', model: 'nc.line', type: 'script', code: "env.model('nc.line').write(records.ids, { note: today + '|' + local_now.slice(0, 10) })" });
+    const run = async (env: Env): Promise<unknown> => {
+      const [id] = (await root.model('nc.line').create({ name: 'T' })).ids;
+      await new ServerActionService(env).run('nc.today', { model: 'nc.line', ids: [id!] });
+      return (await root.model('nc.line').browse(id!).read(['note']))[0]!.note;
+    };
+    try {
+      expect((await withUserContext(alice)).context.tz).toBeUndefined();
+      await partner.write({ tz: east });
+      const scoped = await withUserContext(alice);
+      expect(scoped.context.tz).toBe(east);
+      expect(await run(scoped)).toBe(`${day(east)}|${day(east)}`);
+      await root.model('res.users').browse(alice.uid).write({ tz: west });
+      expect((await withUserContext(alice)).context.tz).toBe(west);
+      expect(await run(await withUserContext(alice))).toBe(`${day(west)}|${day(west)}`);
+      expect((await withUserContext(alice.withContext({ tz: 'Asia/Bangkok' }))).context.tz).toBe('Asia/Bangkok');
+
+      await actions.define({ key: 'nc.job', type: 'script', code: "env.model('nc.line').create({ name: 'job', note: today })" });
+      await root.model('res.users').browse(alice.uid).write({ tz: null });
+      const scheduler = new SchedulerService(root);
+      await scheduler.schedule({ key: 'nc.job', intervalMs: 60_000, action: 'nc.job', userId: alice.uid });
+      expect((await scheduler.runDue(new Map(), 10, new Date(Date.now() + 120_000))).completed).toContain('nc.job');
+      expect((await root.model('nc.line').searchRead([['name', '=', 'job']], ['note'])).map((r) => r.note)).toEqual([day(east)]);
+    } finally {
+      await partner.write({ tz: null });
+      await root.model('res.users').browse(alice.uid).write({ tz: null });
+    }
   });
 });
 

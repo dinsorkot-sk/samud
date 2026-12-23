@@ -7,7 +7,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { MAX_LOGIN_LENGTH } from './auth-requests';
 import { AuthService } from './auth.service';
-import { EngineService } from './engine.service';
+import { EngineService, validTimeZone } from './engine.service';
 import { LicenseService } from './license.service';
 import { callerFrom, CallerParam, type Caller } from './request-env';
 
@@ -17,6 +17,8 @@ const signupRequest = z.object({
   email: z.string().trim().max(MAX_LOGIN_LENGTH).pipe(z.email()).transform((v) => v.toLowerCase()),
   password: z.string().min(12).max(1024),
   plan: z.enum(['starter', 'pro', 'enterprise']).default('starter'),
+  /** IANA time zone of the company: decides the date of its documents (changeable in company settings) */
+  tz: z.string().max(64).refine(validTimeZone, { message: 'Unknown time zone' }).optional(),
 });
 
 const tenantStatusRequest = z.strictObject({
@@ -72,6 +74,10 @@ export class PlatformController {
         await suEnv.model('res.company').browse([companyId]).write({ name: input.name });
       } else {
         [companyId] = (await suEnv.model('res.company').create({ name: input.name })).ids;
+      }
+      if (input.tz && companyId !== undefined) {
+        const [company] = await suEnv.model('res.company').browse(companyId).read(['partner_id']);
+        if (typeof company?.partner_id === 'number') await suEnv.model('res.partner').browse(company.partner_id).write({ tz: input.tz });
       }
 
       const [groupId] = (await suEnv.model('res.groups').search([['code', '=', 'base.group_system']])).ids;

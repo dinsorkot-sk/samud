@@ -88,16 +88,36 @@ export async function checkTzField(records: Recordset, field = 'tz'): Promise<vo
   }
 }
 
+interface UserPreferences { lang?: string; tz?: string }
+
+/** Language and time zone of the env's user; the time zone falls back to the active company's (its partner's tz). */
+async function userPreferences(env: Env): Promise<UserPreferences> {
+  const su = env.sudo();
+  const users = su.model('res.users');
+  if (!(await users.search([['id', '=', env.uid], ['active', 'in', [true, false]]])).ids.length) return {};
+  const [user] = await users.browse(env.uid).read(['lang', 'tz', 'company_id']);
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+  const lang = text(user?.lang);
+  let tz = text(user?.tz);
+  const companyId = env.companyIds[0] ?? user?.company_id;
+  if (!tz && typeof companyId === 'number') {
+    const [company] = await su.model('res.company').browse(companyId).read(['partner_id']);
+    if (typeof company?.partner_id === 'number') tz = text((await su.model('res.partner').browse(company.partner_id).read(['tz']))[0]?.tz);
+  }
+  return { ...(lang ? { lang } : {}), ...(tz ? { tz } : {}) };
+}
+
+/** Time zone that decides the calendar day for the env's user: their own, else the company's, else undefined (UTC). */
+export async function userTimeZone(env: Env): Promise<string | undefined> {
+  return (await userPreferences(env)).tz;
+}
+
 /**
- * Environment carrying the user's language and time zone preferences (res.users.lang / tz) in its
+ * Environment carrying the user's language (res.users.lang) and time zone (own, else the company's) in its
  * context. Values already present in the context (e.g. an explicit request language) win.
  */
 export async function withUserContext(env: Env): Promise<Env> {
-  const users = env.sudo().model('res.users');
-  if (!(await users.search([['id', '=', env.uid], ['active', 'in', [true, false]]])).ids.length) return env;
-  const [user] = await users.browse(env.uid).read(['lang', 'tz']);
-  const patch: Record<string, unknown> = {};
-  if (env.context.lang === undefined && typeof user.lang === 'string' && user.lang) patch.lang = user.lang;
-  if (env.context.tz === undefined && typeof user.tz === 'string' && user.tz) patch.tz = user.tz;
+  const patch: Record<string, unknown> = { ...await userPreferences(env) };
+  for (const key of ['lang', 'tz']) if (env.context[key] !== undefined) delete patch[key];
   return Object.keys(patch).length ? env.withContext(patch) : env;
 }

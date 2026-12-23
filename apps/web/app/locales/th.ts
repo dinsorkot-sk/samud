@@ -432,6 +432,8 @@ export const thMessages = {
   company: {
     defaultLanguage: 'ภาษาเริ่มต้น',
     defaultLanguageHint: 'ใช้จนกว่าผู้ใช้แต่ละคนจะเลือกภาษาเอง',
+    timeZone: 'เขตเวลา',
+    timeZoneHint: 'ใช้กำหนดวันที่บนบิลและเอกสาร',
   },
   palette: {
     placeholder: 'ค้นหาเมนู Studio หรือคำสั่ง...',

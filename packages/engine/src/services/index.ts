@@ -1,4 +1,5 @@
 ﻿import { AccessError, ValidationError, type Env } from '../contracts/index.js';
+import { userTimeZone } from '../base/lang.js';
 import { userSecurity } from '../security/access.js';
 import { EnvImpl, SUPERUSER_ID } from '../orm/env.js';
 import {
@@ -318,5 +319,7 @@ async function jobEnv(base: Env, uid: number): Promise<EnvImpl> {
   const source = base as EnvImpl;
   const env = new EnvImpl({ tenant: source.tenant, uid, registry: source.registry, db: source.db });
   if (!env.su) await userSecurity(env);
-  return env;
+  // a job has no request: its documents still get the local day of its user or company
+  const tz = env.registry.models.has('res.partner') ? await userTimeZone(env) : undefined;
+  return tz ? env.withContext({ tz }) as EnvImpl : env;
 }

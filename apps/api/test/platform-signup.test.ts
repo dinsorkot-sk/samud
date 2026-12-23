@@ -60,6 +60,7 @@ describe('platform tenant signup & lifecycle', () => {
       email: adminEmail,
       password: adminPassword,
       plan: 'pro',
+      tz: 'Pacific/Kiritimati',
     });
 
     expect(res.status).toBe(201);
@@ -71,6 +72,9 @@ describe('platform tenant signup & lifecycle', () => {
       plan: 'pro',
     });
     signupToken = res.body.accessToken as string;
+    // the company's time zone applies to its users until they pick their own
+    const [admin] = (await (await engine.tenant(slug)).env({ uid: 1 }).model('res.users').search([['login', '=', adminEmail]])).ids;
+    expect((await engine.env(slug, admin!)).context.tz).toBe('Pacific/Kiritimati');
   }, 30_000);
 
   it('rejects duplicate tenant slugs and static SAMUD_TENANTS slugs with 409', async () => {
@@ -102,6 +106,10 @@ describe('platform tenant signup & lifecycle', () => {
       plan: 'unknown',
     });
     expect(bad.status).toBe(400);
+    const badZone = await request('POST', 'platform/signup', {
+      tenant: 'zone-test', name: 'Zone', email: 'zone@acme.co', password: adminPassword, tz: 'Not/AZone',
+    });
+    expect(badZone.status).toBe(400);
   });
 
   it('allows immediate auth/me, platform/tenant, and auth/login on the new tenant', async () => {

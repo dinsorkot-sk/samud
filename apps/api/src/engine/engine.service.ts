@@ -119,7 +119,7 @@ export class EngineService implements OnApplicationShutdown {
   }
 }
 
-function validTimeZone(tz: string): boolean {
+export function validTimeZone(tz: string): boolean {
   if (!tz || tz.length > 64) return false;
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; }
 }

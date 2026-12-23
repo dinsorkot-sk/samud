@@ -432,6 +432,8 @@ export const enMessages = {
   company: {
     defaultLanguage: 'Default language',
     defaultLanguageHint: 'Used until each user picks a language',
+    timeZone: 'Time zone',
+    timeZoneHint: 'Sets the date on bills and documents',
   },
   palette: {
     placeholder: 'Search menus, studio, or actions...',

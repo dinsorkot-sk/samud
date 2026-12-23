@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { TenantHandle } from '@samud/engine';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EngineService } from '../src/engine/engine.service';
@@ -40,6 +42,13 @@ describe('Official Thai starter packs', { timeout: 120_000 }, () => {
   afterAll(async () => {
     await engine?.onApplicationShutdown();
     vi.unstubAllEnvs();
+  });
+
+  it('dates documents with the local day, never the UTC day (yesterday before 07:00 in Thailand)', async () => {
+    const dir = join(__dirname, '..', 'packs');
+    for (const file of (await readdir(dir)).filter((name) => name.endsWith('.json'))) {
+      expect(await readFile(join(dir, file), 'utf8'), file).not.toMatch(/(new Date\(\)|\bnow)\.toISOString\(\)\.slice\(0, 10\)/);
+    }
   });
 
   it('PacksService.list() finds all 6 official Thai packs', async () => {

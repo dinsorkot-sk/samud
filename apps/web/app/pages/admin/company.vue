@@ -57,9 +57,13 @@ const LANG_OPTIONS = [
   { label: 'English (EN)', value: 'en_US' },
 ];
 
+// time zone of the company: decides the date of new documents; users can still have their own
+const TIME_ZONES = [...new Set(['Asia/Bangkok', 'UTC', ...Intl.supportedValuesOf('timeZone')])];
+
 const companyForm = reactive({
   name: '',
   lang: 'en_US',
+  tz: 'UTC',
   vat: '',
   softLockCurrent: '',
   hardLockCurrent: '',
@@ -140,10 +144,12 @@ async function loadCompany() {
       companyPartnerId.value = Array.isArray(partner) ? Number(partner[0]) : typeof partner === 'number' ? partner : null;
       if (companyPartnerId.value) {
         const partnerRes = await api.post<{ records: Record<string, unknown>[] }>('/model/res.partner/read', {
-          ids: [companyPartnerId.value], fields: ['lang'],
+          ids: [companyPartnerId.value], fields: ['lang', 'tz'],
         });
         const lang = partnerRes.records?.[0]?.lang;
         companyForm.lang = typeof lang === 'string' && lang ? lang : 'en_US';
+        const tz = partnerRes.records?.[0]?.tz;
+        companyForm.tz = typeof tz === 'string' && tz ? tz : 'UTC';
       }
       companyForm.vat = vatFieldName.value && typeof record[vatFieldName.value] === 'string'
         ? String(record[vatFieldName.value])
@@ -228,7 +234,7 @@ async function onSaveCompany() {
       });
       const lang = langs.records?.[0];
       if (lang && !lang.active) await api.post('/model/res.lang/call/action_activate', { ids: [lang.id] });
-      await api.post('/model/res.partner/write', { ids: [companyPartnerId.value], values: { lang: companyForm.lang } });
+      await api.post('/model/res.partner/write', { ids: [companyPartnerId.value], values: { lang: companyForm.lang, tz: companyForm.tz } });
     }
 
     toast.add({
@@ -376,6 +382,19 @@ async function confirmApplyPack() {
                   :items="LANG_OPTIONS"
                   value-key="value"
                   label-key="label"
+                  :disabled="loadingCompany || !companyPartnerId"
+                  class="w-full"
+                />
+              </UFormField>
+
+              <UFormField
+                name="tz"
+                :label="t('company.timeZone')"
+                :hint="t('company.timeZoneHint')"
+              >
+                <USelectMenu
+                  v-model="companyForm.tz"
+                  :items="TIME_ZONES"
                   :disabled="loadingCompany || !companyPartnerId"
                   class="w-full"
                 />

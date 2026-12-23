@@ -100,9 +100,9 @@ describe('th_sales unique invoice number x_number (#141)', { timeout: 300_000 },
   it('upgrades from 1.12.0 with duplicate invoice names, leaving x_name as it was and x_number empty', async () => {
     const before = await read(Object.values(legacy), ['x_name', 'x_state']);
     const result = await apply(await packs.load('th_sales'));
-    expect(result.version).toBe('1.14.0');
+    expect(result.version).toBe('1.14.1');
     expect(result.created.fields).toBe(1);
-    expect(await new ConfigParameterService(env).get('pack.th_sales.version')).toBe('1.14.0');
+    expect(await new ConfigParameterService(env).get('pack.th_sales.version')).toBe('1.14.1');
     const after = await read(Object.values(legacy));
     expect(after.map((r) => [r.id, r.x_name, r.x_state])).toEqual(before.map((r) => [r.id, r.x_name, r.x_state]));
     // no backfill: invoices posted before the upgrade keep an empty number, and those NULLs do not collide

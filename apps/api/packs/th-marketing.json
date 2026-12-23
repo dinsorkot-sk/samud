@@ -1,6 +1,6 @@
 {
   "name": "th_marketing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "freshFrom": "1.0.0",
   "title": "Thailand Marketing",
   "description": "Email marketing mailing lists, contacts with unsubscribe tracking, campaign lifecycle workflows, and campaign performance reporting.",
@@ -315,7 +315,7 @@
           "name": "Count Active Recipients on Campaign Send",
           "model_name": "x_marketing_campaign",
           "type": "script",
-          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst today = new Date().toISOString().slice(0, 10);\nconst campaigns = env.model('x_marketing_campaign').search([['id', 'in', records.ids]], { fields: ['id', 'x_list_id', 'x_company_id', 'x_state', 'x_sent_count', 'x_sent_at'] });\nfor (const camp of campaigns) {\n  if (camp.x_state !== 'sent') continue;\n  const listId = idOf(camp.x_list_id);\n  const companyId = idOf(camp.x_company_id);\n  if (!listId || !companyId) continue;\n  const recipients = env.model('x_marketing_contact').search([\n    ['x_list_id', '=', listId],\n    ['x_company_id', '=', companyId],\n    ['x_unsubscribed', '=', false]\n  ], { fields: ['id'] });\n  const count = recipients.length;\n  env.model('x_marketing_campaign').write([camp.id], {\n    x_total_recipients: count,\n    x_sent_count: count,\n    x_sent_at: camp.x_sent_at || today\n  });\n}\n"
+          "code": "const idOf = (v) => (Array.isArray(v) ? v[0] : v);\nconst campaigns = env.model('x_marketing_campaign').search([['id', 'in', records.ids]], { fields: ['id', 'x_list_id', 'x_company_id', 'x_state', 'x_sent_count', 'x_sent_at'] });\nfor (const camp of campaigns) {\n  if (camp.x_state !== 'sent') continue;\n  const listId = idOf(camp.x_list_id);\n  const companyId = idOf(camp.x_company_id);\n  if (!listId || !companyId) continue;\n  const recipients = env.model('x_marketing_contact').search([\n    ['x_list_id', '=', listId],\n    ['x_company_id', '=', companyId],\n    ['x_unsubscribed', '=', false]\n  ], { fields: ['id'] });\n  const count = recipients.length;\n  env.model('x_marketing_campaign').write([camp.id], {\n    x_total_recipients: count,\n    x_sent_count: count,\n    x_sent_at: camp.x_sent_at || today\n  });\n}\n"
         }
       }
     },

@@ -41,7 +41,7 @@ export {
   currencyRound, currencyIsZero, currencyCompareAmounts, currencyRate, currencyConvert,
   precisionGet, roundDigits, roundPrecision, currencyModels, contextToday, type CurrencyRef,
 } from './base/currency.js';
-export { activateLang, activeLangCodes, withUserContext, langModels } from './base/lang.js';
+export { activateLang, activeLangCodes, userTimeZone, withUserContext, langModels } from './base/lang.js';
 export { partnerModels } from './base/partner.js';
 export { countryModels } from './base/country.js';
 export { setDefaultsProvider, type DefaultsProvider } from './orm/env.js';

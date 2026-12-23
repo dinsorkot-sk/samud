@@ -17,6 +17,7 @@ import { TransitionService } from '../policy/transition.js';
 import { MatchService } from '../policy/matching.js';
 import { evaluateFor, jsonValue, readRecord, recordOrigin, relationalScope } from './record-scope.js';
 import { enqueueWebhook, WEBHOOK_CODE } from './webhook-outbox.js';
+import { localClock } from '../orm/clock.js';
 import { userSecurity } from '../security/access.js';
 import { moduleAvailable, moduleCallableMethod } from '../modules/extensions.js';
 import { studioButtonViews, viewButtons, type StudioButtonView } from '../ui-meta/views.js';
@@ -861,7 +862,10 @@ async function runScript(
       if (state.logs.length < 100) state.logs.push(String(message).slice(0, 2_000));
     },
   };
-  const prelude = `globalThis.records = Object.freeze({ model: ${JSON.stringify(model)}, ids: Object.freeze(${JSON.stringify(ids)}) });\n`;
+  const clock = localClock(env);
+  const prelude = `globalThis.records = Object.freeze({ model: ${JSON.stringify(model)}, ids: Object.freeze(${JSON.stringify(ids)}) }); `
+    // the local calendar day and time (user, else company time zone); `new Date()` in a script is UTC
+    + `globalThis.today = ${JSON.stringify(clock.today)}; globalThis.local_now = ${JSON.stringify(clock.localNow)};\n`;
   const code = action.code ?? '';
   if (code.length > MAX_SCRIPT) throw new ValidationError('Script size quota exceeded');
   // Engine errors keep their class (HTTP mapping) after crossing QuickJS. Any other host error is
