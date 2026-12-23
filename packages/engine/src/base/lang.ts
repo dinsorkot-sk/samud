@@ -117,6 +117,7 @@ export async function userTimeZone(env: Env): Promise<string | undefined> {
  * context. Values already present in the context (e.g. an explicit request language) win.
  */
 export async function withUserContext(env: Env): Promise<Env> {
+  if (env.context.lang !== undefined && env.context.tz !== undefined) return env;
   const patch: Record<string, unknown> = { ...await userPreferences(env) };
   for (const key of ['lang', 'tz']) if (env.context[key] !== undefined) delete patch[key];
   return Object.keys(patch).length ? env.withContext(patch) : env;

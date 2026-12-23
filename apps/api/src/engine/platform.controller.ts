@@ -17,8 +17,11 @@ const signupRequest = z.object({
   email: z.string().trim().max(MAX_LOGIN_LENGTH).pipe(z.email()).transform((v) => v.toLowerCase()),
   password: z.string().min(12).max(1024),
   plan: z.enum(['starter', 'pro', 'enterprise']).default('starter'),
-  /** IANA time zone of the company: decides the date of its documents (changeable in company settings) */
-  tz: z.string().max(64).refine(validTimeZone, { message: 'Unknown time zone' }).optional(),
+  /**
+   * IANA time zone of the company: decides the date of its documents (changeable in company settings). The browser
+   * sends it, not the person, so a zone this server does not know must not stop the sign-up.
+   */
+  tz: z.string().max(64).transform((tz) => (validTimeZone(tz) ? tz : undefined)).optional(),
 });
 
 const tenantStatusRequest = z.strictObject({

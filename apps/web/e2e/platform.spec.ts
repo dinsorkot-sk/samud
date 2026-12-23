@@ -1,3 +1,4 @@
+import { get } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { BASE_URL, SamudApi, SamudApiError, PASSWORD, apiLogin, uid, useSession, type Workspace } from './helpers/api';
 import { erpSeed, loadErpState, type ErpState } from './helpers/erp';
@@ -284,5 +285,14 @@ test.describe('Live updates', () => {
       }).toPass({ timeout: 5_000 });
     }
     expect((await fetch(url)).status).toBe(401);
+  });
+
+  test('ที่อยู่ที่พยายามออกนอก /api ถูกปฏิเสธ', async () => {
+    const { hostname, port } = new URL(BASE_URL);
+    // a raw request: fetch and browsers would tidy up the address first
+    const status = (path: string) => new Promise<number | undefined>((resolve, reject) => {
+      get({ hostname, port, path }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+    });
+    for (const path of ['/api/%2e%2e/health', '/api/%252e%252e/health', '/api/x/..%2f..%2fhealth', '/api/%zz/%2e%2e/%2e%2e/health']) expect(await status(path), path).toBe(400);
   });
 });

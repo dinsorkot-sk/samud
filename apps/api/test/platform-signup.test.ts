@@ -106,11 +106,16 @@ describe('platform tenant signup & lifecycle', () => {
       plan: 'unknown',
     });
     expect(bad.status).toBe(400);
-    const badZone = await request('POST', 'platform/signup', {
+  });
+
+  it('signs up with an unknown browser time zone and leaves the zone unset', async () => {
+    const res = await request('POST', 'platform/signup', {
       tenant: 'zone-test', name: 'Zone', email: 'zone@acme.co', password: adminPassword, tz: 'Not/AZone',
     });
-    expect(badZone.status).toBe(400);
-  });
+    expect(res.status).toBe(201);
+    const [admin] = (await (await engine.tenant('zone-test')).env({ uid: 1 }).model('res.users').search([['login', '=', 'zone@acme.co']])).ids;
+    expect((await engine.env('zone-test', admin!)).context.tz).toBeUndefined();
+  }, 30_000);
 
   it('allows immediate auth/me, platform/tenant, and auth/login on the new tenant', async () => {
     const unauth = await request('GET', 'platform/tenant');

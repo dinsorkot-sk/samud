@@ -329,6 +329,7 @@ export const LABEL_TH: Readonly<Record<string, string>> = {
   "Invoice Date": "วันที่ใบแจ้งหนี้",
   "Invoice Lines": "รายการในใบแจ้งหนี้",
   "Document Reference": "เลขที่อ้างอิงเอกสาร",
+  "Invoice No.": "เลขที่อ้างอิงเอกสาร",
   "Invoice Number": "เลขที่ใบแจ้งหนี้",
   "The official number, given when the invoice is posted. Empty until then.": "เลขทางการของใบแจ้งหนี้ ระบบออกให้ตอนยืนยันบิล ก่อนหน้านั้นจะว่างไว้",
   "Invoiced": "ออกใบแจ้งหนี้แล้ว",
