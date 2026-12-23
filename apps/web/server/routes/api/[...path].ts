@@ -4,7 +4,7 @@ function leavesApi(path: string): boolean {
   // only the characters that matter: a stray `%` elsewhere must not switch the check off
   for (let before = ''; before !== plain;) {
     before = plain;
-    plain = plain.replace(/%25/g, '%').replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '\\');
+    plain = plain.replace(/%(?:25)+/g, '%').replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '\\');
   }
   return /(^|[\\/])\.{1,2}([\\/]|$)/.test(plain);
 }
