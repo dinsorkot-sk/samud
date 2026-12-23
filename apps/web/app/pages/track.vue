@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { FieldState } from '~/utils/field';
+import type { FieldState, FieldVehicleType } from '~/utils/field';
 
 definePageMeta({ layout: false });
 
 interface PublicJob {
   company: string; title: string; document: string; state: FieldState; labels: Record<'job' | 'waiting' | 'on_way' | 'done' | 'failed', string | null>;
-  vehicle: string | null; dueAt: string | null; departedAt: string | null; finishedAt: string | null; stopsAhead: number | null;
+  vehicle: string | null; vehicleType?: Pick<FieldVehicleType, 'name' | 'kind'> | null; dueAt: string | null; departedAt: string | null; finishedAt: string | null; stopsAhead: number | null;
   position: { lat: number; lng: number; at: string } | null; destination: { lat: number; lng: number } | null; now: string; tileUrl?: string; tileAttribution?: string;
 }
 
@@ -91,7 +91,7 @@ const old = computed(() => Boolean(job.value?.position && Date.parse(job.value.n
       <dl class="grid grid-cols-[7rem_1fr] gap-y-2 border-t border-default pt-4 text-sm">
         <dt class="text-muted">{{ t('field.destination') }}</dt><dd>{{ job.title }}</dd>
         <dt class="text-muted">{{ t('field.documentNo') }}</dt><dd>{{ job.document }}</dd>
-        <template v-if="job.vehicle"><dt class="text-muted">{{ t('field.vehicle') }}</dt><dd>{{ job.vehicle }}</dd></template>
+        <template v-if="job.vehicle || job.vehicleType"><dt class="text-muted">{{ t('field.vehicle') }}</dt><dd class="flex items-center gap-1.5"><UIcon v-if="job.vehicleType" :name="VEHICLE_ICONS[job.vehicleType.kind]" class="size-4" />{{ [job.vehicleType?.name, job.vehicle].filter(Boolean).join(' · ') }}</dd></template>
         <template v-if="job.departedAt"><dt class="text-muted">{{ t('field.departedAt') }}</dt><dd>{{ time(job.departedAt) }}</dd></template>
       </dl>
     </template>

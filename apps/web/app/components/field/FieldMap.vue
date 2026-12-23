@@ -6,6 +6,8 @@ import type { MapPin } from '~/utils/field';
 const props = defineProps<{
   pins: MapPin[];
   trail?: Array<{ lat: number; lng: number }>;
+  /** routes to compare: the active one is drawn on top */
+  lines?: Array<{ id: string; points: Array<[number, number]>; active: boolean }>;
   tileUrl: string;
   tileAttribution?: string;
   /** id of the pin that may be dragged */
@@ -41,7 +43,7 @@ function pinElement(pin: MapPin): HTMLElement {
 
 function fit(): void {
   if (!map || !leaflet) return;
-  const at = [...props.pins, ...(props.trail ?? [])].map((point) => [point.lat, point.lng] as [number, number]);
+  const at = [...[...props.pins, ...(props.trail ?? [])].map((point) => [point.lat, point.lng] as [number, number]), ...(props.lines ?? []).flatMap((line) => line.points)];
   if (at.length) map.fitBounds(leaflet.latLngBounds(at), { padding: [48, 48], maxZoom: 16, animate: false });
 }
 
@@ -50,6 +52,9 @@ function draw(): void {
   layer.clearLayers();
   if (props.trail && props.trail.length > 1) {
     leaflet.polyline(props.trail.map((point) => [point.lat, point.lng]), { color: '#3b82f6', weight: 4, opacity: 0.7, interactive: false }).addTo(layer);
+  }
+  for (const line of [...(props.lines ?? [])].sort((a, b) => Number(a.active) - Number(b.active))) {
+    leaflet.polyline(line.points, line.active ? { color: '#2563eb', weight: 6, opacity: 0.9, interactive: false } : { color: '#64748b', weight: 4, opacity: 0.6, dashArray: '6 8', interactive: false }).addTo(layer);
   }
   markers = props.pins.map((pin) => {
     const movable = props.draggable === pin.id;
@@ -62,7 +67,7 @@ function draw(): void {
     return marker.addTo(layer!);
   });
   // move the view only when other things are shown, not each time a vehicle moves
-  const shown = props.pins.map((pin) => pin.id).sort().join('|');
+  const shown = [...props.pins, ...(props.lines ?? [])].map((item) => item.id).sort().join('|');
   if (shown && shown !== fitted) { fitted = shown; fit(); }
 }
 
@@ -86,7 +91,7 @@ onMounted(async () => {
     broken.value = true;
   }
 });
-watch(() => [props.pins, props.trail, props.draggable], draw);
+watch(() => [props.pins, props.trail, props.lines, props.draggable], draw);
 onBeforeUnmount(() => {
   resize?.disconnect();
   map?.remove();

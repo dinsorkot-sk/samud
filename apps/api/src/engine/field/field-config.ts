@@ -1,4 +1,6 @@
 import type { Env } from '@samud/engine';
+import { coordinatesFromUrl, type LatLng } from './field-geo';
+import { ROUTE_OPTIONS, VEHICLE_KINDS, type RouteOption, type RouteVehicle } from './field-routing';
 import { hasModel } from './field-store';
 
 export type FieldState = 'waiting' | 'on_way' | 'done' | 'failed' | 'cancelled';
@@ -19,7 +21,15 @@ export interface FieldConfig {
   tileUrl: string;
   tileAttribution: string;
   driverNotice: string | null;
+  /** the company agreed to send coordinates to the route server */
+  routesEnabled: boolean;
+  driverRoutes: boolean;
+  start: LatLng | null;
+  /** something is written there, but it holds no coordinates */
+  startUnreadable: boolean;
 }
+
+export interface VehicleType extends RouteVehicle { id: number; name: string; maxStops: number | null; first: boolean; active: boolean }
 
 const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM_CREDIT = '© OpenStreetMap contributors';
@@ -56,5 +66,25 @@ export async function readFieldConfig(env: Env, companyId: number): Promise<Fiel
     tileUrl: usable ? tile : OSM,
     tileAttribution: usable ? text(row.x_tile_attribution)?.slice(0, 200) ?? '' : OSM_CREDIT,
     driverNotice: text(row.x_driver_notice),
+    routesEnabled: Boolean(row.x_routes_enabled),
+    driverRoutes: Boolean(row.x_driver_routes),
+    start: coordinatesFromUrl(row.x_start_place),
+    startUnreadable: text(row.x_start_place) !== null && coordinatesFromUrl(row.x_start_place) === null,
   };
 }
+
+const size = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+
+/** Vehicle types of a company, archived ones too: old jobs still name them. */
+export async function readVehicleTypes(env: Env, companyId: number): Promise<VehicleType[]> {
+  const su = env.sudo().withContext({ activeTest: false });
+  if (!hasModel(su, 'x_field_vehicle_type')) return [];
+  const rows = await su.model('x_field_vehicle_type').search([['x_company_id', '=', companyId]], { limit: 200, order: 'x_active desc, x_sequence, id' }).then((r) => r.read()) as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
+    id: Number(row.id), name: String(row.x_name), kind: choice(row.x_kind, VEHICLE_KINDS, 'car'), avoidTolls: Boolean(row.x_avoid_tolls), avoidHighways: Boolean(row.x_avoid_highways),
+    heightM: size(row.x_height_m), widthM: size(row.x_width_m), lengthM: size(row.x_length_m), weightT: size(row.x_weight_t),
+    maxStops: size(row.x_max_stops), first: Boolean(row.x_default), active: Boolean(row.x_active),
+  }));
+}
+
+export const routeOption = (value: unknown): RouteOption | null => ROUTE_OPTIONS.find((option) => option === value) ?? null;

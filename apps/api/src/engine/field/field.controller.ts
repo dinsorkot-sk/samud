@@ -5,6 +5,7 @@ import { AuthService } from '../auth.service';
 import { EngineService } from '../engine.service';
 import { CallerParam, type Caller } from '../request-env';
 import { validLatLng } from './field-geo';
+import { ROUTE_OPTIONS, routeTurn } from './field-routing';
 import { FieldService, purgeFieldLocations, readPublicJob } from './field.service';
 
 const positiveId = z.number().int().positive().max(2_147_483_647);
@@ -22,7 +23,12 @@ const position = z.strictObject({ lat, lng, accuracy: z.number().min(0).max(1_00
 const image = z.string().min(1).max(3_400_000);
 const ids = z.array(positiveId).min(1).max(200);
 const company = { company: positiveId.optional() };
-const plan = { driverId: positiveId.nullable(), round: short.nullish(), date: day.optional(), vehicle: short.nullish() };
+const sources = z.array(z.strictObject({ model: z.string().regex(/^x_[a-z0-9_]{1,60}$/), id: positiveId })).min(1).max(200);
+const routeOption = z.enum(ROUTE_OPTIONS);
+const plan = {
+  driverId: positiveId.nullable(), round: short.nullish(), date: day.optional(), vehicle: short.nullish(),
+  vehicleTypeId: positiveId.nullish(), routeOption: routeOption.nullish(),
+};
 
 const requests = {
   company: z.strictObject(company),
@@ -34,14 +40,17 @@ const requests = {
     note: z.string().trim().max(1000).optional(), photo: image.optional(), signature: image.optional(),
   }),
   fail: z.strictObject({ ...company, reason: z.string().trim().min(1).max(300), position: position.optional(), photo: image.optional() }),
-  fromSource: z.strictObject({ ...company, items: z.array(z.strictObject({ model: z.string().regex(/^x_[a-z0-9_]{1,60}$/), id: positiveId })).min(1).max(200), ...plan }),
+  fromSource: z.strictObject({ ...company, items: sources, ...plan }),
   blank: z.strictObject({
     ...company, title: z.string().trim().min(1).max(200), partnerId: positiveId.optional(), address: z.string().trim().max(500).optional(), phone: short.optional(),
     locationUrl: z.string().trim().max(2000).regex(/^https?:\/\//i).optional(), lat: lat.optional(), lng: lng.optional(), date: day.optional(),
     dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), round: short.optional(), vehicle: short.optional(), driverId: positiveId.optional(),
-    note: z.string().trim().max(1000).optional(), requestKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
+    vehicleTypeId: positiveId.optional(), note: z.string().trim().max(1000).optional(), requestKey: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   }),
   assign: z.strictObject({ ...company, ids, ...plan }),
+  routes: z.union([z.strictObject({ ...company, items: sources, vehicleTypeId: positiveId }), z.strictObject({ ...company, ids, vehicleTypeId: positiveId })]),
+  jobRoutes: z.strictObject({ ...company, position: position.optional() }),
+  chooseRoute: z.strictObject({ ...company, routeOption: routeOption.nullable() }),
   retry: z.strictObject({ ...company, date: day.optional() }),
   place: z.strictObject({ ...company, accept: z.boolean(), lat: lat.optional(), lng: lng.optional() }),
 };
@@ -132,6 +141,26 @@ export class FieldController {
     return (await this.open(c, wanted)).service.assign(input);
   }
 
+  @Post('routes') @HttpCode(200)
+  async routes(@CallerParam() c: Caller, @Body() body: unknown) {
+    const { company: wanted, ...input } = requests.routes.parse(body);
+    const { service, tenant, uid } = await this.open(c, wanted);
+    return routeTurn(tenant, uid, () => service.planRoutes(input));
+  }
+
+  @Post('jobs/:id/routes') @HttpCode(200)
+  async jobRoutes(@CallerParam() c: Caller, @Param('id') id: string, @Body() body: unknown) {
+    const input = requests.jobRoutes.parse(body ?? {});
+    const { service, tenant, uid } = await this.open(c, input.company);
+    return routeTurn(tenant, uid, () => service.jobRoutes(pathId.parse(id), input.position));
+  }
+
+  @Post('jobs/:id/route') @HttpCode(200)
+  async chooseRoute(@CallerParam() c: Caller, @Param('id') id: string, @Body() body: unknown) {
+    const input = requests.chooseRoute.parse(body);
+    return (await this.open(c, input.company)).service.chooseRoute(pathId.parse(id), input.routeOption);
+  }
+
   @Post('jobs/:id/done') @HttpCode(200)
   async done(@CallerParam() c: Caller, @Param('id') id: string, @Body() body: unknown) {
     const { company: wanted, ...input } = requests.done.parse(body);
@@ -194,7 +223,7 @@ export class FieldController {
     }
   }
 
-  private async open(caller: Caller, companyId?: number): Promise<{ service: FieldService; tenant: string }> {
+  private async open(caller: Caller, companyId?: number): Promise<{ service: FieldService; tenant: string; uid: number }> {
     let tenant: string;
     let uid: number;
     if (caller.bearerToken) {
@@ -208,7 +237,7 @@ export class FieldController {
     const active = companyId ?? (await userSecurity(env as Parameters<typeof userSecurity>[0])).companyId;
     if (!active) throw new AccessError('ยังไม่ได้เลือกบริษัท / No company is selected');
     if (!companyId) env = await this.engine.env(tenant, uid, [active]);
-    return { service: await FieldService.open(await this.engine.tenant(tenant), env, active), tenant };
+    return { service: await FieldService.open(await this.engine.tenant(tenant), env, active), tenant, uid };
   }
 
   /** Works also where the scheduler is off: old locations go at most once a day per tenant, after the answer. */

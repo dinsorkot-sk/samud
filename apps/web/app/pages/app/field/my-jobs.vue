@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FieldJob, FieldPosition } from '~/utils/field';
+import type { FieldJob, FieldPosition, FieldRouteOption, FieldRoutes } from '~/utils/field';
 
 definePageMeta({ layout: 'app', middleware: ['auth', 'company-context'] });
 
@@ -88,6 +88,35 @@ async function depart(): Promise<void> {
   } catch (error) {
     toast.add({ title: messageOf(error), color: 'error' });
     await load(true);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// ---------------------------------------------------------------- route
+const routeJob = ref<FieldJob | null>(null);
+const routeOpen = ref(false);
+const route = ref<FieldRouteOption | null>(null);
+function openRoute(job: FieldJob): void {
+  routeJob.value = job;
+  route.value = job.routeOption ?? null;
+  routeOpen.value = true;
+}
+async function findRoutes(): Promise<FieldRoutes> {
+  const id = routeJob.value!.id;
+  const at = sharesLocation.value ? await currentPosition(6000) : null;
+  return post<FieldRoutes>(`jobs/${id}/routes`, at ? { position: at } : {});
+}
+async function saveRoute(): Promise<void> {
+  if (!routeJob.value || busy.value) return;
+  busy.value = true;
+  try {
+    await post(`jobs/${routeJob.value.id}/route`, { routeOption: route.value });
+    routeOpen.value = false;
+    toast.add({ title: t('field.saved'), color: 'success' });
+    await load(true);
+  } catch (error) {
+    toast.add({ title: messageOf(error), color: 'error' });
   } finally {
     busy.value = false;
   }
@@ -214,7 +243,7 @@ async function submit(): Promise<void> {
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
-const refresh = () => { if (document.visibilityState === 'visible' && !open.value && !busy.value) void load(true); };
+const refresh = () => { if (document.visibilityState === 'visible' && !open.value && !routeOpen.value && !busy.value) void load(true); };
 onMounted(() => {
   void load();
   timer = setInterval(refresh, 60_000);
@@ -231,6 +260,7 @@ watch(activeCompany, () => {
   askNotice.value = false;
   unpicked.value = new Set();
   open.value = false;
+  routeOpen.value = false;
   target.value = null;
   positionRun += 1;
   locating.value = false;
@@ -261,6 +291,7 @@ watch(activeCompany, () => {
           <p class="text-lg font-semibold">{{ job.title }}</p>
           <p v-if="job.address" class="text-sm text-muted">{{ job.address }}</p>
           <p v-if="job.dueAt" class="text-sm">{{ t('field.dueBy', { time: time(job.dueAt) }) }}</p>
+          <p v-if="job.vehicleType" class="flex items-center gap-1.5 text-sm"><UIcon :name="VEHICLE_ICONS[job.vehicleType.kind]" class="size-4" />{{ [job.vehicleType.name, job.vehicle, job.routeOption && t(`field.routeOptions.${job.routeOption}`)].filter(Boolean).join(' · ') }}</p>
           <p v-if="job.note" class="mt-1 whitespace-pre-line text-sm">{{ job.note }}</p>
           <UBadge v-for="problem in job.problems" :key="problem" color="warning" variant="soft" class="mt-1 mr-1">{{ problemLabel(problem) }}</UBadge>
         </div>
@@ -268,6 +299,7 @@ watch(activeCompany, () => {
           <UButton v-if="navigationUrl(job)" :to="navigationUrl(job)!" target="_blank" rel="noopener noreferrer" icon="i-lucide-navigation" color="neutral" variant="outline" size="xl" class="flex-1 justify-center" :label="t('field.navigate')" />
           <UButton v-if="job.phone" :to="`tel:${job.phone.replace(/[^\d+]/g, '')}`" external icon="i-lucide-phone" color="neutral" variant="outline" size="xl" class="flex-1 justify-center" :label="t('field.call')" />
         </div>
+        <UButton v-if="settings?.driverRoutes && job.destination && settings.vehicleTypes?.length" block size="lg" icon="i-lucide-route" color="neutral" variant="soft" :label="t('field.routeChoose')" @click="openRoute(job)" />
         <UButton block size="xl" icon="i-lucide-circle-check" :label="stateLabel('done')" @click="begin(job, 'done')" />
         <UButton block size="lg" color="error" variant="ghost" :label="stateLabel('failed')" @click="begin(job, 'fail')" />
       </article>
@@ -306,6 +338,7 @@ watch(activeCompany, () => {
         <div class="space-y-3 text-sm">
           <p class="whitespace-pre-line">{{ notice?.text || t('field.noticeText') }}</p>
           <p>{{ t('field.noticeKeep', { days: notice?.retentionDays ?? 90 }) }}</p>
+          <p v-if="settings?.driverRoutes">{{ t('field.noticeRoutes') }}</p>
         </div>
       </template>
       <template #footer>
@@ -313,6 +346,15 @@ watch(activeCompany, () => {
           <UButton size="lg" class="justify-center" :loading="busy" :label="t('field.agree')" @click="answerNotice(true)" />
           <UButton size="lg" class="justify-center" color="neutral" variant="outline" :disabled="busy" :label="t('field.disagree')" @click="answerNotice(false)" />
         </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="routeOpen" :title="t('field.routeChoose')" :description="routeJob?.title ?? jobWord">
+      <template #body>
+        <FieldRoutePicker v-if="routeJob" v-model="route" :request="findRoutes" :subject="`${routeJob.id}|${routeOpen}`" :own="sharesLocation" :avoids="routeJob.vehicleType" />
+      </template>
+      <template #footer>
+        <UButton size="xl" block :loading="busy" :disabled="busy || (!route && !routeJob?.routeOption)" :label="route ? t('field.routeUse') : t('field.save')" @click="saveRoute" />
       </template>
     </UModal>
 

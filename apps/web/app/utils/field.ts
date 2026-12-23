@@ -3,6 +3,22 @@ export type FieldProblem = 'failed' | 'late' | 'out_long' | 'far' | 'document_cl
 export interface FieldPosition { lat: number; lng: number; accuracy?: number | null }
 export interface FieldPoint { lat: number; lng: number; accuracy: number | null; at: string; kind: 'live' | 'depart' | 'done' | 'fail' }
 
+export type FieldVehicleKind = 'motorcycle' | 'car' | 'pickup' | 'truck' | 'bicycle';
+export type FieldRouteOption = 'fastest' | 'no_toll' | 'no_highway' | 'shortest';
+export interface FieldVehicleType { id: number; name: string; kind: FieldVehicleKind; avoidTolls: boolean; avoidHighways: boolean; maxStops?: number | null; first?: boolean }
+export interface FieldRoutes {
+  options: Array<{ key: FieldRouteOption; meters: number; seconds: number; toll: boolean | null; highway: boolean | null; path: Array<[number, number]> }>;
+  /** an extra route could not be worked out this time */
+  incomplete?: boolean;
+  vehicleType?: Pick<FieldVehicleType, 'name' | 'kind'>;
+  start: { lat: number; lng: number } | null;
+  stops: Array<{ title: string; lat: number; lng: number }>;
+  /** jobs without coordinates: they are not part of the routes */
+  missing: string[];
+  tileUrl?: string;
+  tileAttribution?: string;
+}
+
 export interface FieldJob {
   id: number;
   name: string;
@@ -18,6 +34,8 @@ export interface FieldJob {
   driverId: number | null;
   driverName?: string | null;
   vehicle: string | null;
+  vehicleType?: FieldVehicleType | null;
+  routeOption?: FieldRouteOption | null;
   state: FieldState;
   departedAt: string | null;
   finishedAt: string | null;
@@ -41,6 +59,11 @@ export interface FieldSettings {
   can: { drive: boolean; watch: boolean; map: boolean; dispatch: boolean; manage: boolean };
   tileUrl?: string;
   tileAttribution?: string;
+  vehicleTypes?: FieldVehicleType[];
+  /** route choices are switched on and the server has a route service */
+  routes?: boolean;
+  driverRoutes?: boolean;
+  start?: 'ok' | 'none' | 'unreadable';
   linkHours?: number;
   publicMap?: 'off' | 'next' | 'on_way';
 }
@@ -58,6 +81,10 @@ export interface FieldBoard {
 }
 
 export interface MapPin { id: string; lat: number; lng: number; kind: 'vehicle' | 'stop' | 'place'; text: string; tone: 'primary' | 'success' | 'warning' | 'error' | 'neutral' }
+
+export const VEHICLE_ICONS: Record<FieldVehicleKind, string> = {
+  motorcycle: 'i-lucide-motorbike', car: 'i-lucide-car', pickup: 'i-lucide-van', truck: 'i-lucide-truck', bicycle: 'i-lucide-bike',
+};
 
 export const FIELD_TONES: Record<FieldState, 'neutral' | 'info' | 'success' | 'error'> = {
   waiting: 'neutral', on_way: 'info', done: 'success', failed: 'error', cancelled: 'neutral',
@@ -85,8 +112,14 @@ export function clockTime(iso: string | null | undefined, locale: 'th' | 'en'): 
 }
 
 /** The phone's own map app opens this link. An exact pin wins over the shop's link, and that wins over the address. */
-export function navigationUrl(job: Pick<FieldJob, 'destination' | 'locationUrl' | 'address' | 'title'>): string | null {
-  if (job.destination) return `https://www.google.com/maps/dir/?api=1&destination=${job.destination.lat},${job.destination.lng}`;
+export function navigationUrl(job: Pick<FieldJob, 'destination' | 'locationUrl' | 'address' | 'title' | 'vehicleType' | 'routeOption'>): string | null {
+  if (job.destination) {
+    const kind = job.vehicleType?.kind;
+    const avoid = [(job.vehicleType?.avoidTolls || job.routeOption === 'no_toll') && 'tolls', (job.vehicleType?.avoidHighways || job.routeOption === 'no_highway') && 'highways'].filter(Boolean).join('%2C');
+    return `https://www.google.com/maps/dir/?api=1&destination=${job.destination.lat},${job.destination.lng}`
+      + (kind ? `&travelmode=${kind === 'motorcycle' ? 'two-wheeler' : kind === 'bicycle' ? 'bicycling' : 'driving'}` : '')
+      + (avoid ? `&avoid=${avoid}` : '');
+  }
   if (job.locationUrl && /^https?:\/\//i.test(job.locationUrl)) return job.locationUrl;
   return job.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${job.title} ${job.address}`)}` : null;
 }
@@ -94,6 +127,13 @@ export function navigationUrl(job: Pick<FieldJob, 'destination' | 'locationUrl' 
 export function formatDistance(meters: number, locale: 'th' | 'en'): string {
   const [near, away] = locale === 'th' ? ['ม.', 'กม.'] : ['m', 'km'];
   return meters < 1000 ? `${Math.round(meters)} ${near}` : `${(meters / 1000).toFixed(1)} ${away}`;
+}
+
+export function formatDuration(seconds: number, locale: 'th' | 'en'): string {
+  const [hour, minute] = locale === 'th' ? ['ชม.', 'นาที'] : ['h', 'min'];
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const rest = minutes % 60;
+  return [minutes >= 60 && `${Math.floor(minutes / 60)} ${hour}`, (rest > 0 || minutes < 60) && `${rest} ${minute}`].filter(Boolean).join(' ');
 }
 
 /** "13.7563, 100.5018" typed or pasted from a map. */

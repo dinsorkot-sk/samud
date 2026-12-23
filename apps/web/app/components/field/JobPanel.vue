@@ -131,7 +131,7 @@ async function copyLink(): Promise<void> {
         </div>
         <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-sm">
           <template v-for="row in [
-            [t('field.driver'), job.driverName ?? t('field.unassigned')], [t('field.round'), job.round], [t('field.vehicle'), job.vehicle], [t('field.address'), job.address], [t('field.phone'), job.phone],
+            [t('field.driver'), job.driverName ?? t('field.unassigned')], [t('field.round'), job.round], [t('field.vehicleType'), job.vehicleType?.name], [t('field.vehicle'), job.vehicle], [t('field.route'), job.routeOption ? t(`field.routeOptions.${job.routeOption}`) : null], [t('field.address'), job.address], [t('field.phone'), job.phone],
             [t('field.dueTime'), time(job.dueAt)], [t('field.departedAt'), time(job.departedAt)], [t('field.finishedAt'), time(job.finishedAt)], [t('field.recordedBy'), detail?.recordedBy],
             [t('field.receiver'), job.receiver], [t('field.reason'), job.failReason], [t('field.checkIn'), locationText], [t('field.whyNoLocation'), job.noLocationReason], [t('field.note'), job.note],
           ].filter((item) => item[1])" :key="row[0]!">

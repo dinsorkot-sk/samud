@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 /** Driver, tracking board and customer link over a small mocked field API. */
 type Row = Record<string, unknown> & { id: number; state: string };
-interface Mock { groups?: string[]; can?: Partial<Record<'drive' | 'watch' | 'map' | 'dispatch' | 'manage', boolean>>; proof?: string; policy?: string; accepted?: boolean | null; jobs: Row[]; posts: Array<{ path: string; body: Record<string, unknown> }>; failDone?: boolean; tilesDown?: boolean; publicStatus?: number }
+interface Mock { groups?: string[]; can?: Partial<Record<'drive' | 'watch' | 'map' | 'dispatch' | 'manage', boolean>>; proof?: string; policy?: string; accepted?: boolean | null; jobs: Row[]; posts: Array<{ path: string; body: Record<string, unknown> }>; failDone?: boolean; tilesDown?: boolean; routes?: boolean; publicStatus?: number }
 
 const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const shop = { lat: 13.7563, lng: 100.5018 };
@@ -10,6 +10,18 @@ const row = (id: number, state: string, extra: Record<string, unknown> = {}): Ro
   id, state, name: `FJ-${id}`, title: `ร้าน ${id}`, address: `ถนน ${id}`, phone: '020000000', locationUrl: null, destination: shop, date: '2026-12-24', dueAt: null, round: 'เช้า', sequence: id,
   driverId: 7, driverName: 'สมชาย', vehicle: null, departedAt: null, finishedAt: null, failReason: null, receiver: null, note: null, document: `PO-${id}`, problems: [], distance: null, locationNote: null, noLocationReason: null, ...extra,
 });
+
+const vehicleTypes = [
+  { id: 1, name: 'มอเตอร์ไซค์', kind: 'motorcycle', avoidTolls: true, avoidHighways: true, maxStops: 1, first: false },
+  { id: 2, name: 'รถกระบะ', kind: 'pickup', avoidTolls: false, avoidHighways: false, maxStops: null, first: true },
+];
+const routes = {
+  options: [
+    { key: 'fastest', meters: 12400, seconds: 1500, toll: true, highway: true, path: [[13.7, 100.5], [13.72, 100.53], [shop.lat, shop.lng]] },
+    { key: 'no_toll', meters: 11000, seconds: 2100, toll: false, highway: false, path: [[13.7, 100.5], [13.73, 100.49], [shop.lat, shop.lng]] },
+  ],
+  start: { lat: 13.7, lng: 100.5 }, stops: [{ title: 'ร้าน 1', ...shop }], missing: [], tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', tileAttribution: 'Test',
+};
 
 async function mockApi(page: Page, mock: Mock): Promise<void> {
   await page.context().addCookies([{ name: 'samud_locale', value: 'th', url: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000' }]);
@@ -27,7 +39,7 @@ async function mockApi(page: Page, mock: Mock): Promise<void> {
     if (request.method() === 'POST') mock.posts.push({ path: name, body: (request.postDataJSON() ?? {}) as Record<string, unknown> });
     if (name === 'config') {
       const can = { drive: true, watch: true, map: true, dispatch: true, manage: true, ...mock.can };
-      return json(200, { labels: { job: null, waiting: null, on_way: null, done: null, failed: null }, proof: mock.proof ?? 'photo', locationPolicy: mock.policy ?? 'optional', liveEnabled: true, liveSeconds: 15, today: '2026-12-24', can, ...(can.map ? { tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', tileAttribution: 'Test' } : {}) });
+      return json(200, { labels: { job: null, waiting: null, on_way: null, done: null, failed: null }, proof: mock.proof ?? 'photo', locationPolicy: mock.policy ?? 'optional', liveEnabled: true, liveSeconds: 15, today: '2026-12-24', can, ...(mock.routes ? { vehicleTypes, routes: true, driverRoutes: true, start: 'ok' } : {}), ...(can.map ? { tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', tileAttribution: 'Test' } : {}) });
     }
     if (name === 'my-jobs') return json(200, { jobs: mock.jobs, notice: { needed: true, text: null, accepted: mock.accepted === undefined ? true : mock.accepted, retentionDays: 90 } });
     if (name === 'notice') { mock.accepted = (request.postDataJSON() as { accepted: boolean }).accepted; return json(200, {}); }
@@ -35,6 +47,9 @@ async function mockApi(page: Page, mock: Mock): Promise<void> {
       for (const id of (request.postDataJSON() as { ids: number[] }).ids) Object.assign(mock.jobs.find((job) => job.id === id)!, { state: 'on_way', departedAt: '2026-12-24T02:00:00Z' });
       return json(200, {});
     }
+    if (name === 'routes' || /^jobs\/\d+\/routes$/.test(name)) return json(200, routes);
+    const saved = /^jobs\/(\d+)\/route$/.exec(name);
+    if (saved) { Object.assign(mock.jobs.find((job) => job.id === Number(saved[1]))!, request.postDataJSON()); return json(200, {}); }
     if (name === 'position') return json(200, { stored: true, active: true });
     const result = /^jobs\/(\d+)\/(done|fail)$/.exec(name);
     if (result) {
@@ -101,6 +116,32 @@ test.describe('Driver page', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test('shows routes for the vehicle and opens navigation for the chosen one', async ({ page }) => {
+    const mock: Mock = { jobs: [row(1, 'on_way', { vehicleType: vehicleTypes[1] })], posts: [], routes: true };
+    await open(page, '/app/field/my-jobs', mock);
+    const moving = page.getByTestId('field-moving');
+    await expect(moving).toContainText('รถกระบะ');
+    await moving.getByRole('button', { name: 'เลือกเส้นทาง' }).click();
+    expect(mock.posts.some((post) => post.path.endsWith('/routes'))).toBe(false);
+    await page.getByRole('button', { name: 'ดูเส้นทางให้เลือก' }).click();
+    await expect(page.getByRole('radio', { name: /เร็วที่สุด/ })).toBeChecked();
+    await expect(page.getByTestId('field-routes')).toContainText('35 นาที');
+    await expect(page.getByTestId('field-map').locator('path.leaflet-interactive, svg path')).toHaveCount(2);
+    expect(mock.posts.find((post) => post.path === 'jobs/1/routes')!.body).toMatchObject({ position: { lat: shop.lat } });
+    await page.getByRole('radio', { name: /ไม่เสียค่าทางด่วน/ }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByRole('button', { name: 'ใช้เส้นทางนี้' }).click();
+    await expect(moving.getByRole('link', { name: 'นำทาง' })).toHaveAttribute('href', /travelmode=driving&avoid=tolls$/);
+    expect(mock.posts.filter((post) => post.path === 'jobs/1/route').at(-1)!.body).toMatchObject({ routeOption: 'no_toll' });
+    // looking again keeps the choice, and it can be taken away
+    await moving.getByRole('button', { name: 'เลือกเส้นทาง' }).click();
+    await page.getByRole('button', { name: 'ดูเส้นทางให้เลือก' }).click();
+    await expect(page.getByRole('radio', { name: /ไม่เสียค่าทางด่วน/ })).toBeChecked();
+    await page.getByRole('button', { name: 'ล้าง' }).click();
+    await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+    await expect(moving.getByRole('link', { name: 'นำทาง' })).toHaveAttribute('href', /travelmode=driving$/);
+  });
+
   test('sends no position when the driver said no, and still finishes', async ({ page }) => {
     const mock: Mock = { jobs: [row(1, 'on_way')], posts: [], accepted: null, proof: 'none' };
     await open(page, '/app/field/my-jobs', mock);
@@ -147,6 +188,54 @@ test.describe('Tracking board', () => {
     await page.getByTestId('field-list').getByRole('button', { name: /ร้าน 3/ }).click();
     await page.getByRole('button', { name: 'สร้างลิงก์' }).click();
     await expect(page.getByTestId('field-link')).toHaveValue(/\/track#nxf1\.dev\.a{43}$/);
+  });
+
+  test('plans with a vehicle type and a route, and leaves mixed jobs as they are', async ({ page }) => {
+    const mock: Mock = { jobs: [row(1, 'waiting', { vehicleType: vehicleTypes[0], routeOption: 'shortest' }), row(2, 'waiting', { vehicleType: vehicleTypes[1] })], posts: [], routes: true };
+    await open(page, '/app/field/monitor', mock);
+    await page.getByRole('button', { name: 'จัดรอบส่ง' }).click();
+    await expect(page.getByTestId('field-vehicle-type')).toContainText('รถกระบะ');
+    await page.getByRole('button', { name: 'เพิ่มทั้งหมด' }).click();
+    await page.getByRole('button', { name: 'ดูเส้นทางให้เลือก' }).click();
+    await page.getByRole('radio', { name: /ไม่เสียค่าทางด่วน/ }).click();
+    expect(mock.posts.find((post) => post.path === 'routes')!.body).toMatchObject({ vehicleTypeId: 2, items: [{ id: 1 }, { id: 2 }] });
+    // another vehicle: the old routes are gone and the limit is shown
+    await page.getByTestId('field-vehicle-type').click();
+    await page.getByRole('option', { name: 'มอเตอร์ไซค์' }).click();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByText('ไม่เกิน 1 จุดต่อรอบ')).toBeVisible();
+    await page.getByRole('button', { name: 'ดูเส้นทางให้เลือก' }).click();
+    await expect(page.getByText(/เลี่ยงไม่ได้ทั้งหมด/)).toBeVisible();
+    await page.getByRole('radio', { name: /ไม่เสียค่าทางด่วน/ }).click();
+    await page.getByRole('button', { name: 'สร้าง 2 งาน' }).click();
+    await expect.poll(() => mock.posts.find((post) => post.path === 'jobs/from-source')?.body).toMatchObject({ vehicleTypeId: 1, routeOption: 'no_toll' });
+
+    const list = page.getByTestId('field-list');
+    await list.getByRole('checkbox', { name: 'เลือก ร้าน 1' }).click();
+    await list.getByRole('checkbox', { name: 'เลือก ร้าน 2' }).click();
+    await page.getByRole('button', { name: 'มอบหมาย', exact: true }).click();
+    await expect(page.getByTestId('field-vehicle-type')).toContainText('หลายแบบ');
+    await page.getByRole('dialog').getByRole('button', { name: 'มอบหมาย', exact: true }).click();
+    await expect.poll(() => mock.posts.some((post) => post.path === 'assign')).toBe(true);
+    const sent = mock.posts.find((post) => post.path === 'assign')!.body;
+    expect(sent).not.toHaveProperty('vehicleTypeId');
+    expect(sent).not.toHaveProperty('routeOption');
+  });
+
+  test('looking at routes keeps different saved choices', async ({ page }) => {
+    const mock: Mock = { jobs: [row(1, 'waiting', { vehicleType: vehicleTypes[1], routeOption: 'shortest' }), row(2, 'waiting', { vehicleType: vehicleTypes[1], routeOption: 'no_toll' })], posts: [], routes: true };
+    await open(page, '/app/field/monitor', mock);
+    const list = page.getByTestId('field-list');
+    await list.getByRole('checkbox', { name: 'เลือก ร้าน 1' }).click();
+    await list.getByRole('checkbox', { name: 'เลือก ร้าน 2' }).click();
+    await page.getByRole('button', { name: 'มอบหมาย', exact: true }).click();
+    await page.getByRole('button', { name: 'ดูเส้นทางให้เลือก' }).click();
+    await expect(page.getByRole('radio').first()).toBeVisible();
+    await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(page.getByText('งานที่เลือกใช้เส้นทางต่างกัน')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'มอบหมาย', exact: true }).click();
+    await expect.poll(() => mock.posts.some((post) => post.path === 'assign')).toBe(true);
+    expect(mock.posts.find((post) => post.path === 'assign')!.body).not.toHaveProperty('routeOption');
   });
 
   test('never shows one customer link under another job', async ({ page }) => {

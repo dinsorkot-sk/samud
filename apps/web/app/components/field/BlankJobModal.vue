@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import type { FieldDriver } from '~/utils/field';
+import type { FieldDriver, FieldSettings } from '~/utils/field';
 
-const props = defineProps<{ drivers: FieldDriver[]; today: string }>();
+const props = defineProps<{ drivers: FieldDriver[]; today: string; settings: FieldSettings }>();
 const emit = defineEmits<{ saved: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const { t } = useI18n();
 const toast = useToast();
 const { post, messageOf } = useField();
 
-const empty = () => ({ title: '', address: '', phone: '', place: '', date: props.today, dueTime: '', driver: 0, round: '', vehicle: '', note: '' });
+const empty = () => ({ title: '', address: '', phone: '', place: '', date: props.today, dueTime: '', driver: 0, round: '', type: props.settings.vehicleTypes?.find((item) => item.first)?.id ?? 0, vehicle: '', note: '' });
 const form = reactive(empty());
 const busy = ref(false);
 const error = ref('');
 const people = computed(() => [{ label: t('field.unassigned'), value: 0 }, ...props.drivers.filter((person) => person.active).map((person) => ({ label: person.name, value: person.id }))]);
+const types = computed(() => [{ label: t('field.typeNone'), value: 0 }, ...(props.settings.vehicleTypes ?? []).map((item) => ({ label: item.name, value: item.id, icon: VEHICLE_ICONS[item.kind] }))]);
 watch(open, (isOpen) => { if (isOpen) { Object.assign(form, empty()); error.value = ''; sent = { body: '', key: '' }; } });
 
 /** The same form sent twice makes one job; a changed form is a new request. */
@@ -31,7 +32,7 @@ async function save(): Promise<void> {
   error.value = '';
   const words = Object.fromEntries((['address', 'phone', 'date', 'dueTime', 'round', 'vehicle', 'note'] as const).map((key) => [key, form[key].trim()]).filter(([, value]) => value));
   try {
-    const body = { title: form.title.trim(), ...words, ...(at ?? (place ? { locationUrl: place } : {})), ...(form.driver ? { driverId: form.driver } : {}) };
+    const body = { title: form.title.trim(), ...words, ...(at ?? (place ? { locationUrl: place } : {})), ...(form.driver ? { driverId: form.driver } : {}), ...(form.type ? { vehicleTypeId: form.type } : {}) };
     await post('jobs', { ...body, requestKey: requestKey(JSON.stringify(body)) });
     toast.add({ title: t('field.saved'), color: 'success' });
     open.value = false;
@@ -57,6 +58,7 @@ async function save(): Promise<void> {
         <UFormField :label="t('field.date')"><UInput v-model="form.date" type="date" class="w-full" required /></UFormField>
         <UFormField :label="t('field.dueTime')"><UInput v-model="form.dueTime" type="time" class="w-full" /></UFormField>
         <UFormField :label="t('field.round')"><UInput v-model="form.round" class="w-full" maxlength="120" :placeholder="t('field.roundExample')" /></UFormField>
+        <UFormField v-if="types.length > 1" :label="t('field.vehicleType')"><USelect v-model="form.type" :items="types" class="w-full" /></UFormField>
         <UFormField :label="t('field.vehicle')"><UInput v-model="form.vehicle" class="w-full" maxlength="120" /></UFormField>
         <UFormField :label="t('field.note')" class="sm:col-span-2"><UTextarea v-model="form.note" class="w-full" :rows="2" :maxlength="1000" /></UFormField>
       </form>

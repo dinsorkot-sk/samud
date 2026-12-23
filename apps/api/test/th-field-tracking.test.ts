@@ -1,4 +1,8 @@
 import 'reflect-metadata';
+import { readFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,9 +13,10 @@ import { configureBodyParsers } from '../src/engine/body-limits';
 import { EngineService } from '../src/engine/engine.service';
 import { coordinatesFromUrl, distanceMeters } from '../src/engine/field/field-geo';
 import { cleanImage } from '../src/engine/field/field-image';
+import { decodePath, findRoutes, routeRequest, routeTurn, routingServer, type RouteVehicle } from '../src/engine/field/field-routing';
 import { windowEnd } from '../src/engine/field/field-sources';
 import { purgeFieldLocations } from '../src/engine/field/field.service';
-import { PacksService } from '../src/engine/packs.service';
+import { PacksService, parseStarterPack } from '../src/engine/packs.service';
 
 const TENANT = 'field_t';
 const SHOP = { lat: 13.7563, lng: 100.5018 };
@@ -88,10 +93,54 @@ async function billedOrder(name: string): Promise<number> {
   return id!;
 }
 
+// ---------------------------------------------------------------- a small route server
+let routeServer: Server;
+let routeCalls: Body[] = [];
+/** seconds, km, toll, highway for a request; null = no road; 'down' = broken server */
+let answerRoute: (body: Body) => [number, number, boolean, boolean] | null | 'down';
+const normalAnswer = (body: Body): [number, number, boolean, boolean] => {
+  const options = body.costing_options[body.costing];
+  if (options.shortest) return [1500, 8, false, false];
+  if (options.use_highways === 0) return [1300, 9, false, false];
+  if (options.use_tolls === 0) return [900, 11, false, true];
+  return [600, 10, true, true];
+};
+function encodePath(points: Array<[number, number]>): string {
+  let last = [0, 0];
+  return points.map((point) => {
+    const now = point.map((value) => Math.round(value * 1e6));
+    const text = now.map((value, index) => {
+      let delta = value - last[index]!;
+      delta = delta < 0 ? -delta * 2 - 1 : delta * 2;
+      let part = '';
+      while (delta >= 32) { part += String.fromCharCode((delta % 32 | 32) + 63); delta = Math.floor(delta / 32); }
+      return part + String.fromCharCode(delta + 63);
+    }).join('');
+    last = now;
+    return text;
+  }).join('');
+}
+
 beforeAll(async () => {
+  routeServer = createServer((request, response) => {
+    let text = '';
+    request.on('data', (chunk) => { text += String(chunk); });
+    request.on('end', () => {
+      const body = JSON.parse(text) as Body;
+      routeCalls.push(body);
+      const answer = answerRoute(body);
+      response.setHeader('content-type', 'application/json');
+      if (answer === null || answer === 'down') { response.statusCode = answer ? 503 : 400; response.end('{}'); return; }
+      const [time, length, toll, highway] = answer;
+      response.end(JSON.stringify({ trip: { summary: { time, length, has_toll: toll, has_highway: highway }, legs: [{ shape: encodePath(body.locations.map((at: Body) => [at.lat, at.lon])) }] } }));
+    });
+  });
+  await new Promise<void>((resolve) => routeServer.listen(0, '127.0.0.1', resolve));
+  answerRoute = normalAnswer;
+  vi.stubEnv('SAMUD_ROUTING_URL', `http://127.0.0.1:${(routeServer.address() as AddressInfo).port}/`);
   vi.stubEnv('SAMUD_DB', 'pglite');
   vi.stubEnv('SAMUD_DATA_DIR', ':memory:');
-  vi.stubEnv('SAMUD_TENANTS', TENANT);
+  vi.stubEnv('SAMUD_TENANTS', `${TENANT},field_old`);
   vi.stubEnv('SAMUD_MODULES', 'base');
   vi.stubEnv('SAMUD_DEV_AUTH', '1');
   const nest = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false, abortOnError: false, bodyParser: false });
@@ -133,6 +182,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.close();
+  await new Promise((resolve) => routeServer.close(resolve));
   vi.unstubAllEnvs();
 });
 
@@ -154,6 +204,107 @@ describe('field tracking helpers', () => {
     expect(cleaned).toContain('JFIF');
     expect(() => cleanImage(Buffer.from('<svg onload="x"/>').toString('base64'))).toThrow();
     expect(() => cleanImage(JPEG.subarray(0, 30).toString('base64'))).toThrow();
+  });
+});
+
+describe('route server', () => {
+  const car: RouteVehicle = { kind: 'car', avoidTolls: false, avoidHighways: false, heightM: null, widthM: null, lengthM: null, weightT: null };
+  const line = (count: number, from = 13) => Array.from({ length: count }, (_, index) => ({ lat: from + index / 100, lng: 100.5 }));
+
+  it('writes the request for each vehicle and reads the path', () => {
+    const truck = routeRequest(line(2), { ...car, kind: 'truck', heightM: 3.5, weightT: 15, avoidTolls: true }, 'shortest');
+    expect(truck).toMatchObject({ costing: 'truck', costing_options: { truck: { height: 3.5, weight: 15, use_tolls: 0, shortest: true } } });
+    expect(routeRequest(line(2), { ...car, kind: 'motorcycle', heightM: 3 }, 'no_highway').costing_options).toEqual({ motorcycle: { use_highways: 0 } });
+    expect(routeRequest(line(2), { ...car, kind: 'bicycle', avoidTolls: true }, 'fastest').costing_options).toEqual({ bicycle: {} });
+    const path: Array<[number, number]> = [[13.7563, 100.5018], [-13.1, -100.25], [0, 179.99999]];
+    expect(decodePath(encodePath(path))).toEqual(path);
+    expect(() => decodePath('_')).toThrow();
+    expect(routingServer({ SAMUD_ROUTING_URL: 'file:///etc/passwd' })).toBeNull();
+    expect(routingServer({ SAMUD_ROUTING_URL: 'https://routes.test/base/' })?.url).toBe('https://routes.test/base/route');
+  });
+
+  it('offers only routes that are different and keep their promise', async () => {
+    routeCalls = [];
+    const { options: found } = await findRoutes(line(2), car);
+    expect(found.map((option) => [option.key, option.meters, option.seconds])).toEqual([['fastest', 10000, 600], ['no_toll', 11000, 900], ['no_highway', 9000, 1300], ['shortest', 8000, 1500]]);
+    await findRoutes(line(2), car);
+    expect(routeCalls).toHaveLength(4); // the second time comes from memory
+    answerRoute = () => [600, 10, true, true];
+    try { expect((await findRoutes(line(2, 14), car)).options.map((option) => option.key)).toEqual(['fastest']); } finally { answerRoute = normalAnswer; }
+  });
+
+  it('asks for a long trip in parts and adds them up', async () => {
+    routeCalls = [];
+    const { options } = await findRoutes(line(25, 15), car);
+    expect(options[0]).toMatchObject({ meters: 20000, seconds: 1200 });
+    expect(routeCalls.slice(0, 2).map((body) => body.locations.length)).toEqual([20, 6]);
+    expect(routeCalls[1]!.locations[0]).toEqual(routeCalls[0]!.locations.at(-1));
+    expect((await findRoutes([SHOP, SHOP], car)).options).toEqual([]);
+  });
+
+  it('keeps the fastest route when an extra one fails, and says so when there is none', async () => {
+    try {
+      answerRoute = (body) => (Object.keys(body.costing_options.auto).length ? 'down' : normalAnswer(body));
+      const found = await findRoutes(line(2, 16), car);
+      expect([found.incomplete, found.options.map((option) => option.key)]).toEqual([true, ['fastest']]);
+      answerRoute = () => null;
+      await expect(findRoutes(line(2, 17), car)).rejects.toThrow(/No route was found/);
+      answerRoute = () => 'down';
+      await expect(findRoutes(line(2, 18), car)).rejects.toThrow(/not available right now/);
+    } finally { answerRoute = normalAnswer; }
+  });
+});
+
+describe('sharing the route server', () => {
+  it('lets one person and one company ask for a few things at a time', async () => {
+    let finish = () => {};
+    const slow = new Promise<void>((resolve) => { finish = resolve; });
+    const held = [1, 1, 2, 2, 3, 3].map((uid) => routeTurn('t1', uid, () => slow));
+    await expect(routeTurn('t1', 4, async () => 1)).rejects.toThrow(/Wait a moment/);
+    const other = [routeTurn('t2', 1, () => slow), routeTurn('t2', 1, () => slow)];
+    await expect(routeTurn('t2', 1, async () => 1)).rejects.toThrow(/Wait a moment/);
+    expect(await routeTurn('t2', 2, async () => 1)).toBe(1);
+    finish();
+    await Promise.all([...held, ...other]);
+    expect(await routeTurn('t1', 1, async () => 1)).toBe(1);
+    await expect(routeTurn('t1', 1, async () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(await routeTurn('t1', 1, async () => 1)).toBe(1);
+  });
+});
+
+describe('a workspace that still has version 1.0.0', { timeout: 120_000 }, () => {
+  it('keeps working with the new code, and gets vehicle types when the pack is applied again', async () => {
+    const tenant = 'field_old';
+    const old = await app.get(EngineService).tenant(tenant);
+    const root = () => old.env({ uid: 1 });
+    const pack = parseStarterPack(await readFile(join(__dirname, 'fixtures/packs/th-field-tracking-1.0.0.json'), 'utf8'), 'th-field-tracking-1.0.0.json');
+    expect(pack.version).toBe('1.0.0');
+    const owner = (await root().model('res.company').search([], { limit: 1, order: 'id' })).ids[0]!;
+    await packs.apply(old, async () => root(), pack, { company: owner });
+    const group = (await root().model('res.groups').search([['code', 'in', ['base.group_user', 'th_field_tracking.dispatcher', 'th_field_tracking.driver']]])).ids;
+    const uid = (await root().model('res.users').create({ name: 'old', login: 'old@field.test', company_id: owner, company_ids: [owner], group_ids: group })).ids[0]!;
+    const headers = { 'x-samud-tenant': tenant, 'x-samud-uid': String(uid) };
+    const send = (path: string, body: Body = {}) => call('POST', `field/${path}`, headers, body);
+    const config = async () => (await call('GET', 'field/config', headers)).body;
+    expect(await config()).toMatchObject({ vehicleTypes: [], routes: false, driverRoutes: false, start: 'none' });
+    const id = (await send('jobs', { title: 'เก่า', driverId: uid })).body.ids[0] as number;
+    expect((await send('assign', { ids: [id], driverId: uid, vehicle: 'กข 1', vehicleTypeId: null, routeOption: null })).status).toBe(200);
+    expect((await send('depart', { ids: [id] })).body).toEqual({ departed: 1 });
+    const { token } = (await send(`jobs/${id}/link`)).body as { token: string };
+    expect((await call('POST', 'field/public/read', { authorization: `Bearer ${token}` })).body).toMatchObject({ state: 'on_way', vehicle: 'กข 1', vehicleType: null });
+    expect((await send(`jobs/${id}/fail`, { reason: 'x' })).status).toBe(200);
+    expect((await send(`jobs/${id}/retry`)).status).toBe(200);
+    expect((await call('GET', `field/jobs/${id}`, headers)).body.job).toMatchObject({ vehicleType: null, routeOption: null });
+
+    await packs.apply(old, async () => root(), await packs.load('th_field_tracking'), { company: owner });
+    const upgraded = await config();
+    expect(upgraded.vehicleTypes).toHaveLength(4);
+    expect(upgraded.routes).toBe(false);
+    // what the settings form shows for the old row is also what the server does
+    const settings = (await (await root().model('x_field_config').search([['x_company_id', '=', owner]])).read())[0] as Body;
+    await (await root().model('x_field_config').search([['x_company_id', '=', owner]])).write({ x_routes_enabled: true });
+    expect(await config()).toMatchObject({ routes: true, driverRoutes: Boolean(settings.x_driver_routes) });
+    expect((await call('GET', `field/jobs/${id}`, headers)).body.job).toMatchObject({ vehicleType: null, state: 'failed' });
   });
 });
 
@@ -451,6 +602,99 @@ describe('th_field_tracking', { timeout: 60_000 }, () => {
     for (const bad of [again, 'x', again.replace(TENANT, 'no_such'), `${again}a`]) expect((await read(bad)).status).toBe(404);
     expect((await query('SELECT token_hash FROM nx_field_link')).some((row) => again.endsWith(String(row.token_hash)))).toBe(false);
     await users.driver.post(`jobs/${renewed}/fail`, { reason: 'x' });
+  });
+
+  it('gives every company vehicle types and lets only its manager change them', async () => {
+    const types = (await users.dispatcher.get('config')).body.vehicleTypes as Body[];
+    expect(types.map((type) => type.kind)).toEqual(['motorcycle', 'car', 'pickup', 'truck']);
+    expect(types.filter((type) => type.first).map((type) => type.kind)).toEqual(['pickup']);
+    expect(types[0]).toMatchObject({ avoidTolls: true, avoidHighways: true });
+    const foreign = (await users.otherDispatcher.get('config')).body.vehicleTypes as Body[];
+    expect(foreign).toHaveLength(4);
+    expect(foreign.some((type) => types.some((own) => own.id === type.id))).toBe(false);
+    const write = (uid: number, values: Body) => handle.env({ uid, companyIds: [company] }).model('x_field_vehicle_type').browse(types[3]!.id).write(values);
+    await expect(write(users.dispatcher.uid, { x_height_m: 3 })).rejects.toThrow();
+    await expect(write(users.manager.uid, { x_height_m: 99 })).rejects.toThrow();
+    await write(users.manager.uid, { x_height_m: 3.2 });
+
+    expect((await users.dispatcher.post('jobs', { title: 'x', vehicleTypeId: foreign[0]!.id })).status).toBeGreaterThanOrEqual(400);
+    const id = await blank({ vehicleTypeId: types[0]!.id });
+    expect((await users.dispatcher.post('assign', { ids: [id], driverId: null, vehicleTypeId: foreign[0]!.id })).status).toBeGreaterThanOrEqual(400);
+    const view = async () => (await users.dispatcher.get(`jobs/${id}`)).body.job as Body;
+    expect((await view()).vehicleType).toMatchObject({ id: types[0]!.id, kind: 'motorcycle', avoidTolls: true });
+    // another driver changes nothing about the vehicle; another vehicle makes the chosen route meaningless
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, routeOption: 'shortest' });
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver2.uid });
+    expect(await view()).toMatchObject({ vehicleType: { kind: 'motorcycle' }, routeOption: 'shortest' });
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, vehicleTypeId: types[1]!.id });
+    expect(await view()).toMatchObject({ vehicleType: { kind: 'car' }, routeOption: null });
+
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, vehicleTypeId: null });
+    expect(await view()).toMatchObject({ vehicleType: null, routeOption: null });
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, vehicleTypeId: types[1]!.id });
+
+    // an archived type stays on its job, and is not offered or given to new ones
+    await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, routeOption: 'fastest' });
+    await su().model('x_field_vehicle_type').browse(types[1]!.id).write({ x_active: false });
+    try {
+      expect((await users.dispatcher.get('config')).body.vehicleTypes).toHaveLength(3);
+      expect((await users.dispatcher.post('assign', { ids: [id], driverId: users.driver.uid, vehicleTypeId: types[1]!.id })).status).toBe(200);
+      expect((await users.dispatcher.post('jobs', { title: 'x', vehicleTypeId: types[1]!.id })).status).toBeGreaterThanOrEqual(400);
+      expect((await users.driver.get('my-jobs')).body.jobs.find((job: Body) => job.id === id).vehicleType.kind).toBe('car');
+      await users.driver.post('depart', { ids: [id] });
+      await users.driver.post(`jobs/${id}/fail`, { reason: 'x' });
+      expect((await users.dispatcher.post(`jobs/${id}/retry`)).status).toBe(200);
+      const next = (await su().model('x_field_job').search([['x_retry_of_id', '=', id]])).ids[0]!;
+      expect((await users.dispatcher.get(`jobs/${next}`)).body.job).toMatchObject({ vehicleType: null, routeOption: null });
+      await users.dispatcher.post(`jobs/${next}/cancel`);
+    } finally { await su().model('x_field_vehicle_type').browse(types[1]!.id).write({ x_active: true }); }
+  });
+
+  it('shows routes to the right people, sends coordinates only and saves the choice', async () => {
+    const [bike, , pickup] = (await users.dispatcher.get('config')).body.vehicleTypes as Body[];
+    const id = await leaving({ vehicleTypeId: pickup!.id, phone: '0899999999', address: 'ถนนลับ' });
+    const noPlace = await blank({ locationUrl: undefined, title: 'ไม่มีพิกัด' });
+    const ask = (who: User, body: Body = {}) => who.post(`jobs/${id}/routes`, body);
+    // off until the company switches it on
+    expect((await users.dispatcher.get('config')).body).toMatchObject({ routes: false, driverRoutes: false });
+    expect((await users.dispatcher.post('routes', { ids: [id], vehicleTypeId: pickup!.id })).status).toBeGreaterThanOrEqual(400);
+    await setConfig({ x_routes_enabled: true, x_start_place: 'https://maps.app.goo.gl/abc' });
+    expect((await users.dispatcher.get('config')).body.start).toBe('unreadable');
+    await setConfig({ x_start_place: '13.70, 100.50' });
+    try {
+      routeCalls = [];
+      expect((await users.dispatcher.get('config')).body).toMatchObject({ routes: true, driverRoutes: true, start: 'ok' });
+      const planned = await users.dispatcher.post('routes', { ids: [id, noPlace], vehicleTypeId: pickup!.id });
+      expect(planned.body).toMatchObject({ start: { lat: 13.7, lng: 100.5 }, missing: ['ไม่มีพิกัด'], stops: [{ title: 'ร้านทดสอบ', ...SHOP }] });
+      expect(planned.body.options.map((option: Body) => option.key)).toEqual(['fastest', 'no_toll', 'no_highway', 'shortest']);
+      expect(planned.body.options[0].path).toEqual([[13.7, 100.5], [SHOP.lat, SHOP.lng]]);
+      expect(JSON.stringify(routeCalls)).not.toMatch(/ร้าน|ถนน|0899/);
+      // the motorcycle never gets an extra route with a toll
+      const byBike = await users.dispatcher.post('routes', { ids: [id], vehicleTypeId: bike!.id });
+      expect(routeCalls.at(-1)).toMatchObject({ costing: 'motorcycle' });
+      expect(byBike.body.options.every((option: Body) => !option.toll && !option.highway)).toBe(true);
+
+      // the driver starts from where they are; without consent the shop is the start
+      expect((await ask(users.driver, { position: FAR })).body.start).toEqual({ lat: FAR.lat, lng: FAR.lng });
+      expect((await ask(users.driver)).body.start).toEqual({ lat: 13.7, lng: 100.5 });
+      await users.driver.post('notice', { accepted: false });
+      expect((await ask(users.driver, { position: FAR })).body.start).toEqual({ lat: 13.7, lng: 100.5 });
+      await users.driver.post('notice', { accepted: true });
+      expect((await ask(users.dispatcher, { position: FAR })).body.start).toEqual({ lat: 13.7, lng: 100.5 });
+      for (const who of [users.driver2, users.otherDispatcher, users.status, users.viewer, users.nobody]) expect((await ask(who)).status).toBeGreaterThanOrEqual(400);
+      for (const who of [users.driver, users.viewer]) expect((await who.post('routes', { ids: [id], vehicleTypeId: pickup!.id })).status).toBeGreaterThanOrEqual(400);
+      expect((await users.otherDispatcher.post('routes', { ids: [id], vehicleTypeId: pickup!.id })).status).toBeGreaterThanOrEqual(400);
+
+      expect((await users.driver.post(`jobs/${id}/route`, { routeOption: 'no_toll' })).body).toEqual({ routeOption: 'no_toll' });
+      expect((await readJob(id)).x_route_option).toBe('no_toll');
+      expect((await users.driver2.post(`jobs/${id}/route`, { routeOption: 'fastest' })).status).toBeGreaterThanOrEqual(400);
+      expect((await users.driver.post(`jobs/${id}/route`, { routeOption: 'x' })).status).toBe(400);
+      await setConfig({ x_driver_routes: false });
+      expect((await ask(users.driver)).status).toBeGreaterThanOrEqual(400);
+      expect((await ask(users.dispatcher)).status).toBe(200);
+    } finally { await setConfig({ x_routes_enabled: false, x_start_place: null, x_driver_routes: true }); }
+    await users.driver.post(`jobs/${id}/fail`, { reason: 'x' });
+    await users.dispatcher.post(`jobs/${noPlace}/cancel`);
   });
 
   it('lets the office record a result without a position', async () => {

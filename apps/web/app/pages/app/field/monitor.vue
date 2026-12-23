@@ -182,7 +182,7 @@ function saved(): void { picked.value = new Set(); selected.value = null; void l
                   <span class="min-w-0 truncate font-medium">{{ job.title }}</span>
                   <UBadge :color="FIELD_TONES[job.state]" variant="soft" class="shrink-0">{{ stateLabel(job.state) }}</UBadge>
                 </span>
-                <span class="block truncate text-sm text-muted">{{ [job.driverName ?? t('field.unassigned'), job.round, job.document ?? job.name].filter(Boolean).join(' · ') }}</span>
+                <span class="block truncate text-sm text-muted">{{ [job.driverName ?? t('field.unassigned'), job.vehicleType?.name, job.round, job.document ?? job.name].filter(Boolean).join(' · ') }}</span>
                 <span class="block text-sm text-muted">{{ [job.dueAt && t('field.dueBy', { time: time(job.dueAt) }), job.departedAt && t('field.leftAt', { time: time(job.departedAt) }), job.finishedAt && t('field.recordedAt', { time: time(job.finishedAt) })].filter(Boolean).join(' · ') }}</span>
                 <span v-if="job.problems.length" class="mt-1 flex flex-wrap gap-1">
                   <UBadge v-for="problem in job.problems" :key="problem" size="sm" :color="problem === 'failed' || problem === 'late' ? 'error' : 'warning'" variant="subtle">{{ problem === 'failed' && job.failReason ? job.failReason : problemLabel(problem) }}</UBadge>
@@ -194,8 +194,8 @@ function saved(): void { picked.value = new Set(); selected.value = null; void l
       </div>
 
       <FieldJobPanel :job-id="selected" :settings="settings" @close="selected = null" @changed="load(true)" @assign="(job) => { selected = null; assign([job]); }" />
-      <FieldPlanModal v-model:open="planOpen" :drivers="board.drivers" :today="board.today" :jobs="planJobs" @saved="saved" />
-      <FieldBlankJobModal v-model:open="blankOpen" :drivers="board.drivers" :today="board.today" @saved="saved" />
+      <FieldPlanModal v-model:open="planOpen" :settings="settings" :drivers="board.drivers" :today="board.today" :jobs="planJobs" @saved="saved" />
+      <FieldBlankJobModal v-model:open="blankOpen" :settings="settings" :drivers="board.drivers" :today="board.today" @saved="saved" />
     </template>
     <p v-else-if="loading" class="text-muted">{{ t('field.loading') }}</p>
   </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, formatDistance, navigationUrl, parseLatLng, sortForBoard, type FieldJob } from '../app/utils/field';
+import { clockTime, formatDistance, formatDuration, navigationUrl, parseLatLng, sortForBoard, type FieldJob } from '../app/utils/field';
 
 const job = (id: number, state: FieldJob['state'], problems: FieldJob['problems'] = []): FieldJob =>
   ({ id, state, problems, sequence: id, title: `Shop ${id}` } as unknown as FieldJob);
@@ -24,9 +24,18 @@ describe('field tracking helpers', () => {
     expect(navigationUrl({ ...base, destination: { lat: 13.7, lng: 100.5 } } as unknown as FieldJob)).toMatch(/^https:\/\/www\.google\.com\/maps/);
   });
 
+  it('opens navigation for the vehicle and the roads it avoids', () => {
+    const base = { title: 'Shop', address: null, locationUrl: null, destination: { lat: 13.7, lng: 100.5 } };
+    const type = { id: 1, name: 'x', kind: 'motorcycle' as const, avoidTolls: true, avoidHighways: true };
+    expect(navigationUrl({ ...base, vehicleType: type })).toMatch(/&travelmode=two-wheeler&avoid=tolls%2Chighways$/);
+    expect(navigationUrl({ ...base, vehicleType: { ...type, kind: 'truck', avoidTolls: false, avoidHighways: false }, routeOption: 'no_toll' })).toMatch(/&travelmode=driving&avoid=tolls$/);
+    expect(navigationUrl(base)).toMatch(/destination=13\.7,100\.5$/);
+  });
+
   it('writes distance and time for people', () => {
     expect(formatDistance(80, 'en')).toMatch(/^80\s/);
     expect(formatDistance(2500, 'th')).toBe('2.5 กม.');
     expect(clockTime(null, 'th')).toBeFalsy();
+    expect([formatDuration(20, 'en'), formatDuration(3600, 'th'), formatDuration(3900, 'th')]).toEqual(['1 min', '1 ชม.', '1 ชม. 5 นาที']);
   });
 });

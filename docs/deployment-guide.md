@@ -54,6 +54,8 @@ Copy `apps/api/.env.example` as your starting template. Never enable `SAMUD_DEV_
 | `SAMUD_TRANSIENT_RETENTION_SECONDS` | Recommended | `3600` | Auto-cleanup age for transient wizard records / ระยะเวลาเก็บข้อมูลชั่วคราวก่อนลบอัตโนมัติ |
 | `SAMUD_PORTAL_MODELS` | Optional | `x_sale_order,x_sale_invoice` | Comma-separated models eligible for read-only Customer Portal links / โมเดลที่อนุญาตให้แชร์ลิงก์ Portal |
 | `SAMUD_WEBHOOK_DESTINATIONS` | Optional | `{}` | JSON map of admin-managed HTTPS webhook URLs & secrets per tenant / การตั้งค่า Webhook ปลายทาง |
+| `SAMUD_ROUTING_URL` | Optional | `http://valhalla:8002` | Valhalla (3.5.0 or later) route server for route choices in field tracking. Empty = off. Receives coordinates only. Run your own server for daily work; the public OpenStreetMap server is for trials / เซิร์ฟเวอร์คำนวณเส้นทาง Valhalla รุ่น 3.5.0 ขึ้นไป (ไม่ใส่ = ปิด) ได้รับเฉพาะพิกัด ใช้งานจริงควรตั้งเซิร์ฟเวอร์เอง |
+| `SAMUD_ROUTING_CLIENT_ID` | Optional | `my-erp` | Sent as `X-Client-Id` when the route server asks for one / ชื่อผู้เรียกใช้ หากเซิร์ฟเวอร์เส้นทางต้องการ |
 | `SAMUD_SMTP_TENANT` / `HOST` / `PORT` / `FROM` / `USER` / `PASSWORD` | Recommended | `smtp.example.com:587` | Outbound SMTP relay for user invitations & mail templates (port `465` uses implicit TLS) / ตั้งค่า SMTP สำหรับส่งอีเมลเชิญผู้ใช้และเอกสาร |
 
 ### Build & Start Commands / คำสั่ง Build และเริ่มระบบ

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { FieldDriver, FieldJob } from '~/utils/field';
+import type { FieldDriver, FieldJob, FieldRouteOption, FieldRoutes, FieldSettings } from '~/utils/field';
 
 /** Chooses documents or existing jobs, puts them in route order and gives them to a driver. */
-const props = defineProps<{ drivers: FieldDriver[]; today: string; jobs: FieldJob[] | null }>();
+const props = defineProps<{ drivers: FieldDriver[]; today: string; jobs: FieldJob[] | null; settings: FieldSettings }>();
 const emit = defineEmits<{ saved: [] }>();
 const open = defineModel<boolean>('open', { required: true });
 const { t } = useI18n();
@@ -20,6 +20,13 @@ const stops = ref<Stop[]>([]);
 const driver = ref(0);
 const round = ref('');
 const vehicle = ref('');
+/** 0 = none, MIXED = the chosen jobs differ and keep their own */
+const MIXED = -1;
+const typeId = ref(0);
+const route = ref<FieldRouteOption | null>(null);
+/** only what the person changed is sent for jobs that exist already */
+const typeTouched = ref(false);
+const routeTouched = ref(false);
 const date = ref('');
 const search = ref('');
 const loading = ref(false);
@@ -34,6 +41,30 @@ const shown = computed(() => {
   return documents.value.filter((item) => !chosen.value.has(keyOf(item)) && (!words || `${item.title} ${item.name} ${item.zone ?? ''} ${item.address ?? ''}`.toLowerCase().includes(words)));
 });
 const people = computed(() => [{ label: t('field.unassigned'), value: 0 }, ...props.drivers.filter((person) => person.active).map((person) => ({ label: person.name, value: person.id }))]);
+
+const types = computed(() => {
+  const list = [...(props.settings.vehicleTypes ?? [])];
+  // jobs may keep an archived type, but it cannot be given to another job
+  const kept = props.jobs?.[0]?.vehicleType;
+  if (kept && !list.some((item) => item.id === kept.id) && props.jobs!.every((job) => job.vehicleType?.id === kept.id)) list.push(kept);
+  return list;
+});
+const typeItems = computed(() => [
+  ...(typeId.value === MIXED ? [{ label: t('field.typeMixed'), value: MIXED }] : []), { label: t('field.typeNone'), value: 0 },
+  ...types.value.map((type) => ({ label: type.name, value: type.id, icon: VEHICLE_ICONS[type.kind] })),
+]);
+const type = computed(() => types.value.find((item) => item.id === typeId.value) ?? null);
+const tooMany = computed(() => (type.value?.maxStops && stops.value.length > type.value.maxStops ? type.value.maxStops : 0));
+function pickType(id: number): void {
+  typeId.value = id;
+  typeTouched.value = true;
+  route.value = null;
+  routeTouched.value = true;
+}
+const sourceItems = () => stops.value.map(({ key }) => ({ model: key.slice(0, key.lastIndexOf(':')), id: Number(key.slice(key.lastIndexOf(':') + 1)) }));
+const routeVaried = computed(() => !routeTouched.value && new Set((props.jobs ?? []).map((job) => job.routeOption ?? null)).size > 1);
+const routeSubject = computed(() => [open.value, typeId.value, ...stops.value.map((stop) => stop.key)].join('|'));
+const findRoutes = () => post<FieldRoutes>('routes', { vehicleTypeId: typeId.value, ...(props.jobs ? { ids: stops.value.map((stop) => Number(stop.key)) } : { items: sourceItems() }) });
 
 watch(open, async (isOpen) => {
   const mine = ++run;
@@ -50,6 +81,10 @@ watch(open, async (isOpen) => {
   if (!props.drivers.some((person) => person.active && person.id === driver.value)) driver.value = 0;
   round.value = same((job) => job.round) ?? '';
   vehicle.value = same((job) => job.vehicle) ?? '';
+  const first = props.settings.vehicleTypes?.find((item) => item.first);
+  typeId.value = jobs ? same((job) => job.vehicleType?.id ?? 0) ?? MIXED : first?.id ?? 0;
+  route.value = same((job) => job.routeOption ?? null);
+  typeTouched.value = routeTouched.value = !jobs;
   // jobs of different days keep their own day unless a new one is chosen
   date.value = jobs ? same((job) => job.date) ?? '' : props.today;
   if (jobs) return;
@@ -78,10 +113,14 @@ async function save(): Promise<void> {
   if (!stops.value.length || busy.value) return;
   busy.value = true;
   error.value = '';
-  const plan = { driverId: driver.value || null, round: round.value.trim() || null, vehicle: vehicle.value.trim() || null, ...(date.value ? { date: date.value } : {}) };
+  const plan = {
+    driverId: driver.value || null, round: round.value.trim() || null, vehicle: vehicle.value.trim() || null, ...(date.value ? { date: date.value } : {}),
+    ...(types.value.length && typeTouched.value && typeId.value !== MIXED ? { vehicleTypeId: typeId.value || null } : {}),
+    ...(types.value.length && routeTouched.value ? { routeOption: route.value } : {}),
+  };
   try {
     if (props.jobs) await post('assign', { ids: stops.value.map((stop) => Number(stop.key)), ...plan });
-    else await post('jobs/from-source', { items: stops.value.map(({ key }) => ({ model: key.slice(0, key.lastIndexOf(':')), id: Number(key.slice(key.lastIndexOf(':') + 1)) })), ...plan });
+    else await post('jobs/from-source', { items: sourceItems(), ...plan });
     toast.add({ title: t('field.saved'), color: 'success' });
     open.value = false;
     emit('saved');
@@ -102,6 +141,7 @@ async function save(): Promise<void> {
           <UFormField :label="t('field.driver')"><USelect v-model="driver" :items="people" class="w-full" data-testid="field-driver" /></UFormField>
           <UFormField :label="t('field.round')"><UInput v-model="round" class="w-full" maxlength="120" :placeholder="t('field.roundExample')" /></UFormField>
           <UFormField :label="t('field.date')"><UInput v-model="date" type="date" class="w-full" required /></UFormField>
+          <UFormField v-if="types.length" :label="t('field.vehicleType')"><USelect :model-value="typeId" :items="typeItems" :icon="type ? VEHICLE_ICONS[type.kind] : undefined" class="w-full" data-testid="field-vehicle-type" @update:model-value="pickType(Number($event))" /></UFormField>
           <UFormField :label="t('field.vehicle')"><UInput v-model="vehicle" class="w-full" maxlength="120" /></UFormField>
         </div>
 
@@ -134,8 +174,14 @@ async function save(): Promise<void> {
                 <UButton v-if="!jobs" icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('field.remove', { title: stop.title })" @click="stops = stops.filter((other) => other.key !== stop.key)" />
               </li>
             </ol>
+            <p v-if="tooMany" class="text-sm text-warning" role="status">{{ t('field.tooManyStops', { type: type!.name, max: tooMany }) }}</p>
           </section>
         </div>
+        <FieldRoutePicker
+          v-if="stops.length && type && (settings.routes || route || routeVaried)" :varied="routeVaried" :available="Boolean(settings.routes)" :model-value="route" :request="findRoutes" :subject="routeSubject" :avoids="type" :start="settings.start"
+          @update:model-value="route = $event; routeTouched = true"
+        />
+        <p v-else-if="settings.routes && stops.length" class="text-sm text-muted">{{ t('field.routeNeedsType') }}</p>
       </div>
     </template>
     <template #footer>

@@ -1,6 +1,6 @@
 {
   "name": "th_field_tracking",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Thailand Delivery & Field Tracking",
   "description": "Trips for drivers and field teams: assign stops, check in with photo and coordinates, see vehicles on a map while they work, and give each customer a tracking link. Works with wholesale and sales deliveries or on its own.",
   "modules": [
@@ -22,6 +22,11 @@
       "title": "Check the settings: proof, coordinates, privacy and words on screen",
       "title_th": "ตรวจการตั้งค่า: หลักฐาน พิกัด ความเป็นส่วนตัว และคำที่แสดงบนจอ",
       "to": "/app/pack_th_field_tracking.action_field_settings"
+    },
+    {
+      "title": "Check the vehicle types and the roads they may use",
+      "title_th": "ตรวจประเภทรถ และถนนที่รถแต่ละแบบใช้ได้",
+      "to": "/app/pack_th_field_tracking.action_vehicle_types"
     },
     {
       "title": "Plan the first round on the tracking board",
@@ -395,6 +400,34 @@
     {
       "field": {
         "model": "x_field_config",
+        "name": "x_routes_enabled",
+        "type": "boolean",
+        "label": "Show Routes to Choose",
+        "default": false,
+        "help": "Sends only the coordinates of the start and the stops to the route service that your system administrator set up. Names and phone numbers are never sent."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_start_place",
+        "type": "char",
+        "label": "Trips Start At",
+        "help": "Coordinates of your shop or warehouse, such as 13.7563, 100.5018, or a long Google Maps link."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_driver_routes",
+        "type": "boolean",
+        "label": "Driver May Choose the Route",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
         "name": "x_tile_url",
         "type": "char",
         "label": "Map Tiles URL",
@@ -485,6 +518,206 @@
             "expression": "x_link_hours and x_link_hours >= 1 and x_link_hours <= 720",
             "fields": [
               "x_link_hours"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "model": {
+        "name": "x_field_vehicle_type",
+        "description": "Vehicle Type"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_name",
+        "type": "char",
+        "label": "Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "required": true,
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_kind",
+        "type": "selection",
+        "label": "Drives Like",
+        "selection": [
+          [
+            "motorcycle",
+            "Motorcycle"
+          ],
+          [
+            "car",
+            "Car"
+          ],
+          [
+            "pickup",
+            "Pickup or Van"
+          ],
+          [
+            "truck",
+            "Truck"
+          ],
+          [
+            "bicycle",
+            "Bicycle"
+          ]
+        ],
+        "default": "car",
+        "required": true,
+        "help": "Decides which roads the route may use."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_avoid_tolls",
+        "type": "boolean",
+        "label": "Avoid Toll Roads",
+        "default": false
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_avoid_highways",
+        "type": "boolean",
+        "label": "Avoid Expressways and Motorways",
+        "default": false
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_max_stops",
+        "type": "integer",
+        "label": "Stops per Trip",
+        "help": "The dispatcher is warned above this number. Leave empty for no limit."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_height_m",
+        "type": "float",
+        "label": "Height (m)",
+        "help": "Used to avoid low bridges and narrow or weak roads where the map knows about them. Leave empty to use a standard size."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_width_m",
+        "type": "float",
+        "label": "Width (m)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_length_m",
+        "type": "float",
+        "label": "Length (m)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_weight_t",
+        "type": "float",
+        "label": "Weight with Load (tonnes)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_default",
+        "type": "boolean",
+        "label": "Chosen First",
+        "default": false
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_sequence",
+        "type": "integer",
+        "label": "Sequence",
+        "default": 10
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_vehicle_type",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_field_vehicle_type",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_field_vehicle_type",
+        "field": "x_active"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_field_vehicle_type",
+        "constraints": [
+          {
+            "name": "x_max_stops_range",
+            "expression": "not x_max_stops or (x_max_stops >= 1 and x_max_stops <= 200)",
+            "fields": [
+              "x_max_stops"
+            ]
+          },
+          {
+            "name": "x_height_m_range",
+            "expression": "not x_height_m or (x_height_m >= 0.5 and x_height_m <= 10)",
+            "fields": [
+              "x_height_m"
+            ]
+          },
+          {
+            "name": "x_width_m_range",
+            "expression": "not x_width_m or (x_width_m >= 0.3 and x_width_m <= 5)",
+            "fields": [
+              "x_width_m"
+            ]
+          },
+          {
+            "name": "x_length_m_range",
+            "expression": "not x_length_m or (x_length_m >= 0.5 and x_length_m <= 40)",
+            "fields": [
+              "x_length_m"
+            ]
+          },
+          {
+            "name": "x_weight_t_range",
+            "expression": "not x_weight_t or (x_weight_t >= 0.05 and x_weight_t <= 100)",
+            "fields": [
+              "x_weight_t"
             ]
           }
         ]
@@ -632,6 +865,41 @@
         "name": "x_vehicle",
         "type": "char",
         "label": "Vehicle"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_vehicle_type_id",
+        "type": "many2one",
+        "label": "Vehicle Type",
+        "comodel": "x_field_vehicle_type"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_route_option",
+        "type": "selection",
+        "label": "Chosen Route",
+        "selection": [
+          [
+            "fastest",
+            "Fastest"
+          ],
+          [
+            "no_toll",
+            "No toll roads"
+          ],
+          [
+            "no_highway",
+            "No expressways"
+          ],
+          [
+            "shortest",
+            "Shortest"
+          ]
+        ]
       }
     },
     {
@@ -995,6 +1263,91 @@
     },
     {
       "record": {
+        "id": "access_field_vehicle_type_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_vehicle_type driver",
+          "model_name": "x_field_vehicle_type",
+          "group_id": {
+            "$ref": "group_ft_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_vehicle_type_status",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_vehicle_type status",
+          "model_name": "x_field_vehicle_type",
+          "group_id": {
+            "$ref": "group_ft_status"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_vehicle_type_viewer",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_vehicle_type viewer",
+          "model_name": "x_field_vehicle_type",
+          "group_id": {
+            "$ref": "group_ft_viewer"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_vehicle_type_dispatcher",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_vehicle_type dispatcher",
+          "model_name": "x_field_vehicle_type",
+          "group_id": {
+            "$ref": "group_ft_dispatcher"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_vehicle_type_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_vehicle_type manager",
+          "model_name": "x_field_vehicle_type",
+          "group_id": {
+            "$ref": "group_ft_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
         "id": "access_field_job_driver",
         "model": "ir.model.access",
         "values": {
@@ -1119,6 +1472,31 @@
         "values": {
           "name": "x_field_config own companies",
           "model_name": "x_field_config",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_vehicle_type_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_vehicle_type own companies",
+          "model_name": "x_field_vehicle_type",
           "domain_force": {
             "$jsonText": [
               [
@@ -1352,6 +1730,73 @@
       }
     },
     {
+      "record": {
+        "id": "vehicle_motorcycle",
+        "model": "x_field_vehicle_type",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "มอเตอร์ไซค์",
+          "x_kind": "motorcycle",
+          "x_avoid_tolls": true,
+          "x_avoid_highways": true,
+          "x_sequence": 10,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "vehicle_car",
+        "model": "x_field_vehicle_type",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "รถยนต์",
+          "x_kind": "car",
+          "x_sequence": 20,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "vehicle_pickup",
+        "model": "x_field_vehicle_type",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "รถกระบะ",
+          "x_kind": "pickup",
+          "x_default": true,
+          "x_sequence": 30,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "vehicle_truck",
+        "model": "x_field_vehicle_type",
+        "perCompany": true,
+        "noupdate": true,
+        "values": {
+          "x_name": "รถบรรทุก",
+          "x_kind": "truck",
+          "x_sequence": 40,
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
       "menu": {
         "id": "field_root",
         "name": "Field Tracking",
@@ -1436,6 +1881,23 @@
           "th_field_tracking.status",
           "th_field_tracking.viewer",
           "th_field_tracking.dispatcher",
+          "base.group_system"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "vehicle_types",
+        "name": "Vehicle Types",
+        "parent": "field_root",
+        "model": "x_field_vehicle_type",
+        "sequence": 80,
+        "groups": [
+          "th_field_tracking.manager",
           "base.group_system"
         ],
         "viewTypes": [
@@ -1635,6 +2097,18 @@
                       "attrs": {
                         "name": "x_vehicle"
                       }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_vehicle_type_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_route_option"
+                      }
                     }
                   ]
                 },
@@ -1702,6 +2176,173 @@
                       "tag": "field",
                       "attrs": {
                         "name": "x_retry_of_id"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_vehicle_type_list",
+        "model": "x_field_vehicle_type",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_kind"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_avoid_tolls"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_avoid_highways"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_max_stops"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_default"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_vehicle_type_form",
+        "model": "x_field_vehicle_type",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Vehicle Type"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_kind"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_default"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_sequence"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Routes"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_avoid_tolls"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_avoid_highways"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_max_stops"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Size"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_height_m"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_width_m"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_length_m"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_weight_t"
                       }
                     }
                   ]
@@ -1863,6 +2504,32 @@
                       "tag": "field",
                       "attrs": {
                         "name": "x_out_minutes"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Routes"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_routes_enabled"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_start_place"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_driver_routes"
                       }
                     }
                   ]

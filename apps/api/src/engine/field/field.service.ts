@@ -2,9 +2,10 @@ import {
   AccessError, AttachmentService, ConcurrencyError, localClock, MissingRecordError, UserError, userSecurity, ValidationError,
   type Env, type SqlDriver, type TenantHandle,
 } from '@samud/engine';
-import { readFieldConfig, type FieldConfig, type FieldState } from './field-config';
+import { readFieldConfig, readVehicleTypes, routeOption, type FieldConfig, type FieldState, type VehicleType } from './field-config';
 import { coordinatesFromUrl, distanceMeters, validLatLng, type LatLng } from './field-geo';
 import { cleanImage } from './field-image';
+import { findRoutes, MAX_ROUTE_POINTS, routingServer, type RouteOption } from './field-routing';
 import { closedSources, knownSource, loadSources, markSourceDelivered, readySources, type SourceDocument } from './field-sources';
 import { envDb, FieldStore, hasModel, type FieldPoint, type Position } from './field-store';
 
@@ -21,12 +22,16 @@ type Values = Record<string, unknown>;
 
 interface Access { driver: boolean; status: boolean; viewer: boolean; dispatcher: boolean; manager: boolean; any: boolean; map: boolean }
 
-export interface AssignInput { ids: number[]; driverId: number | null; round?: string | null; date?: string; vehicle?: string | null }
+export interface AssignInput {
+  ids: number[]; driverId: number | null; round?: string | null; date?: string; vehicle?: string | null;
+  vehicleTypeId?: number | null; routeOption?: RouteOption | null;
+}
+export type RoutesInput = { vehicleTypeId: number } & ({ items: Array<{ model: string; id: number }> } | { ids: number[] });
 export interface BlankJobInput {
   /** the same key twice makes one job */
   requestKey?: string;
   title: string; partnerId?: number; address?: string; phone?: string; locationUrl?: string; lat?: number; lng?: number;
-  date?: string; dueTime?: string; round?: string; vehicle?: string; driverId?: number; note?: string;
+  date?: string; dueTime?: string; round?: string; vehicle?: string; vehicleTypeId?: number; driverId?: number; note?: string;
 }
 export interface FinishInput { position?: Position; noLocationReason?: string; receiver?: string; note?: string; photo?: string; signature?: string }
 export interface FailInput { reason: string; position?: Position; photo?: string }
@@ -36,6 +41,10 @@ const FIELDS = [
   'x_date', 'x_due_at', 'x_round', 'x_sequence', 'x_driver_id', 'x_vehicle', 'x_state', 'x_departed_at', 'x_finished_at', 'x_finished_by_id', 'x_fail_reason',
   'x_receiver', 'x_distance_m', 'x_location_note', 'x_no_location_reason', 'x_note', 'x_source_model', 'x_source_id', 'x_source_name', 'x_document_result',
 ];
+
+/** these came with a later version of the pack */
+const ROUTE_FIELDS = ['x_vehicle_type_id', 'x_route_option'];
+const jobFields = (env: Env): string[] => (hasModel(env, 'x_field_vehicle_type') ? [...FIELDS, ...ROUTE_FIELDS] : FIELDS);
 
 const idOf = (value: unknown): number | null => (Array.isArray(value) ? Number(value[0]) : typeof value === 'number' ? value : null);
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
@@ -65,6 +74,8 @@ export class FieldService {
     private readonly access: Access,
     private readonly config: FieldConfig,
     private readonly now: Date,
+    /** archived ones too: old jobs still name them */
+    private readonly types: readonly VehicleType[],
   ) {
     this.su = env.sudo();
     this.store = new FieldStore(envDb(env));
@@ -84,15 +95,15 @@ export class FieldService {
     const driver = has('driver');
     if (!driver && !status && !viewer && !dispatcher) throw deny();
     await FieldStore.ensure(handle.driver);
-    const config = await readFieldConfig(env, companyId);
+    const [config, types] = await Promise.all([readFieldConfig(env, companyId), readVehicleTypes(env, companyId)]);
     return new FieldService(env, companyId, {
       driver, status, viewer, dispatcher, manager, any: status || viewer || dispatcher, map: dispatcher || (viewer && config.viewerMap),
-    }, config, now);
+    }, config, now, types);
   }
 
   /** Runs the work as one change: `this` inside it is a service bound to the transaction. */
   private atomic<T>(work: (this: FieldService) => Promise<T>): Promise<T> {
-    return this.env.transaction((tx) => work.call(new FieldService(tx, this.companyId, this.access, this.config, this.now)));
+    return this.env.transaction((tx) => work.call(new FieldService(tx, this.companyId, this.access, this.config, this.now, this.types)));
   }
 
   // ---------------------------------------------------------------- settings
@@ -104,6 +115,8 @@ export class FieldService {
       labels, proof, locationPolicy, liveEnabled, liveSeconds,
       today: localClock(this.env, this.now).today,
       can: { drive: access.driver, watch: access.any, map: access.map, dispatch: access.dispatcher, manage: access.manager },
+      vehicleTypes: this.types.filter((type) => type.active).map(({ id, name, kind, avoidTolls, avoidHighways, maxStops, first }) => ({ id, name, kind, avoidTolls, avoidHighways, maxStops, first })),
+      routes: this.routesReady, driverRoutes: this.routesReady && this.config.driverRoutes, start: this.config.start ? 'ok' : this.config.startUnreadable ? 'unreadable' : 'none',
       ...(access.map ? { tileUrl, tileAttribution } : {}),
       ...(access.dispatcher ? { linkHours, publicMap } : {}),
     };
@@ -111,6 +124,10 @@ export class FieldService {
 
   private get usesLocation(): boolean {
     return this.config.locationPolicy !== 'off' || this.config.liveEnabled;
+  }
+
+  private get routesReady(): boolean {
+    return this.config.routesEnabled && routingServer() !== null;
   }
 
   // ---------------------------------------------------------------- driver
@@ -316,6 +333,7 @@ export class FieldService {
   async createFromSources(items: Array<{ model: string; id: number }>, plan: Omit<AssignInput, 'ids'>) {
     this.dispatchOnly();
     await this.checkDriver(plan.driverId);
+    this.checkType(plan.vehicleTypeId);
     if (items.some((item) => !knownSource(this.env, item.model))) throw new ValidationError('ไม่รู้จักเอกสารชนิดนี้ / Unknown document type');
     return this.atomic(async function () {
       await this.sourceLock();
@@ -341,7 +359,7 @@ export class FieldService {
           x_dest_lat: at?.lat ?? null, x_dest_lng: at?.lng ?? null, x_place_key: doc.placeKey, x_date: date,
           x_due_at: doc.dueTime ? this.localTime(date, doc.dueTime).toISOString() : null, x_note: doc.note, x_sequence: (index + 1) * 10,
           x_source_model: doc.model, x_source_id: doc.id, x_source_name: doc.name,
-          x_driver_id: plan.driverId, x_round: text(plan.round), x_vehicle: text(plan.vehicle),
+          x_driver_id: plan.driverId, x_round: text(plan.round), x_vehicle: text(plan.vehicle), ...this.vehicleValues(plan.vehicleTypeId ?? null, plan.routeOption ?? null),
         }));
       }
       return { ids };
@@ -351,6 +369,7 @@ export class FieldService {
   async createBlank(input: BlankJobInput) {
     this.dispatchOnly();
     await this.checkDriver(input.driverId ?? null);
+    this.checkType(input.vehicleTypeId);
     if (input.partnerId) {
       const found = await this.env.model('res.partner').search([['id', '=', input.partnerId]], { limit: 1 });
       if (!found.ids.length) throw new ValidationError('ไม่พบลูกค้านี้ / This customer was not found');
@@ -371,7 +390,7 @@ export class FieldService {
         x_title: input.title, x_partner_id: input.partnerId ?? null, x_address: text(input.address), x_phone: text(input.phone), x_location_url: text(input.locationUrl),
         x_dest_lat: at?.lat ?? null, x_dest_lng: at?.lng ?? null, x_place_key: placeKey, x_date: date,
         x_due_at: input.dueTime ? this.localTime(date, input.dueTime).toISOString() : null, x_note: text(input.note),
-        x_driver_id: input.driverId ?? null, x_round: text(input.round), x_vehicle: text(input.vehicle), x_sequence: 10, x_request_key: input.requestKey ?? null,
+        x_driver_id: input.driverId ?? null, x_round: text(input.round), x_vehicle: text(input.vehicle), ...this.vehicleValues(input.vehicleTypeId ?? null, null), x_sequence: 10, x_request_key: input.requestKey ?? null,
       });
       return { ids: [id] };
     });
@@ -387,6 +406,12 @@ export class FieldService {
       for (const [index, id] of [...new Set(input.ids)].entries()) {
         const row = rows.get(id)!;
         const moved = idOf(row.x_driver_id) !== input.driverId;
+        const type = input.vehicleTypeId === undefined ? idOf(row.x_vehicle_type_id) : input.vehicleTypeId;
+        const otherType = type !== idOf(row.x_vehicle_type_id);
+        // a job may keep a type that was archived after it was planned
+        if (otherType) this.checkType(type);
+        // a route chosen for one kind of vehicle says nothing about another
+        const option = input.routeOption !== undefined ? input.routeOption : otherType ? null : routeOption(row.x_route_option);
         const dueAt = isoOrNull(row.x_due_at);
         const oldDay = dayOf(row.x_date);
         const postponed = input.date !== undefined && input.date !== oldDay;
@@ -394,6 +419,7 @@ export class FieldService {
           x_driver_id: input.driverId, x_sequence: (index + 1) * 10,
           ...(input.round === undefined ? {} : { x_round: text(input.round) }),
           ...(input.vehicle === undefined ? {} : { x_vehicle: text(input.vehicle) }),
+          ...(otherType || option !== routeOption(row.x_route_option) ? this.vehicleValues(type, option) : {}),
           ...(!postponed ? {} : {
             x_date: input.date,
             // the same time of day on the new date
@@ -431,13 +457,92 @@ export class FieldService {
       if (newer) throw new ConcurrencyError('งานนี้จัดส่งใหม่ไปแล้ว / This job was already planned again');
       const same = ['x_title', 'x_address', 'x_phone', 'x_location_url', 'x_dest_lat', 'x_dest_lng', 'x_place_key', 'x_note', 'x_source_model', 'x_source_id', 'x_source_name', 'x_vehicle', 'x_round', 'x_sequence'];
       const driverId = idOf(row!.x_driver_id);
+      const type = idOf(row!.x_vehicle_type_id);
+      const stillUsed = this.types.some((item) => item.id === type && item.active);
       const stillDrives = (await this.drivers()).some((driver) => driver.id === driverId);
       const next = await this.createJob({
         ...Object.fromEntries(same.map((field) => [field, row![field]])), x_partner_id: idOf(row!.x_partner_id), x_retry_of_id: id,
         x_driver_id: stillDrives ? driverId : null, x_date: date ?? localClock(this.env, this.now).today, x_due_at: null,
+        ...(stillUsed ? this.vehicleValues(type, routeOption(row!.x_route_option)) : {}),
       });
       return { ids: [next] };
     });
+  }
+
+  // ---------------------------------------------------------------- routes
+
+  /** Ways to drive a trip that is being planned. Nothing is saved. */
+  async planRoutes(input: RoutesInput) {
+    this.dispatchOnly();
+    const type = this.types.find((item) => item.id === input.vehicleTypeId);
+    if (!type) throw this.unknownType();
+    let stops: Array<{ title: string; at: LatLng | null }>;
+    if ('items' in input) {
+      const found = new Map<string, SourceDocument>();
+      for (const model of new Set(input.items.map((item) => item.model))) {
+        if (!knownSource(this.env, model)) throw new ValidationError('ไม่รู้จักเอกสารชนิดนี้ / Unknown document type');
+        const ids = [...new Set(input.items.filter((item) => item.model === model).map((item) => item.id))];
+        for (const doc of await loadSources(this.env, this.companyId, model, ids)) found.set(sourceKey(model, doc.id), doc);
+      }
+      const documents = [...new Set(input.items.map((item) => sourceKey(item.model, item.id)))].map((key) => found.get(key));
+      if (documents.some((doc) => !doc)) throw new ConcurrencyError('บางใบถูกจัดหรือส่งไปแล้ว กรุณาเปิดรายการใหม่ / Some documents were already planned or delivered; refresh the list');
+      const places = await this.places(documents.map((doc) => doc!.placeKey));
+      stops = documents.map((doc) => ({ title: doc!.title, at: (doc!.placeKey ? places.get(doc!.placeKey) : undefined) ?? coordinatesFromUrl(doc!.locationUrl) }));
+    } else {
+      const ids = [...new Set(input.ids)];
+      const rows = new Map((await this.jobs([['id', 'in', ids]], undefined, ids.length, 'id')).map((row) => [Number(row.id), row]));
+      if (rows.size !== ids.length) throw missing();
+      stops = ids.map((id) => ({ title: String(rows.get(id)!.x_title), at: destination(rows.get(id)!) }));
+    }
+    return this.routesFor(type, this.config.start, stops);
+  }
+
+  /** Ways to drive to one job, from where the driver is or else from the company's start point. */
+  async jobRoutes(id: number, position?: Position) {
+    const row = await this.routeJob(id);
+    const type = this.types.find((item) => item.id === idOf(row.x_vehicle_type_id)) ?? this.types.find((item) => item.active && item.first) ?? this.types.find((item) => item.active);
+    if (!type) throw this.unknownType();
+    const own = idOf(row.x_driver_id) === this.env.uid;
+    const here = own ? await this.allowedPosition(position) : null;
+    return this.routesFor(type, here ?? this.config.start, [{ title: String(row.x_title), at: destination(row) }]);
+  }
+
+  async chooseRoute(id: number, option: RouteOption | null) {
+    await this.routeJob(id);
+    return this.atomic(async function () {
+      const [row] = await this.locked([id]);
+      this.checkRouteJob(row!);
+      await this.su.model(JOB).browse(id).write({ x_route_option: option });
+      return { routeOption: option };
+    });
+  }
+
+  private async routeJob(id: number): Promise<Row> {
+    if (!this.access.driver && !this.access.dispatcher) throw deny();
+    const [row] = await this.jobs([['id', '=', id]], undefined, 1);
+    if (!row) throw missing();
+    this.checkRouteJob(row);
+    return row;
+  }
+
+  private checkRouteJob(row: Row): void {
+    const own = this.access.driver && idOf(row.x_driver_id) === this.env.uid;
+    if (!own && !this.access.dispatcher) throw missing();
+    if (!this.routesReady || (!this.access.dispatcher && !this.config.driverRoutes)) throw deny();
+    if (row.x_state !== 'waiting' && row.x_state !== 'on_way') throw this.changed();
+  }
+
+  /** Asks the route server. It gets coordinates only, and never inside a transaction. */
+  private async routesFor(type: VehicleType, start: LatLng | null, stops: Array<{ title: string; at: LatLng | null }>) {
+    if (!this.routesReady) throw new UserError('ยังไม่ได้เปิดการคำนวณเส้นทาง / Route choices are not switched on');
+    const known = stops.flatMap(({ title, at }) => (at ? [{ title, lat: at.lat, lng: at.lng }] : []));
+    const points = [...(start ? [start] : []), ...known];
+    if (points.length > MAX_ROUTE_POINTS) throw new UserError(`ดูเส้นทางได้ครั้งละไม่เกิน ${MAX_ROUTE_POINTS} จุด / Routes can be shown for up to ${MAX_ROUTE_POINTS} points at a time`);
+    return {
+      ...(await findRoutes(points, type)), vehicleType: { name: type.name, kind: type.kind }, start: start ? { lat: start.lat, lng: start.lng } : null, stops: known,
+      missing: stops.filter((stop) => stop.at === null).map((stop) => stop.title),
+      tileUrl: this.config.tileUrl, tileAttribution: this.config.tileAttribution,
+    };
   }
 
   // ---------------------------------------------------------------- customer locations
@@ -507,7 +612,7 @@ export class FieldService {
     return new UserError('สถานะงานเปลี่ยนไปแล้ว กรุณาเปิดใหม่ / The job has changed, please refresh');
   }
 
-  private jobs(domain: unknown[], fields: string[] = FIELDS, limit = MAX_BOARD, order = 'x_date, x_round, x_sequence, id'): Promise<Row[]> {
+  private jobs(domain: unknown[], fields: string[] = jobFields(this.env), limit = MAX_BOARD, order = 'x_date, x_round, x_sequence, id'): Promise<Row[]> {
     return this.su.model(JOB).search([['x_company_id', '=', this.companyId], ...domain] as never, { limit, order }).then((records) => records.read(fields)) as Promise<Row[]>;
   }
 
@@ -515,7 +620,7 @@ export class FieldService {
   private async locked(rawIds: number[]): Promise<Row[]> {
     const ids = [...new Set(rawIds)].sort((a, b) => a - b);
     await this.su.lock(JOB, ids);
-    const rows = await this.jobs([['id', 'in', ids]], FIELDS, ids.length, 'id');
+    const rows = await this.jobs([['id', 'in', ids]], undefined, ids.length, 'id');
     if (rows.length !== ids.length) throw missing();
     return rows;
   }
@@ -598,6 +703,19 @@ export class FieldService {
     if (id !== null && !(await this.drivers()).some((driver) => driver.id === id)) throw new ValidationError('คนนี้ไม่ได้เป็นคนขับของบริษัทนี้ / This person is not a driver of this company');
   }
 
+  private unknownType(): ValidationError {
+    return new ValidationError('ไม่พบประเภทรถนี้ / This vehicle type was not found');
+  }
+
+  private checkType(id: number | null | undefined): void {
+    if (id && !this.types.some((type) => type.id === id && type.active)) throw this.unknownType();
+  }
+
+  /** Empty where the pack is older than vehicle types. */
+  private vehicleValues(typeId: number | null, option: RouteOption | null): Values {
+    return hasModel(this.env, 'x_field_vehicle_type') ? { x_vehicle_type_id: typeId, x_route_option: option } : {};
+  }
+
   /** Unfinished jobs whose document was delivered or cancelled on another screen. */
   private async closedJobs(rows: Row[]): Promise<Set<number>> {
     const open = rows.filter((row) => (row.x_state === 'waiting' || row.x_state === 'on_way') && text(row.x_source_model));
@@ -627,10 +745,13 @@ export class FieldService {
     if (closed.has(Number(row.id))) problems.push('document_closed');
     if (row.x_document_result === 'not_updated') problems.push('document');
     const target = destination(row);
+    const type = this.types.find((item) => item.id === idOf(row.x_vehicle_type_id));
     return {
       id: Number(row.id), name: String(row.x_name), title: String(row.x_title), address: text(row.x_address), phone: text(row.x_phone), locationUrl: text(row.x_location_url),
       destination: target, date: dayOf(row.x_date), dueAt: due, round: text(row.x_round), sequence: Number(row.x_sequence) || 0,
-      driverId: idOf(row.x_driver_id), vehicle: text(row.x_vehicle), state, departedAt: departed, finishedAt: finished,
+      driverId: idOf(row.x_driver_id), vehicle: text(row.x_vehicle),
+      vehicleType: type ? { id: type.id, name: type.name, kind: type.kind, avoidTolls: type.avoidTolls, avoidHighways: type.avoidHighways } : null, routeOption: routeOption(row.x_route_option),
+      state, departedAt: departed, finishedAt: finished,
       failReason: text(row.x_fail_reason), receiver: text(row.x_receiver), note: text(row.x_note), document: text(row.x_source_name), problems,
       ...(place ? { distance: row.x_distance_m === null ? null : Number(row.x_distance_m), locationNote: text(row.x_location_note), noLocationReason: text(row.x_no_location_reason) } : {}),
     };
@@ -670,10 +791,12 @@ export async function readPublicJob(handle: TenantHandle, env: Env, secret: stri
   const link = await store.findLink(secret);
   if (!link) return null;
   const su = env.sudo();
-  const [row] = await su.model(JOB).search([['id', '=', link.jobId], ['x_company_id', '=', link.companyId]], { limit: 1 }).then((records) => records.read(FIELDS)) as Row[];
+  const [row] = await su.model(JOB).search([['id', '=', link.jobId], ['x_company_id', '=', link.companyId]], { limit: 1 }).then((records) => records.read(jobFields(su))) as Row[];
   if (!row || row.x_state === 'cancelled') return null;
   const config = await readFieldConfig(env, link.companyId);
   const [company] = await su.model('res.company').browse(link.companyId).read(['name']) as Row[];
+  const typeId = idOf(row.x_vehicle_type_id);
+  const type = typeId === null ? undefined : (await readVehicleTypes(env, link.companyId)).find((item) => item.id === typeId);
   const state = String(row.x_state) as FieldState;
   const driverId = idOf(row.x_driver_id);
   const departed = isoOrNull(row.x_departed_at);
@@ -690,7 +813,7 @@ export async function readPublicJob(handle: TenantHandle, env: Env, secret: stri
   }
   return {
     company: String(company?.name ?? ''), labels: config.labels, title: String(row.x_title), document: text(row.x_source_name) ?? String(row.x_name),
-    state, vehicle: state === 'on_way' ? text(row.x_vehicle) : null, dueAt: isoOrNull(row.x_due_at), departedAt: departed, finishedAt: isoOrNull(row.x_finished_at),
+    state, vehicle: state === 'on_way' ? text(row.x_vehicle) : null, vehicleType: state === 'on_way' && type ? { name: type.name, kind: type.kind } : null, dueAt: isoOrNull(row.x_due_at), departedAt: departed, finishedAt: isoOrNull(row.x_finished_at),
     stopsAhead: ahead, position, destination: destination(row), now: now.toISOString(), expiresAt: link.expiresAt,
     ...(position ? { tileUrl: config.tileUrl, tileAttribution: config.tileAttribution } : {}),
   };
