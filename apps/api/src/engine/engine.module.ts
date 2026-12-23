@@ -17,10 +17,11 @@ import { ReportPdfService } from './report-pdf.service';
 import { SmtpMailService } from './smtp-mail.service';
 import { SchedulerWorker } from './scheduler.worker';
 import { EtaxController } from './etax/etax.controller';
+import { FieldController } from './field/field.controller';
 import { PaymentsController } from './payments/payments.controller';
 
 @Module({
-  controllers: [AuthController, EngineController, AttachmentsController, DataTransferController, PortalController, BusController, PlatformController, EtaxController, PaymentsController],
+  controllers: [AuthController, EngineController, AttachmentsController, DataTransferController, PortalController, BusController, PlatformController, EtaxController, PaymentsController, FieldController],
   providers: [EngineService, AuthService, AuthInviteWorker, ReportPdfService, SmtpMailService, PacksService, SchedulerWorker, LicenseService, { provide: APP_FILTER, useClass: EngineErrorFilter }],
   exports: [EngineService],
 })

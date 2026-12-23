@@ -115,4 +115,9 @@ export const MENU_TH: Readonly<Record<string, string>> = {
   "Work Orders": "ใบสั่งงาน",
   "Overview": "ภาพรวม",
   "Sales Summary": "สรุปยอดขาย",
+  "Customer Locations": "ตำแหน่งลูกค้า",
+  "Field Tracking": "ติดตามการส่ง",
+  "Job History": "ประวัติงาน",
+  "My Jobs": "งานของฉัน",
+  "Tracking Board": "กระดานติดตาม",
 };

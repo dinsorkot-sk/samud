@@ -1,0 +1,1997 @@
+{
+  "name": "th_field_tracking",
+  "version": "1.0.0",
+  "title": "Thailand Delivery & Field Tracking",
+  "description": "Trips for drivers and field teams: assign stops, check in with photo and coordinates, see vehicles on a map while they work, and give each customer a tracking link. Works with wholesale and sales deliveries or on its own.",
+  "modules": [
+    "base"
+  ],
+  "params": {
+    "company": {
+      "model": "res.company",
+      "label": "Company"
+    }
+  },
+  "checklist": [
+    {
+      "title": "Give your team a role: Driver, Dispatcher, Viewer, Status Only or Manager",
+      "title_th": "กำหนดหน้าที่ให้ทีม: คนขับ คนจัดรถ ผู้ดูแผนที่ ผู้ดูสถานะ หรือผู้จัดการ",
+      "to": "/admin/users"
+    },
+    {
+      "title": "Check the settings: proof, coordinates, privacy and words on screen",
+      "title_th": "ตรวจการตั้งค่า: หลักฐาน พิกัด ความเป็นส่วนตัว และคำที่แสดงบนจอ",
+      "to": "/app/pack_th_field_tracking.action_field_settings"
+    },
+    {
+      "title": "Plan the first round on the tracking board",
+      "title_th": "จัดรอบส่งแรกในหน้าติดตามงาน",
+      "to": "/app/pack_th_field_tracking.action_monitor"
+    }
+  ],
+  "steps": [
+    {
+      "record": {
+        "id": "group_ft_driver",
+        "model": "res.groups",
+        "values": {
+          "name": "Field Tracking / Driver",
+          "code": "th_field_tracking.driver",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "home_action": "pack_th_field_tracking.action_my_jobs"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_ft_status",
+        "model": "res.groups",
+        "values": {
+          "name": "Field Tracking / Status Only",
+          "code": "th_field_tracking.status",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_ft_viewer",
+        "model": "res.groups",
+        "values": {
+          "name": "Field Tracking / Viewer",
+          "code": "th_field_tracking.viewer",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "home_action": "pack_th_field_tracking.action_monitor"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_ft_dispatcher",
+        "model": "res.groups",
+        "values": {
+          "name": "Field Tracking / Dispatcher",
+          "code": "th_field_tracking.dispatcher",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_user"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "home_action": "pack_th_field_tracking.action_monitor"
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "group_ft_manager",
+        "model": "res.groups",
+        "values": {
+          "name": "Field Tracking / Manager",
+          "code": "th_field_tracking.manager",
+          "implied_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_ft_dispatcher"
+                }
+              ]
+            }
+          ],
+          "home_action": "pack_th_field_tracking.action_monitor"
+        }
+      }
+    },
+    {
+      "model": {
+        "name": "x_field_config",
+        "description": "Field Tracking Settings"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_name",
+        "type": "char",
+        "label": "Name",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "required": true,
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_label_job",
+        "type": "char",
+        "label": "Word for a Job",
+        "help": "Leave empty to use the standard word."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_label_waiting",
+        "type": "char",
+        "label": "Word for Waiting",
+        "help": "Leave empty to use the standard word."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_label_on_way",
+        "type": "char",
+        "label": "Word for On the Way",
+        "help": "Leave empty to use the standard word."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_label_done",
+        "type": "char",
+        "label": "Word for Arrived",
+        "help": "Leave empty to use the standard word."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_label_failed",
+        "type": "char",
+        "label": "Word for Failed",
+        "help": "Leave empty to use the standard word."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_proof",
+        "type": "selection",
+        "label": "Proof Required",
+        "selection": [
+          [
+            "none",
+            "Not required"
+          ],
+          [
+            "photo",
+            "Photo"
+          ],
+          [
+            "signature",
+            "Signature"
+          ],
+          [
+            "both",
+            "Photo and signature"
+          ]
+        ],
+        "default": "photo",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_location_policy",
+        "type": "selection",
+        "label": "Coordinates at Delivery",
+        "selection": [
+          [
+            "off",
+            "Do not record"
+          ],
+          [
+            "optional",
+            "Record when available"
+          ],
+          [
+            "reason",
+            "Ask for a reason when missing"
+          ]
+        ],
+        "default": "optional",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_arrival_radius_m",
+        "type": "integer",
+        "label": "Arrival Radius (m)",
+        "default": 200,
+        "help": "A check-in farther than this from the customer is shown to the dispatcher. The driver is never blocked."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_late_minutes",
+        "type": "integer",
+        "label": "Late After (minutes)",
+        "default": 30
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_out_minutes",
+        "type": "integer",
+        "label": "Out Too Long After (minutes)",
+        "default": 120
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_retention_days",
+        "type": "integer",
+        "label": "Keep Locations (days)",
+        "default": 90,
+        "help": "Older driver locations are deleted automatically."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_viewer_map",
+        "type": "boolean",
+        "label": "Viewers See the Map",
+        "default": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_live_enabled",
+        "type": "boolean",
+        "label": "Live Vehicle Position",
+        "default": true,
+        "help": "Works while the driver keeps the job page open."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_live_seconds",
+        "type": "integer",
+        "label": "Send Position Every (seconds)",
+        "default": 30
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_link_hours",
+        "type": "integer",
+        "label": "Customer Link Valid (hours)",
+        "default": 48
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_public_map",
+        "type": "selection",
+        "label": "Vehicle on Customer Link",
+        "selection": [
+          [
+            "off",
+            "Never show"
+          ],
+          [
+            "next",
+            "Only when the customer is next"
+          ],
+          [
+            "on_way",
+            "Whole trip"
+          ]
+        ],
+        "default": "next",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_tile_url",
+        "type": "char",
+        "label": "Map Tiles URL",
+        "default": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "help": "The free OpenStreetMap tiles are for trials only. Use a map provider for daily work."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_tile_attribution",
+        "type": "char",
+        "label": "Map Credit",
+        "default": "© OpenStreetMap contributors"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_driver_notice",
+        "type": "text",
+        "label": "Location Notice for Drivers",
+        "help": "Leave empty to use the standard text."
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_config",
+        "name": "x_active",
+        "type": "boolean",
+        "label": "Active",
+        "default": true
+      }
+    },
+    {
+      "recName": {
+        "model": "x_field_config",
+        "field": "x_name"
+      }
+    },
+    {
+      "activeField": {
+        "model": "x_field_config",
+        "field": "x_active"
+      }
+    },
+    {
+      "expressions": {
+        "model": "x_field_config",
+        "constraints": [
+          {
+            "name": "x_arrival_radius_m_range",
+            "expression": "x_arrival_radius_m and x_arrival_radius_m >= 20 and x_arrival_radius_m <= 20000",
+            "fields": [
+              "x_arrival_radius_m"
+            ]
+          },
+          {
+            "name": "x_late_minutes_range",
+            "expression": "x_late_minutes and x_late_minutes >= 1 and x_late_minutes <= 1440",
+            "fields": [
+              "x_late_minutes"
+            ]
+          },
+          {
+            "name": "x_out_minutes_range",
+            "expression": "x_out_minutes and x_out_minutes >= 5 and x_out_minutes <= 2880",
+            "fields": [
+              "x_out_minutes"
+            ]
+          },
+          {
+            "name": "x_retention_days_range",
+            "expression": "x_retention_days and x_retention_days >= 1 and x_retention_days <= 730",
+            "fields": [
+              "x_retention_days"
+            ]
+          },
+          {
+            "name": "x_live_seconds_range",
+            "expression": "x_live_seconds and x_live_seconds >= 10 and x_live_seconds <= 600",
+            "fields": [
+              "x_live_seconds"
+            ]
+          },
+          {
+            "name": "x_link_hours_range",
+            "expression": "x_link_hours and x_link_hours >= 1 and x_link_hours <= 720",
+            "fields": [
+              "x_link_hours"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "model": {
+        "name": "x_field_job",
+        "description": "Field Job"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_name",
+        "type": "char",
+        "label": "Job No.",
+        "required": true,
+        "defaultExpr": "sequence_next('th_field_tracking.job')"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "required": true,
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_title",
+        "type": "char",
+        "label": "Destination",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "label": "Customer",
+        "comodel": "res.partner"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_address",
+        "type": "text",
+        "label": "Address"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_phone",
+        "type": "char",
+        "label": "Phone"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_location_url",
+        "type": "char",
+        "label": "Map Link"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_dest_lat",
+        "type": "float",
+        "label": "Destination Latitude"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_dest_lng",
+        "type": "float",
+        "label": "Destination Longitude"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_place_key",
+        "type": "char",
+        "label": "Place Key"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_date",
+        "type": "date",
+        "label": "Date",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_due_at",
+        "type": "datetime",
+        "label": "Due"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_round",
+        "type": "char",
+        "label": "Round"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_sequence",
+        "type": "integer",
+        "label": "Stop Order",
+        "default": 10
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_driver_id",
+        "type": "many2one",
+        "label": "Driver",
+        "comodel": "res.users"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_vehicle",
+        "type": "char",
+        "label": "Vehicle"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          [
+            "waiting",
+            "Waiting"
+          ],
+          [
+            "on_way",
+            "On the Way"
+          ],
+          [
+            "done",
+            "Arrived"
+          ],
+          [
+            "failed",
+            "Failed"
+          ],
+          [
+            "cancelled",
+            "Cancelled"
+          ]
+        ],
+        "default": "waiting",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_departed_at",
+        "type": "datetime",
+        "label": "Left At"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_finished_at",
+        "type": "datetime",
+        "label": "Finished At"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_finished_by_id",
+        "type": "many2one",
+        "label": "Recorded By",
+        "comodel": "res.users"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_fail_reason",
+        "type": "char",
+        "label": "Failure Reason"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_receiver",
+        "type": "char",
+        "label": "Received By"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_distance_m",
+        "type": "integer",
+        "label": "Distance from Customer (m)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_location_note",
+        "type": "selection",
+        "label": "Check-in Location",
+        "selection": [
+          [
+            "ok",
+            "At the customer"
+          ],
+          [
+            "far",
+            "Far from the customer"
+          ],
+          [
+            "unknown_place",
+            "Customer location not set"
+          ],
+          [
+            "none",
+            "No coordinates"
+          ],
+          [
+            "declined",
+            "Driver did not agree"
+          ],
+          [
+            "office",
+            "Recorded by the office"
+          ],
+          [
+            "off",
+            "Not recorded"
+          ]
+        ]
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_no_location_reason",
+        "type": "char",
+        "label": "Why No Coordinates"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_note",
+        "type": "text",
+        "label": "Note"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_source_model",
+        "type": "char",
+        "label": "Source Type"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_source_id",
+        "type": "integer",
+        "label": "Source Record"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_source_name",
+        "type": "char",
+        "label": "Document"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_retry_of_id",
+        "type": "many2one",
+        "label": "New Attempt For",
+        "comodel": "x_field_job"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_request_key",
+        "type": "char",
+        "label": "Request Key"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_job",
+        "name": "x_document_result",
+        "type": "selection",
+        "label": "Document Update",
+        "selection": [
+          [
+            "updated",
+            "Updated"
+          ],
+          [
+            "not_updated",
+            "Update it by hand"
+          ]
+        ]
+      }
+    },
+    {
+      "recName": {
+        "model": "x_field_job",
+        "field": "x_name"
+      }
+    },
+    {
+      "fieldGroups": {
+        "model": "x_field_job",
+        "field": "x_distance_m",
+        "groups": [
+          "th_field_tracking.dispatcher",
+          "th_field_tracking.manager",
+          "base.group_system"
+        ]
+      }
+    },
+    {
+      "fieldGroups": {
+        "model": "x_field_job",
+        "field": "x_location_note",
+        "groups": [
+          "th_field_tracking.dispatcher",
+          "th_field_tracking.manager",
+          "base.group_system"
+        ]
+      }
+    },
+    {
+      "fieldGroups": {
+        "model": "x_field_job",
+        "field": "x_no_location_reason",
+        "groups": [
+          "th_field_tracking.dispatcher",
+          "th_field_tracking.manager",
+          "base.group_system"
+        ]
+      }
+    },
+    {
+      "model": {
+        "name": "x_field_place",
+        "description": "Customer Location"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_name",
+        "type": "char",
+        "label": "Customer",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_company_id",
+        "type": "many2one",
+        "label": "Company",
+        "comodel": "res.company",
+        "required": true,
+        "defaultExpr": "company.id"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_key",
+        "type": "char",
+        "label": "Place Key",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_partner_id",
+        "type": "many2one",
+        "label": "Contact",
+        "comodel": "res.partner"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_lat",
+        "type": "float",
+        "label": "Latitude",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_lng",
+        "type": "float",
+        "label": "Longitude",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_accuracy_m",
+        "type": "integer",
+        "label": "Accuracy (m)"
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_state",
+        "type": "selection",
+        "label": "Status",
+        "selection": [
+          [
+            "proposed",
+            "Waiting for Confirmation"
+          ],
+          [
+            "confirmed",
+            "Confirmed"
+          ],
+          [
+            "rejected",
+            "Not Used"
+          ]
+        ],
+        "default": "proposed",
+        "required": true
+      }
+    },
+    {
+      "field": {
+        "model": "x_field_place",
+        "name": "x_job_id",
+        "type": "many2one",
+        "label": "Learned from Job",
+        "comodel": "x_field_job"
+      }
+    },
+    {
+      "recName": {
+        "model": "x_field_place",
+        "field": "x_name"
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_config_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_config manager",
+          "model_name": "x_field_config",
+          "group_id": {
+            "$ref": "group_ft_manager"
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_job_driver",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_job driver",
+          "model_name": "x_field_job",
+          "group_id": {
+            "$ref": "group_ft_driver"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_job_status",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_job status",
+          "model_name": "x_field_job",
+          "group_id": {
+            "$ref": "group_ft_status"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_job_viewer",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_job viewer",
+          "model_name": "x_field_job",
+          "group_id": {
+            "$ref": "group_ft_viewer"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_job_dispatcher",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_job dispatcher",
+          "model_name": "x_field_job",
+          "group_id": {
+            "$ref": "group_ft_dispatcher"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_job_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_job manager",
+          "model_name": "x_field_job",
+          "group_id": {
+            "$ref": "group_ft_manager"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_place_dispatcher",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_place dispatcher",
+          "model_name": "x_field_place",
+          "group_id": {
+            "$ref": "group_ft_dispatcher"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "access_field_place_manager",
+        "model": "ir.model.access",
+        "values": {
+          "name": "x_field_place manager",
+          "model_name": "x_field_place",
+          "group_id": {
+            "$ref": "group_ft_manager"
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_config_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_config own companies",
+          "model_name": "x_field_config",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_job_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_job own companies",
+          "model_name": "x_field_job",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_place_company",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_place own companies",
+          "model_name": "x_field_place",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_job_readonly",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_job is written by the tracking screens only",
+          "model_name": "x_field_job",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "id",
+                "=",
+                0
+              ]
+            ]
+          },
+          "perm_read": false,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_place_readonly",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_place is written by the tracking screens only",
+          "model_name": "x_field_place",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "id",
+                "=",
+                0
+              ]
+            ]
+          },
+          "perm_read": false,
+          "perm_write": true,
+          "perm_create": true,
+          "perm_unlink": true
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_job_driver",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_job driver reads own jobs",
+          "model_name": "x_field_job",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_driver_id",
+                "=",
+                {
+                  "$ctx": "uid"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_ft_driver"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "rule_field_job_office",
+        "model": "ir.rule",
+        "values": {
+          "name": "x_field_job office reads all",
+          "model_name": "x_field_job",
+          "domain_force": {
+            "$jsonText": [
+              [
+                "x_company_id",
+                "in",
+                {
+                  "$ctx": "company_ids"
+                }
+              ]
+            ]
+          },
+          "perm_read": true,
+          "perm_write": false,
+          "perm_create": false,
+          "perm_unlink": false,
+          "group_ids": [
+            {
+              "op": "set",
+              "ids": [
+                {
+                  "$ref": "group_ft_status"
+                },
+                {
+                  "$ref": "group_ft_viewer"
+                },
+                {
+                  "$ref": "group_ft_dispatcher"
+                },
+                {
+                  "$search": {
+                    "model": "res.groups",
+                    "domain": [
+                      [
+                        "code",
+                        "=",
+                        "base.group_system"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "seq_field_job",
+        "model": "ir.sequence",
+        "perCompany": true,
+        "values": {
+          "name": "Field Jobs",
+          "code": "th_field_tracking.job",
+          "prefix": "JOB/",
+          "padding": 5,
+          "implementation": "no_gap",
+          "company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "record": {
+        "id": "field_config_default",
+        "model": "x_field_config",
+        "perCompany": true,
+        "values": {
+          "x_name": "Field Tracking",
+          "x_company_id": {
+            "$param": "company"
+          }
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "field_root",
+        "name": "Field Tracking",
+        "sequence": 49,
+        "groups": [
+          "th_field_tracking.driver",
+          "th_field_tracking.status",
+          "th_field_tracking.viewer",
+          "th_field_tracking.dispatcher"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "my_jobs",
+        "name": "My Jobs",
+        "parent": "field_root",
+        "model": "x_field_job",
+        "sequence": 1,
+        "groups": [
+          "th_field_tracking.driver"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "context": {
+          "nx_page": "field_my_jobs"
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "monitor",
+        "name": "Tracking Board",
+        "parent": "field_root",
+        "model": "x_field_job",
+        "sequence": 2,
+        "groups": [
+          "th_field_tracking.status",
+          "th_field_tracking.viewer",
+          "th_field_tracking.dispatcher",
+          "base.group_system"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "context": {
+          "nx_page": "field_monitor"
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "places",
+        "name": "Customer Locations",
+        "parent": "field_root",
+        "model": "x_field_place",
+        "sequence": 3,
+        "groups": [
+          "th_field_tracking.manager",
+          "base.group_system"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ],
+        "context": {
+          "nx_page": "field_places"
+        }
+      }
+    },
+    {
+      "menu": {
+        "id": "job_history",
+        "name": "Job History",
+        "parent": "field_root",
+        "model": "x_field_job",
+        "sequence": 4,
+        "groups": [
+          "th_field_tracking.status",
+          "th_field_tracking.viewer",
+          "th_field_tracking.dispatcher",
+          "base.group_system"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "menu": {
+        "id": "field_settings",
+        "name": "Settings",
+        "parent": "field_root",
+        "model": "x_field_config",
+        "sequence": 90,
+        "groups": [
+          "th_field_tracking.manager",
+          "base.group_system"
+        ],
+        "viewTypes": [
+          "list",
+          "form"
+        ]
+      }
+    },
+    {
+      "view": {
+        "id": "field_job_list",
+        "model": "x_field_job",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_date"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_title"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_driver_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_round"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_state"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_finished_at"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_source_name"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_job_form",
+        "model": "x_field_job",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Job"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_state"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_title"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_partner_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_address"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_phone"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_location_url"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_source_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_note"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Trip"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_date"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_due_at"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_round"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_sequence"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_driver_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_vehicle"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Result"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_departed_at"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_finished_at"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_finished_by_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_receiver"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_fail_reason"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_location_note"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_distance_m"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_no_location_reason"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_document_result"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_retry_of_id"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_config_list",
+        "model": "x_field_config",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_company_id"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_proof"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_location_policy"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_live_enabled"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_config_form",
+        "model": "x_field_config",
+        "type": "form",
+        "arch": {
+          "tag": "form",
+          "children": [
+            {
+              "tag": "sheet",
+              "children": [
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "General"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_name"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_company_id"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_active"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Words on Screen"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_label_job"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_label_waiting"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_label_on_way"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_label_done"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_label_failed"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Delivery Rules"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_proof"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_location_policy"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_arrival_radius_m"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_late_minutes"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_out_minutes"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Location and Privacy"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_live_enabled"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_live_seconds"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_viewer_map"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_retention_days"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_driver_notice"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Customer Link"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_public_map"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_link_hours"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tag": "group",
+                  "attrs": {
+                    "string": "Map"
+                  },
+                  "children": [
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_tile_url"
+                      }
+                    },
+                    {
+                      "tag": "field",
+                      "attrs": {
+                        "name": "x_tile_attribution"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "view": {
+        "id": "field_place_list",
+        "model": "x_field_place",
+        "type": "list",
+        "arch": {
+          "tag": "list",
+          "children": [
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_name"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_lat"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_lng"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_state"
+              }
+            },
+            {
+              "tag": "field",
+              "attrs": {
+                "name": "x_job_id"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

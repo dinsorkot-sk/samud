@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { deliverWebhooks, SchedulerService, SUPERUSER_ID, vacuumTransientModels } from '@samud/engine';
+import { purgeFieldLocations } from './field/field.service';
 import { EngineService } from './engine.service';
 import { loadWebhookSenders, type WebhookSenders } from './webhook-delivery';
 
@@ -19,6 +20,8 @@ export class SchedulerWorker implements OnApplicationBootstrap, OnModuleDestroy 
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
   private stopped = false;
+  /** last day (UTC) on which old driver locations of a tenant were deleted */
+  private readonly locationsPurged = new Map<string, string>();
   private readonly webhookSenders: WebhookSenders;
   /** keys already reported as failing; a job failing every interval is warned about once per process */
   private readonly reported = new Set<string>();
@@ -67,6 +70,11 @@ export class SchedulerWorker implements OnApplicationBootstrap, OnModuleDestroy 
         }
         if (retention !== null && !this.stopped) {
           await vacuumTransientModels(handle, new Date(tickTime.getTime() - retention));
+        }
+        const day = tickTime.toISOString().slice(0, 10);
+        if (!this.stopped && this.locationsPurged.get(tenant) !== day) {
+          await purgeFieldLocations(handle.driver, handle.env({ uid: SUPERUSER_ID }));
+          this.locationsPurged.set(tenant, day);
         }
         const senders = this.webhookSenders.get(tenant);
         if (senders?.size && !this.stopped) await deliverWebhooks(handle.driver, senders);

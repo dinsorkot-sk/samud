@@ -308,6 +308,14 @@ async function fetchRecords(): Promise<void> {
   }
 }
 
+/** Menus that open a page of their own instead of a list. */
+const OWN_PAGES: Record<string, string> = {
+  reconciliation: '/app/reconciliation',
+  field_monitor: '/app/field/monitor',
+  field_my_jobs: '/app/field/my-jobs',
+  field_places: '/app/field/places',
+};
+
 async function initializeWorkspace(): Promise<void> {
   if (!actionXmlId.value) return;
   loading.value = true;
@@ -316,8 +324,9 @@ async function initializeWorkspace(): Promise<void> {
   try {
     const action = await api.get<ActionResponse>(`/ui/action/${actionXmlId.value}`);
     actionMeta.value = action;
-    if (action.context?.nx_page === 'reconciliation') {
-      await navigateTo('/app/reconciliation', { replace: true });
+    const ownPage = OWN_PAGES[String(action.context?.nx_page ?? '')];
+    if (ownPage) {
+      await navigateTo(ownPage, { replace: true });
       return;
     }
     if (action.context?.nx_page === 'overview' || action.context?.nx_page === 'summary') return;

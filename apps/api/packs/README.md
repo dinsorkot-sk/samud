@@ -5,12 +5,13 @@ surfaces: Studio models and fields, model expressions, and ordinary records (acc
 policies, sequences, server actions, buttons, master data), plus menus and views. Decision:
 [ADR 0005](../../../docs/adr/0005-starter-packs.md).
 
-**Official Thai packs** (16 total) are shipped in this directory and must be applied in dependency order:
+**Official Thai packs** (17 total) are shipped in this directory and must be applied in dependency order:
 1. `th_accounting` (`apps/api/packs/th-accounting.json`), `th_product` (`apps/api/packs/th-product.json`), `th_hr` (`apps/api/packs/th-hr.json`, v1.0.0), `th_helpdesk` (`apps/api/packs/th-helpdesk.json`, v1.0.0), and `th_marketing` (`apps/api/packs/th-marketing.json`, v1.0.0)
 2. `th_inventory` (`apps/api/packs/th-inventory.json`, requires `th_product`, `th_accounting`), `th_payroll` (`apps/api/packs/th-payroll.json`, v1.0.0, requires `th_accounting`, `th_hr`), and `th_project` (`apps/api/packs/th-project.json`, v1.0.0, requires `th_accounting`)
 3. `th_sales` (`apps/api/packs/th-sales.json`, requires `th_product`, `th_accounting`, `th_inventory`), `th_purchasing` (`apps/api/packs/th-purchasing.json`, requires `th_product`, `th_accounting`, `th_inventory`), `th_pos` (`apps/api/packs/th-pos.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_inventory`), and `th_mrp` (`apps/api/packs/th-mrp.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_inventory`)
 4. `th_crm` (`apps/api/packs/th-crm.json`, requires `th_sales`) `th_ecommerce` (`apps/api/packs/th-ecommerce.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_sales`), and `th_wholesale_delivery` (`apps/api/packs/th-wholesale-delivery.json`, v1.0.0, requires `th_accounting`, `th_product`, `th_inventory`, `th_sales`)
-5. `th_wholesale_delivery_demo` (`apps/api/packs/th-wholesale-delivery-demo.json`, v1.0.0, requires `th_wholesale_delivery`; demo data only, do not install on production)
+5. `th_field_tracking` (`apps/api/packs/th-field-tracking.json`, v1.0.0; optional add-on with no required pack. It links to `th_wholesale_delivery` prep orders and `th_sales` deliveries when they are installed. Drivers also need the driver role of that pack, otherwise a finished job leaves its document to be updated by hand)
+6. `th_wholesale_delivery_demo` (`apps/api/packs/th-wholesale-delivery-demo.json`, v1.0.0, requires `th_wholesale_delivery`; demo data only, do not install on production)
 
 Summary order:
 - Commerce, POS, eCommerce, Manufacturing & Accounting: `th_accounting` > `th_product` > `th_inventory` > `th_sales` / `th_purchasing` / `th_pos` / `th_mrp` > `th_crm` / `th_ecommerce` / `th_wholesale_delivery` (from `th_sales`) > `th_wholesale_delivery_demo`
