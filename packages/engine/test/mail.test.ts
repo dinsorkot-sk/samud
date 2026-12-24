@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AccessError, AuditService, AutomationRuleService, ModuleCatalog, PgliteTenantManager, ServerActionService, ValidationError, baseModule,
+  AccessError, AuditService, AutomationRuleService, DataImportService, ImportBatchService, ModuleCatalog, PgliteTenantManager, ServerActionService, ValidationError, baseModule,
   type Env, type ModuleManifest, type TenantHandle,
 } from '../src/index.js';
 import {
@@ -431,5 +431,25 @@ describe('document cleanup', () => {
     expect(await messageCount('x.ticket', id)).toBe(0);
     expect(await root.model('mail.followers').searchCount([['res_model', '=', 'x.ticket'], ['res_id', '=', id]])).toBe(0);
     expect(await root.model('mail.activity').searchCount([['res_model', '=', 'x.ticket'], ['res_id', '=', id]])).toBe(0);
+  });
+
+  it('keeps an import from being undone once somebody commented or planned something on its records', async () => {
+    const service = new ImportBatchService(alice);
+    const load = () => new DataImportService(alice).load('x.ticket', ['name'], [['Imported 1'], ['Imported 2']]);
+    const untouched = await load();
+    // the messages and followers the import made itself do not count
+    expect(await service.undo('x.ticket', untouched.batchId!)).toMatchObject({ ok: true, removed: 2 });
+    const res = await load();
+    const [first, second] = res.ids as [number, number];
+    await new MailThreadService(alice).post('x.ticket', first, { body: 'call them back' });
+    await new ActivityService(alice).schedule('x.ticket', second);
+    const before = await messageCount('x.ticket', first);
+    const answer = await service.undo('x.ticket', res.batchId!);
+    expect(answer).toMatchObject({ ok: false, removed: 0 });
+    expect(answer.blockers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'used', name: 'Imported 1', usedBy: 'mail.message' }),
+      expect.objectContaining({ reason: 'used', name: 'Imported 2', usedBy: 'mail.activity' }),
+    ]));
+    expect(await messageCount('x.ticket', first)).toBe(before);
   });
 });

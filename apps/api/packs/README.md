@@ -111,6 +111,11 @@ Special values, usable anywhere inside `values` and `target`:
 | `{ "$search": { "model": "...", "domain": [...] } }` | Id of the one matching record. Archived records are included; zero or several matches are an error. |
 | `{ "$jsonText": <value> }` | The value serialized as a JSON string, for text fields such as `values_json` or `domain_force`. |
 
+`importNames` (optional, next to `params`) lists the words people use as column titles in their own Excel files,
+per model and field: `"importNames": { "x_order": { "x_name": ["Order no.", "เลขที่"] } }`. The import screen uses
+them to match columns by itself. They are read from the packs applied in the tenant, need no re-apply, and never
+decide anything: the person importing still sees and can change every match. Field names and labels win over them.
+
 External ids are stored as `pack_<name>.<id>`, and per-company records as `pack_<name>_c<company>.<id>`.
 
 `expressions` uses the same NX-Expr onchange and constraint definitions as Studio. The model must be

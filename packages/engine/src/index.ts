@@ -48,8 +48,9 @@ export { countryModels } from './base/country.js';
 export { setDefaultsProvider, type DefaultsProvider } from './orm/env.js';
 export {
   DataExportService, DataImportService, ExportTemplateService, DATA_TRANSFER_LIMITS, ensureDataTransferTables, toCsv, parseCsv, convertScalar,
-  type Cell, type ExportOptions, type ExportResult, type ImportError, type ImportOptions, type ImportResult, type ExportTemplate,
+  type Cell, type ExportOptions, type ExportResult, type ImportError, type ImportOptions, type ImportResult, type ImportDuplicate, type ExportTemplate,
 } from './services/data-transfer.js';
+export { ImportBatchService, IMPORT_UNDO_DAYS, type ImportBatch, type UndoBlocker, type UndoResult } from './services/import-batches.js';
 export { SavedFilterService, type SavedFilterInput, type SavedFilter } from './services/filters.js';
 export { ExternalIdService, type ExternalIdRow } from './services/external-ids.js';
 export * from './mail/index.js';

@@ -118,14 +118,9 @@ const newFilterShared = ref(false);
 const newFilterDefault = ref(false);
 const saveFilterError = ref<string | null>(null);
 
-// Import / Export Modal (XLSX / CSV with column mapping, field selector & templates)
-const transferModalOpen = ref(false);
-const transferModalMode = ref<'import' | 'export'>('import');
-
-function openTransferModal(mode: 'import' | 'export'): void {
-  transferModalMode.value = mode;
-  transferModalOpen.value = true;
-}
+// Import and export windows (Excel / CSV)
+const importOpen = ref(false);
+const exportOpen = ref(false);
 
 // Quick CSV export state (keeps existing Export button behavior)
 const exporting = ref(false);
@@ -138,9 +133,9 @@ const moreItems = computed(() => [
     { label: t('staff.saveFilter'), icon: 'i-lucide-bookmark-plus', onSelect: () => { saveFilterOpen.value = true; } },
   ],
   [
-    ...(canCreate.value ? [{ label: t('staff.import'), icon: 'i-lucide-upload', onSelect: () => openTransferModal('import') }] : []),
+    ...(canCreate.value ? [{ label: t('staff.import'), icon: 'i-lucide-upload', onSelect: () => { importOpen.value = true; } }] : []),
     { label: t('staff.export'), icon: 'i-lucide-download', disabled: totalCount.value === 0 || exporting.value, onSelect: () => { void handleExport(); } },
-    { label: t('screen.exportXlsx'), icon: 'i-lucide-file-spreadsheet', disabled: totalCount.value === 0, onSelect: () => openTransferModal('export') },
+    { label: t('screen.exportXlsx'), icon: 'i-lucide-file-spreadsheet', disabled: totalCount.value === 0, onSelect: () => { exportOpen.value = true; } },
   ],
 ]);
 
@@ -911,14 +906,13 @@ const showingRange = computed(() => {
       </template>
     </UModal>
 
-    <RecordImportExportModal
-      v-model:open="transferModalOpen"
-      :mode="transferModalMode"
+    <RecordImportModal v-model:open="importOpen" :model-name="modelName" :fields-meta="fieldsMeta" @changed="fetchRecords" />
+    <RecordExportModal
+      v-model:open="exportOpen"
       :model-name="modelName"
       :fields-meta="fieldsMeta"
       :list-fields="listFields"
       :domain="activeDomain"
-      @imported="fetchRecords"
     />
   </div>
 </template>

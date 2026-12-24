@@ -438,7 +438,7 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
   });
 
   test('exports CSV and imports CSV via dry-run preview and commit', async ({ page, request }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
 
     // Ensure at least one record exists so Export button is enabled even when run standalone
     await apiPostJson(request, tenantToken, '/api/model/x_product/create', {
@@ -482,13 +482,41 @@ test.describe('2. Generic Dynamic Workspace (Real API)', () => {
       buffer: Buffer.from(csvContent),
     });
 
-    await importDialog.getByRole('button', { name: 'Test (Dry Run)' }).click();
-    await expect(importDialog.getByText('Validation Preview')).toBeVisible({ timeout: 10_000 });
-    await expect(importDialog.getByText(/Created: 1 · Updated: 0 · Errors: 0/)).toBeVisible();
+    await importDialog.getByRole('button', { name: 'Check file' }).click();
+    await expect(importDialog.getByText('Ready to import')).toBeVisible({ timeout: 10_000 });
+    await expect(importDialog.getByText(/New: 1 · Updated: 0 · Skipped: 0/)).toBeVisible();
 
     await importDialog.getByRole('button', { name: /^Import$/i }).click();
     await expect(importDialog).toBeHidden({ timeout: 10_000 });
     await expect(page.getByRole('link', { name: 'CSV Imported Widget' })).toBeVisible({ timeout: 10_000 });
+
+    // the same file again, dropped on the window: Import stops at the duplicate; undo then removes the first import
+    const openImport = async () => {
+      await page.getByTestId('list-more').click();
+      await page.getByRole('menuitem', { name: /^Import$/i }).click();
+    };
+    await openImport();
+    const dropped = await page.evaluateHandle((text) => {
+      const data = new DataTransfer();
+      data.items.add(new File([text], 'again.csv', { type: 'text/csv' }));
+      return data;
+    }, csvContent);
+    await importDialog.getByTestId('import-drop').dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(importDialog.getByText('again.csv')).toBeVisible({ timeout: 10_000 });
+    await importDialog.getByRole('button', { name: /^Import$/i }).click();
+    await expect(importDialog.getByText('Nothing new to import')).toBeVisible({ timeout: 10_000 });
+    await expect(importDialog.getByRole('button', { name: /^Import$/i })).toBeDisabled();
+    await importDialog.getByTestId('import-on-duplicate').selectOption('import');
+    await expect(importDialog.getByText('1 duplicate rows found')).toBeVisible({ timeout: 10_000 });
+    await importDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(importDialog).toBeHidden();
+
+    await openImport();
+    await importDialog.getByRole('button', { name: 'Undo import of products.csv' }).click();
+    await importDialog.getByRole('button', { name: 'Delete all' }).click();
+    await expect(importDialog.getByText('Undone', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await importDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('link', { name: 'CSV Imported Widget' })).toBeHidden({ timeout: 10_000 });
   });
 });
 

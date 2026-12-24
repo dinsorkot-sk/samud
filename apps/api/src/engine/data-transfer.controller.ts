@@ -1,12 +1,13 @@
 import { Body, Controller, HttpCode, Inject, Param, Post, UnauthorizedException } from '@nestjs/common';
 import {
-  DATA_TRANSFER_LIMITS, DataExportService, DataImportService, ExportTemplateService, SavedFilterService, ValidationError, parseCsv, toCsv,
+  DATA_TRANSFER_LIMITS, DataExportService, DataImportService, ExportTemplateService, ImportBatchService, SavedFilterService, ValidationError, parseCsv, toCsv,
   type Domain, type Env,
 } from '@samud/engine';
 import { domainSchema } from '@samud/shared';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { EngineService } from './engine.service';
+import { PacksService } from './packs.service';
 import { CallerParam, type Caller } from './request-env';
 import { toXlsxBase64 } from './xlsx-export';
 import { MAX_XLSX_BASE64_CHARS, parseXlsx } from './xlsx-import';
@@ -39,6 +40,9 @@ const columnMapSchema = z.record(z.string().min(1).max(300), z.string().max(300)
 const importOptions = {
   dryRun: z.boolean().default(false),
   columnMap: columnMapSchema.optional(),
+  duplicateField: z.string().min(1).max(63).optional(),
+  onDuplicate: z.enum(['skip', 'import']).optional(),
+  fileName: z.string().trim().max(255).optional(),
   context: transferContext,
 };
 const importRequest = z.union([
@@ -95,36 +99,45 @@ function applyColumnMap<T>(
   return { header: nextHeader, rows: nextRows };
 }
 
+/** Column titles are compared without case, spaces or a "required" star. */
+const titleKey = (text: string): string => text.toLowerCase().replace(/[\s*_.:]+/g, '');
+
+/** A field for each column title: by technical name, then label, then the words of the installed packs. A field is suggested once. */
 function suggestColumnMapping(
   headers: readonly string[],
   fields: Record<string, { string?: string; type?: string; required?: boolean; readonly?: boolean }>,
+  packNames: readonly (readonly [string, string])[],
 ): Record<string, string> {
   const byName = new Map<string, string>([['id', 'id']]);
-  const byLabel = new Map<string, string>([['external id', 'id']]);
+  const byLabel = new Map<string, string>([[titleKey('External ID'), 'id']]);
+  const byWord = new Map<string, string>();
   for (const [fieldName, meta] of Object.entries(fields)) {
     byName.set(fieldName.toLowerCase(), fieldName);
-    if (meta.string) {
-      const labelKey = meta.string.trim().toLowerCase();
-      if (labelKey && !byLabel.has(labelKey)) byLabel.set(labelKey, fieldName);
-    }
+    const label = titleKey(meta.string ?? '');
+    if (label && !meta.readonly && !byLabel.has(label)) byLabel.set(label, fieldName);
   }
-  const suggested: Record<string, string> = {};
-  for (const raw of headers) {
-    const trimmed = raw.trim();
-    const lower = trimmed.toLowerCase();
-    if (byName.has(lower)) {
-      suggested[raw] = byName.get(lower)!;
-    } else if (byLabel.has(lower)) {
-      suggested[raw] = byLabel.get(lower)!;
-    } else if (trimmed.includes('/')) {
-      const root = trimmed.split('/')[0]!.toLowerCase();
-      suggested[raw] = byName.has(root) ? trimmed : '';
-    } else {
-      suggested[raw] = '';
-    }
+  for (const [title, field] of packNames) {
+    const word = titleKey(title);
+    if (Object.hasOwn(fields, field) && !fields[field]!.readonly && word && !byWord.has(word)) byWord.set(word, field);
   }
+  const suggested: Record<string, string> = Object.fromEntries(headers.map((h) => [h, '']));
+  const used = new Set<string>();
+  const pass = (find: (raw: string) => string | undefined) => {
+    for (const raw of headers) {
+      const field = suggested[raw] ? undefined : find(raw.trim());
+      if (!field || used.has(field)) continue;
+      suggested[raw] = field;
+      used.add(field);
+    }
+  };
+  pass((title) => byName.get(title.toLowerCase()));
+  pass((title) => byLabel.get(titleKey(title)));
+  pass((title) => byWord.get(titleKey(title)));
+  pass((title) => title.includes('/') && byName.has(title.split('/')[0]!.toLowerCase()) ? title : undefined);
   return suggested;
 }
+
+const batchRequest = z.strictObject({ context: transferContext });
 
 const templateCreate = z.strictObject({
   name: z.string().trim().min(1).max(120),
@@ -156,6 +169,7 @@ export class DataTransferController {
   constructor(
     @Inject(EngineService) private readonly engine: EngineService,
     @Inject(AuthService) private readonly auth: AuthService,
+    @Inject(PacksService) private readonly packs: PacksService,
   ) {}
 
   private async env(caller: Caller, companyIds?: number[]): Promise<Env> {
@@ -210,7 +224,7 @@ export class DataTransferController {
     const matrix = 'xlsx' in req ? await parseXlsx(req.xlsx) : 'csv' in req ? parseCsv(req.csv) : req;
     const headers = matrix.header;
     const sampleRows = matrix.rows.slice(0, PREVIEW_SAMPLE_LIMIT);
-    const suggestedMapping = suggestColumnMapping(headers, fieldsMeta);
+    const suggestedMapping = suggestColumnMapping(headers, fieldsMeta, await this.packs.importNames(env, name));
     const fields = Object.entries(fieldsMeta)
       .filter(([, meta]) => !meta.readonly)
       .map(([fieldName, meta]) => ({
@@ -219,12 +233,15 @@ export class DataTransferController {
         type: meta.type,
         required: Boolean(meta.required),
       }));
+    const match = await new DataImportService(env).matchFields(name);
     return {
       headers,
       sampleRows,
       totalRows: matrix.rows.length,
       suggestedMapping,
       fields,
+      matchFields: match.all,
+      tellingFields: match.telling,
     };
   }
 
@@ -244,7 +261,28 @@ export class DataTransferController {
     return new DataImportService(env).load(name, header, rows, {
       dryRun: req.dryRun, ...(activeTest !== undefined ? { context: { activeTest } } : {}),
       ...('sourceRows' in matrix ? { sourceRows: matrix.sourceRows } : {}),
+      ...(req.duplicateField ? { duplicateField: req.duplicateField } : {}),
+      ...(req.onDuplicate ? { onDuplicate: req.onDuplicate } : {}),
+      ...(req.fileName ? { fileName: req.fileName } : {}),
     });
+  }
+
+  @Post('model/:model/imports/list')
+  @HttpCode(200)
+  async listImports(@CallerParam() c: Caller, @Param('model') model: string, @Body() body: unknown) {
+    const name = modelName.parse(model);
+    const req = batchRequest.parse(body ?? {});
+    return { imports: await new ImportBatchService(await this.env(c, req.context?.companyIds)).list(name) };
+  }
+
+  /** Deletes what one import created. A refusal is a normal answer: ok=false with the records in the way. */
+  @Post('model/:model/imports/:id/undo')
+  @HttpCode(200)
+  async undoImport(@CallerParam() c: Caller, @Param('model') model: string, @Param('id') rawId: string, @Body() body: unknown) {
+    const name = modelName.parse(model);
+    const id = recordId.parse(rawId);
+    const req = batchRequest.parse(body ?? {});
+    return new ImportBatchService(await this.env(c, req.context?.companyIds)).undo(name, id);
   }
 
   @Post('model/:model/export_templates/list')

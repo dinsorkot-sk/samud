@@ -243,6 +243,8 @@ const packSchema = z.strictObject({
     title_th: z.string().trim().min(1).max(160).optional(),
     to: z.string().regex(/^\/[A-Za-z0-9/_.?=&-]{0,300}$/),
   })).max(12).optional(),
+  /** other words people use as column titles in their files, per model and field: suggested when importing */
+  importNames: z.record(modelName, z.record(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/), z.array(z.string().trim().min(1).max(80)).min(1).max(30))).optional(),
   steps: z.array(step).max(MAX_STEPS),
 }).refine(
   (pack) => !(pack.requires?.packs ?? []).some((dep) => requiredPackSpec(dep).name === pack.name),
@@ -356,6 +358,7 @@ async function recordPackVersion(env: Env, key: string, version: string): Promis
 @Injectable()
 export class PacksService {
   private readonly applyLocks = new Map<string, Promise<void>>();
+  private importNameCache: Promise<{ pack: string; importNames: NonNullable<StarterPack['importNames']> }[]> | undefined;
 
   async list(): Promise<PackSummary[]> {
     const files = (await packFiles()).filter((f) => f.endsWith('.json')).sort();
@@ -365,6 +368,25 @@ export class PacksService {
       requires: (requires?.packs ?? []).map((p) => requiredPackSpec(p).name),
       checklist: checklist ?? [],
     }));
+  }
+
+  /** Column titles for one model, from the packs applied in the tenant: title -> field name. */
+  async importNames(env: Env, model: string): Promise<[string, string][]> {
+    const entries = await this.importNameEntries(model);
+    if (!entries.length) return [];
+    const installed = await this.installedVersions(env, [...new Set(entries.map((e) => e.pack))]);
+    return entries.filter((e) => installed[e.pack] !== undefined).map((e) => [e.title, e.field]);
+  }
+
+  private async importNameEntries(model: string): Promise<{ pack: string; field: string; title: string }[]> {
+    const files = (await packFiles()).filter((f) => f.endsWith('.json')).sort();
+    // pack files ship with the server and do not change while it runs
+    this.importNameCache ??= Promise.all(files.map(async (f) => {
+      const { name, importNames } = this.parse(await readFile(join(PACK_DIR, f), 'utf8'), f);
+      return { pack: name, importNames: importNames ?? {} };
+    })).catch((error: unknown) => { this.importNameCache = undefined; throw error; });
+    return (await this.importNameCache).flatMap(({ pack, importNames }) =>
+      Object.entries(Object.hasOwn(importNames, model) ? importNames[model]! : {}).flatMap(([field, titles]) => titles.map((title) => ({ pack, field, title }))));
   }
 
   /** Version of each pack applied in the tenant (tenant-wide, like `requires.packs`). */

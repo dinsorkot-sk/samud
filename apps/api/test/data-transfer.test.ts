@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,6 +10,7 @@ import { AppModule } from '../src/app.module';
 import { configureBodyParsers } from '../src/engine/body-limits';
 import { AuthService } from '../src/engine/auth.service';
 import { EngineService } from '../src/engine/engine.service';
+import { PacksService } from '../src/engine/packs.service';
 import { sanitizeSpreadsheetCell, toXlsxBase64 } from '../src/engine/xlsx-export';
 import { parseXlsx } from '../src/engine/xlsx-import';
 
@@ -494,5 +497,77 @@ describe('XLSX export, formula-injection escaping, import preview & column mappi
       columnMap: { 'Customer Title': '', 'Contact Email': '__skip__', 'Extra Notes': '' },
     }, member);
     expect(allSkipped.status).toBe(422);
+  });
+
+  it('reports duplicates, leaves them out and undoes an import for the person who made it', async () => {
+    const other = async (path: string) => post(path, {}, admin);
+    const header = ['name', 'phone'];
+    await post('model/res.partner/import', { header, rows: [['Undo Shop', '1']] }, member);
+    const rows = [['undo shop', '2'], ['Undo Two', '3'], ['Undo Two', '4']];
+    const choice = { duplicateField: 'name', onDuplicate: 'skip' };
+    expect((await post('model/res.partner/import/preview', { header, rows }, member)).body.matchFields).toEqual(expect.arrayContaining(['name', 'phone']));
+    const check = await post('model/res.partner/import', { header, rows, dryRun: true, ...choice }, member);
+    expect(check.body).toMatchObject({ ok: true, created: 1, skipped: 2, duplicateCount: 2, batchId: null });
+    const done = await post('model/res.partner/import', { header, rows, fileName: 'ลูกค้า.xlsx', ...choice }, member);
+    expect(done.body).toMatchObject({ ok: true, created: 1, skipped: 2 });
+    const id = done.body.batchId as number;
+
+    const list = await post('model/res.partner/imports/list', {}, member);
+    expect(list.status).toBe(200);
+    expect((list.body.imports as { id: number }[])[0]).toMatchObject({ id, fileName: 'ลูกค้า.xlsx', created: 1, undone: false, own: true });
+    expect(((await other('model/res.partner/imports/list')).body.imports as { id: number }[]).find((b) => b.id === id)).toMatchObject({ own: false });
+
+    const undo = `model/res.partner/imports/${id}/undo`;
+    expect((await post(undo, {})).status).toBe(401);
+    expect((await post('model/res.partner/imports/list', {})).status).toBe(401);
+    expect((await post(undo, { extra: 1 }, member)).status).toBe(400);
+    expect((await post('model/res.partner/imports/0/undo', {}, member)).status).toBe(400);
+    expect((await post(`model/res.company/imports/${id}/undo`, {}, admin)).status).toBe(403);
+    // members may not delete contacts by hand in this set-up, so they may not do it through undo either
+    const mine = await post(undo, {}, member);
+    const answer = mine.status === 403 ? await other(undo) : mine;
+    expect(answer.body).toEqual({ ok: true, removed: 1, blockers: [] });
+    expect((await other(undo)).status).toBe(422);
+    const left = await post('model/res.partner/export', { fields: ['name'], domain: [['name', 'ilike', 'undo']] }, member);
+    expect(left.body.rows).toEqual([['Undo Shop']]);
+  });
+
+  it('matches the column titles people use from the installed packs only, each field once', async () => {
+    const preview = async () => (await post('model/res.partner/import/preview', { csv: 'ชื่อร้าน,เบอร์ โทร,มือถือ,สาย\nA,1,2,3\n' }, member)).body.suggestedMapping;
+    expect(await preview()).toEqual({ 'ชื่อร้าน': '', 'เบอร์ โทร': '', 'มือถือ': '', 'สาย': '' });
+    const packs = vi.spyOn(PacksService.prototype, 'installedVersions').mockResolvedValue({ th_accounting: '1.0.0' });
+    try {
+      expect(await preview()).toEqual({ 'ชื่อร้าน': 'name', 'เบอร์ โทร': 'phone', 'มือถือ': '', 'สาย': '' });
+    } finally {
+      packs.mockRestore();
+    }
+  });
+
+  it('ships import names only for fields that exist, and one field per title', async () => {
+    const dir = join(__dirname, '..', 'packs');
+    const packs = (await readdir(dir)).filter((file) => file.endsWith('.json'))
+      .map(async (file) => JSON.parse(await readFile(join(dir, file), 'utf8')) as {
+        name: string; importNames?: Record<string, Record<string, string[]>>; steps: { field?: { model: string; name: string } }[];
+      });
+    const all = await Promise.all(packs);
+    const known = new Set(all.flatMap((pack) => pack.steps.flatMap((step) => step.field ? [`${step.field.model}.${step.field.name}`] : [])));
+    const base = (await app.get(EngineService).tenant('dtx')).env({ uid: 1 });
+    for (const field of Object.keys(await base.model('res.partner').fieldsGet())) known.add(`res.partner.${field}`);
+    let titles = 0;
+    for (const pack of all) {
+      for (const [model, fields] of Object.entries(pack.importNames ?? {})) {
+        const seen = new Set<string>();
+        for (const [field, words] of Object.entries(fields)) {
+          expect(known.has(`${model}.${field}`), `${pack.name}: ${model}.${field}`).toBe(true);
+          for (const word of words) {
+            const key = word.toLowerCase().replace(/\s+/g, '');
+            expect(seen.has(key), `${pack.name}: ${model} "${word}"`).toBe(false);
+            seen.add(key);
+            titles++;
+          }
+        }
+      }
+    }
+    expect(titles).toBeGreaterThan(50);
   });
 });
