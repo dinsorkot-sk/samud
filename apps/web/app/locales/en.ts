@@ -28,6 +28,9 @@ export const enMessages = {
     legal: 'Legal',
   },
   appShell: {
+    newTodo: 'You have a new to-do',
+    openTodos: 'Open to-dos',
+    newMessage: 'New message on a document you follow',
     adminConsole: 'Admin Console',
     workspace: 'Workspace',
     studioHome: 'Studio Home',

@@ -73,22 +73,18 @@ async function fetchTenantPlan(): Promise<void> {
   }
 }
 
-function formatBusToast(event: BusStreamEvent): { title: string; description?: string } {
-  const data = event.data;
-  if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
-    const record = data as Record<string, unknown>;
-    const title = typeof record.title === 'string' && record.title.trim()
-      ? record.title.trim()
-      : event.event;
-    const description = typeof record.message === 'string' && record.message.trim()
-      ? record.message.trim()
-      : event.channel;
-    return { title, description };
+function showNotice(event: BusStreamEvent): void {
+  const notice = busNotice(event);
+  if (!notice) return;
+  const look = { color: 'info' as const, icon: 'i-lucide-bell' };
+  // One click can create several to-dos: a fixed id keeps them in one toast.
+  if (notice.kind === 'todo') {
+    toast.add({ ...look, id: 'bus-todo', title: t('appShell.newTodo'), actions: [{ label: t('appShell.openTodos'), to: '/app/todos', color: 'neutral', variant: 'outline' }] });
+  } else if (notice.kind === 'message') {
+    toast.add({ ...look, id: 'bus-message', title: t('appShell.newMessage') });
+  } else {
+    toast.add({ ...look, title: notice.title, description: notice.description });
   }
-  return {
-    title: event.event,
-    description: event.channel,
-  };
 }
 
 watch(
@@ -103,16 +99,7 @@ watch(
 
 onMounted(() => {
   void fetchTenantPlan();
-  unsubscribeBus = bus.onEvent((event) => {
-    if (event.event === 'bus.ready') return;
-    const { title, description } = formatBusToast(event);
-    toast.add({
-      title,
-      description,
-      color: 'info',
-      icon: 'i-lucide-bell',
-    });
-  });
+  unsubscribeBus = bus.onEvent(showNotice);
   bus.connect();
 });
 

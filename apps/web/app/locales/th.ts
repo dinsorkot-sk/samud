@@ -28,6 +28,9 @@ export const thMessages = {
     legal: 'กฎหมาย',
   },
   appShell: {
+    newTodo: 'มีงานใหม่ถึงคุณ',
+    openTodos: 'เปิดงานที่ต้องทำ',
+    newMessage: 'มีข้อความใหม่ในเอกสารที่คุณติดตาม',
     adminConsole: 'คอนโซลผู้ดูแล',
     workspace: 'พื้นที่ทำงาน',
     studioHome: 'หน้าหลัก Studio',
