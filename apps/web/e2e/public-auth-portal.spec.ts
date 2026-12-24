@@ -12,6 +12,16 @@ test.describe('Public Pages', () => {
         const name = await header.getByText('SAMUD ERP', { exact: true }).boundingBox();
         const language = await header.getByRole('button', { name: 'Switch language' }).boundingBox();
         expect(name!.x + name!.width).toBeLessThanOrEqual(language!.x);
+        // the footer uses two columns from the same left edge as its copyright line
+        const footer = page.getByRole('contentinfo');
+        const left = async (text: string) => Math.round((await footer.getByText(text).first().boundingBox())!.x);
+        const first = locale === 'th-TH' ? 'ผลิตภัณฑ์' : 'Product';
+        const second = locale === 'th-TH' ? 'แหล่งข้อมูล' : 'Resources';
+        expect(await left(first)).toBe(await left('All rights reserved'));
+        expect(await left(second)).toBeGreaterThan(await left(first));
+        expect(await left(locale === 'th-TH' ? 'กฎหมาย' : 'Legal')).toBe(await left(first));
+        // no link text is cut off
+        expect(await footer.locator('a, a *').evaluateAll((els) => els.filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
         await header.getByRole('button').last().click();
         await expect(page.getByRole('dialog').getByRole('link', { name: signIn, exact: true }).last()).toBeVisible();
         await context.close();

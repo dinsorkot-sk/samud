@@ -5,7 +5,7 @@ import LocaleSwitcher from '~/components/shell/LocaleSwitcher.vue';
 const { t } = useI18n();
 
 const navItems = computed<NavigationMenuItem[]>(() => [
-  { label: t('nav.features'), to: '/#features' },
+  { label: t('nav.features'), to: '/#features', exactHash: true },
   { label: t('nav.pricing'), to: '/pricing' },
   { label: t('nav.docs'), to: '/docs' },
   { label: t('nav.updates'), to: '/updates' },
@@ -15,7 +15,7 @@ const footerColumns = computed<FooterColumn[]>(() => [
   {
     label: t('nav.product'),
     children: [
-      { label: t('nav.features'), to: '/#features' },
+      { label: t('nav.features'), to: '/#features', exactHash: true },
       { label: t('nav.pricing'), to: '/pricing' },
       { label: t('nav.workspace'), to: '/app' },
     ],
@@ -70,7 +70,8 @@ const footerColumns = computed<FooterColumn[]>(() => [
       <slot />
     </UMain>
 
-    <UFooter>
+    <!-- phones: two columns from the left edge; the colour switch is already in the header menu -->
+    <UFooter :ui="{ center: 'mt-0 justify-start lg:justify-center', left: 'mt-8 justify-start', right: 'hidden lg:flex' }">
       <template #left>
         <div class="flex flex-col gap-0.5">
           <span class="font-mono text-[11px] tracking-wider text-cobalt-600 dark:text-cobalt-400">
@@ -82,7 +83,7 @@ const footerColumns = computed<FooterColumn[]>(() => [
         </div>
       </template>
 
-      <UFooterColumns :columns="footerColumns" />
+      <UFooterColumns :columns="footerColumns" class="w-full lg:w-auto" :ui="{ center: 'grid grid-flow-row grid-cols-2 gap-x-2 gap-y-8 sm:grid-cols-3 sm:gap-x-8 lg:grid-flow-col lg:grid-cols-none', list: 'mt-4 space-y-3' }" />
 
       <template #right>
         <UColorModeButton />
