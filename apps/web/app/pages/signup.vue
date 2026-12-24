@@ -2,15 +2,22 @@
 import type { AuthFormField, FormSubmitEvent } from '@nuxt/ui';
 import { z } from 'zod';
 import { ApiError } from '~/composables/useApi';
+import { authErrorText } from '~/utils/authError';
 
 definePageMeta({
   layout: 'auth',
-  middleware: ['guest'],
+  middleware: [
+    'guest',
+    // hides the page only; the server must block POST /platform/signup itself
+    () => (useRuntimeConfig().public.signupOpen ? undefined : navigateTo('/login')),
+  ],
 });
 
+const { t, locale } = useI18n();
+
 useSeoMeta({
-  title: 'Create Workspace — SAMUD ERP',
-  description: 'Create a new SAMUD ERP tenant workspace.',
+  title: () => `${t('auth.signupPage')} — SAMUD ERP`,
+  description: () => t('auth.signupDesc'),
 });
 
 const route = useRoute();
@@ -24,68 +31,68 @@ const VALID_PLANS = new Set(['starter', 'pro', 'enterprise']);
 const queryPlan = typeof route.query.plan === 'string' ? route.query.plan.toLowerCase() : '';
 const defaultPlan = VALID_PLANS.has(queryPlan) ? queryPlan : 'pro';
 
-const schema = z.object({
+const schema = computed(() => z.object({
   tenant: z
     .string()
     .trim()
-    .min(3, 'Workspace slug must be at least 3 characters')
-    .max(32, 'Workspace slug must be at most 32 characters')
-    .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/, 'Use lowercase letters, numbers, and hyphens only'),
+    .min(3, t('auth.slugMin'))
+    .max(32, t('auth.slugMax'))
+    .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/, t('auth.slugFormat')),
   plan: z.enum(['starter', 'pro', 'enterprise']),
-  name: z.string().trim().min(2, 'Admin name must be at least 2 characters'),
-  email: z.string().trim().email('Enter a valid email address'),
+  name: z.string().trim().min(2, t('auth.adminNameMin')),
+  email: z.string().trim().email(t('auth.emailFormat')),
   password: z
     .string()
-    .min(12, 'Password must be at least 12 characters')
-    .max(1024, 'Password must be at most 1024 characters'),
-});
+    .min(12, t('auth.passwordMin'))
+    .max(1024, t('auth.passwordMax')),
+}));
 
-type SignupSchema = z.output<typeof schema>;
+type SignupSchema = z.output<typeof schema.value>;
 
-const planOptions = [
-  { label: 'Starter (Free)', value: 'starter' },
-  { label: 'Pro (14-day trial)', value: 'pro' },
-  { label: 'Enterprise', value: 'enterprise' },
-];
+const planOptions = computed(() => [
+  { label: t('auth.planStarter'), value: 'starter' },
+  { label: t('auth.planPro'), value: 'pro' },
+  { label: t('auth.planEnterprise'), value: 'enterprise' },
+]);
 
-const fields: AuthFormField[] = [
+const fields = computed<AuthFormField[]>(() => [
   {
     name: 'tenant',
     type: 'text',
-    label: 'Workspace Slug',
-    placeholder: 'acme',
-    description: `Your workspace will be available at <slug>.${baseDomain.value}`,
+    label: t('auth.slug'),
+    placeholder: t('auth.slugHint'),
+    description: t('auth.slugDesc', { domain: baseDomain.value }),
     required: true,
   },
   {
     name: 'plan',
     type: 'select',
-    label: 'Plan',
+    label: t('auth.plan'),
     defaultValue: defaultPlan,
     required: true,
   },
   {
     name: 'name',
     type: 'text',
-    label: 'Admin Name',
-    placeholder: 'Alice Admin',
+    label: t('auth.adminName'),
+    placeholder: t('auth.adminNameHint'),
     required: true,
   },
   {
     name: 'email',
     type: 'email',
-    label: 'Work Email',
-    placeholder: 'alice@acme.co',
+    label: t('auth.email'),
+    placeholder: 'you@company.com',
     required: true,
   },
   {
     name: 'password',
     type: 'password',
-    label: 'Password',
-    placeholder: 'Minimum 12 characters',
+    label: t('auth.password'),
+    placeholder: t('auth.newPasswordHint'),
     required: true,
   },
-];
+]);
 
 interface SignupResponse {
   tokenType: string;
@@ -126,15 +133,9 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
     auth.setToken(response.accessToken);
     await navigateTo('/app');
   } catch (err: unknown) {
-    if (err instanceof ApiError) {
-      if (err.status === 409) {
-        errorMessage.value = 'Workspace slug is already taken. Please choose another slug.';
-      } else {
-        errorMessage.value = err.message;
-      }
-    } else {
-      errorMessage.value = 'Unable to create workspace. Please try again.';
-    }
+    errorMessage.value = err instanceof ApiError && err.status === 409
+      ? t('auth.slugTaken')
+      : authErrorText(err, locale.value, t('auth.signupFailed'), t('auth.signupFailed'));
   } finally {
     loading.value = false;
   }
@@ -143,13 +144,13 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
 
 <template>
   <UAuthForm
-    title="Create your SAMUD workspace"
-    description="Set up your isolated ERP tenant and administrator account."
+    :title="t('auth.signupTitle')"
+    :description="t('auth.signupDesc')"
     icon="i-lucide-building-2"
     :schema="schema"
     :fields="fields"
     :loading="loading"
-    :submit="{ label: 'Create Workspace', block: true }"
+    :submit="{ label: t('auth.signupSubmit'), block: true }"
     @submit="onSubmit"
   >
     <template #plan-field="{ state }">
@@ -173,9 +174,9 @@ async function onSubmit(event: FormSubmitEvent<SignupSchema>): Promise<void> {
 
     <template #footer>
       <p class="text-sm text-center text-muted">
-        Already have a workspace?
+        {{ t('auth.haveWorkspace') }}
         <ULink to="/login" class="text-primary font-medium">
-          Sign in
+          {{ t('common.signIn') }}
         </ULink>
       </p>
     </template>

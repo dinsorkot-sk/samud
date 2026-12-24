@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import LocaleSwitcher from '~/components/shell/LocaleSwitcher.vue';
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -10,7 +12,7 @@ import LocaleSwitcher from '~/components/shell/LocaleSwitcher.vue';
       <UButton
         icon="i-lucide-chevron-left"
         to="/"
-        label="Back to Home"
+        :label="t('auth.backHome')"
         color="neutral"
         variant="subtle"
       />
@@ -19,7 +21,7 @@ import LocaleSwitcher from '~/components/shell/LocaleSwitcher.vue';
 
     <div class="relative z-10 flex flex-1 flex-col items-center justify-center py-6">
       <div class="flex w-full max-w-sm flex-col items-center">
-        <SamudBrandMark size="md" subtitle="[ ERP for Thai SME ]" class="mb-6" />
+        <SamudBrandMark size="md" :subtitle="t('auth.tagline')" class="mb-6" />
 
         <UPageCard class="w-full border border-cobalt-500/25">
           <slot />

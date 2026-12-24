@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { FormError } from '@nuxt/ui';
-import { ApiError } from '~/composables/useApi';
+import { authErrorText } from '~/utils/authError';
 
 definePageMeta({
   layout: 'auth',
@@ -16,6 +16,7 @@ interface VerifyResponse {
 const route = useRoute();
 const auth = useAuthStore();
 const api = useApi();
+const { t, locale } = useI18n();
 
 const challengeState = useState<string>('samud_mfa_challenge', () => '');
 const redirectState = useState<string>('samud_mfa_redirect', () => '/app');
@@ -44,7 +45,7 @@ const code = computed(() => formState.pin.join('').trim());
 function validate(): FormError[] {
   const errors: FormError[] = [];
   if (!/^[0-9]{6}$/.test(code.value)) {
-    errors.push({ name: 'pin', message: 'Enter the 6-digit code from your authenticator app.' });
+    errors.push({ name: 'pin', message: t('auth.verifyDesc') });
   }
   return errors;
 }
@@ -80,11 +81,7 @@ async function submitVerify() {
     auth.setToken(response.accessToken);
     await navigateTo(safeTarget);
   } catch (err: unknown) {
-    if (err instanceof ApiError) {
-      errorMessage.value = err.message;
-    } else {
-      errorMessage.value = 'Verification failed. Please check your code and try again.';
-    }
+    errorMessage.value = authErrorText(err, locale.value, t('auth.badCode'), t('auth.verifyFailed'));
   } finally {
     loading.value = false;
   }
@@ -95,9 +92,9 @@ async function submitVerify() {
   <div class="flex flex-col gap-5">
     <div class="text-center">
       <UIcon name="i-lucide-shield-check" class="size-8 text-primary mx-auto mb-2" />
-      <h1 class="text-xl font-semibold">Two-factor verification</h1>
+      <h1 class="text-xl font-semibold">{{ t('auth.verifyTitle') }}</h1>
       <p class="text-sm text-muted mt-1">
-        Enter the 6-digit code from your authenticator app.
+        {{ t('auth.verifyDesc') }}
       </p>
     </div>
 
@@ -106,10 +103,10 @@ async function submitVerify() {
         color="warning"
         variant="subtle"
         icon="i-lucide-alert-triangle"
-        title="Verification session missing"
-        description="Your sign-in challenge has expired or was not found. Please sign in again."
+        :title="t('auth.sessionMissing')"
+        :description="t('auth.sessionMissingDesc')"
       />
-      <UButton to="/login" label="Back to sign in" block />
+      <UButton to="/login" :label="t('auth.backToSignIn')" block />
     </template>
 
     <UForm
@@ -119,7 +116,7 @@ async function submitVerify() {
       class="flex flex-col gap-4"
       @submit="submitVerify"
     >
-      <UFormField name="pin" label="Authentication code" required>
+      <UFormField name="pin" :label="t('auth.verifyCode')" required>
         <div class="flex justify-center pt-1">
           <UPinInput
             v-model="formState.pin"
@@ -143,17 +140,17 @@ async function submitVerify() {
 
       <UButton
         type="submit"
-        label="Verify code"
+        :label="t('auth.verifySubmit')"
         :loading="loading"
         block
       />
 
       <div class="flex items-center justify-between text-sm pt-1">
         <ULink to="/login/recover" class="text-primary font-medium">
-          Use a recovery code
+          {{ t('auth.useRecovery') }}
         </ULink>
         <ULink to="/login" class="text-muted hover:text-default">
-          Back to sign in
+          {{ t('auth.backToSignIn') }}
         </ULink>
       </div>
     </UForm>

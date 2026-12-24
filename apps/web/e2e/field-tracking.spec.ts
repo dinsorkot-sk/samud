@@ -77,9 +77,9 @@ async function mockApi(page: Page, mock: Mock): Promise<void> {
 async function open(page: Page, path: string, mock: Mock): Promise<void> {
   await mockApi(page, mock);
   await page.goto(`/login?redirect=${encodeURIComponent(path)}`, { waitUntil: 'networkidle' });
-  await page.getByLabel(/^Login$/i).fill('driver@samud.test');
-  await page.getByRole('textbox', { name: /Password/i }).fill('DriverPass123!');
-  await page.getByRole('button', { name: /Sign in|Log in|Continue/i }).click();
+  await page.getByLabel('อีเมลหรือชื่อผู้ใช้').fill('driver@samud.test');
+  await page.getByRole('textbox', { name: 'รหัสผ่าน' }).fill('DriverPass123!');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await page.waitForURL((url) => url.pathname === path, { waitUntil: 'domcontentloaded' });
 }
 const photo = { name: 'p.png', mimeType: 'image/png', buffer: TILE };

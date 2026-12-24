@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AuthFormField, FormError, FormSubmitEvent } from '@nuxt/ui';
-import { ApiError } from '~/composables/useApi';
+import { authErrorText } from '~/utils/authError';
 
 definePageMeta({
   layout: 'auth',
@@ -18,6 +18,7 @@ type RecoverResponse =
 const route = useRoute();
 const auth = useAuthStore();
 const api = useApi();
+const { t, locale } = useI18n();
 
 const challengeState = useState<string>('samud_mfa_challenge', () => '');
 const challengeToken = ref('');
@@ -36,26 +37,26 @@ onMounted(() => {
   }
 });
 
-const fields: AuthFormField[] = [
+const fields = computed<AuthFormField[]>(() => [
   {
     name: 'recoveryCode',
     type: 'text',
-    label: 'Recovery code',
-    placeholder: 'Paste your 43-character recovery code',
+    label: t('auth.recoveryCode'),
+    placeholder: t('auth.recoveryHint'),
     required: true,
     autocomplete: 'one-time-code',
   },
-];
+]);
 
 function validate(state: Partial<RecoverFormState>): FormError[] {
   const errors: FormError[] = [];
   const trimmed = state.recoveryCode?.trim() ?? '';
   if (!trimmed) {
-    errors.push({ name: 'recoveryCode', message: 'Recovery code is required.' });
+    errors.push({ name: 'recoveryCode', message: t('auth.recoveryRequired') });
   } else if (!/^[A-Za-z0-9_-]{43}$/.test(trimmed)) {
     errors.push({
       name: 'recoveryCode',
-      message: 'Enter a valid 43-character recovery code.',
+      message: t('auth.recoveryFormat'),
     });
   }
   return errors;
@@ -94,11 +95,7 @@ async function onSubmit(event: FormSubmitEvent<RecoverFormState>) {
     }
     await navigateTo('/mfa/enroll');
   } catch (err: unknown) {
-    if (err instanceof ApiError) {
-      errorMessage.value = err.message;
-    } else {
-      errorMessage.value = 'Recovery failed. Please verify your recovery code.';
-    }
+    errorMessage.value = authErrorText(err, locale.value, t('auth.badCode'), t('auth.recoverFailed'));
   } finally {
     loading.value = false;
   }
@@ -109,27 +106,27 @@ async function onSubmit(event: FormSubmitEvent<RecoverFormState>) {
   <div v-if="!challengeToken" class="flex flex-col gap-4">
     <div class="text-center">
       <UIcon name="i-lucide-key-round" class="size-8 text-primary mx-auto mb-2" />
-      <h1 class="text-xl font-semibold">Account recovery</h1>
+      <h1 class="text-xl font-semibold">{{ t('auth.recoverTitle') }}</h1>
     </div>
     <UAlert
       color="warning"
       variant="subtle"
       icon="i-lucide-alert-triangle"
-      title="Verification session missing"
-      description="Your sign-in challenge has expired or was not found. Please sign in again."
+      :title="t('auth.sessionMissing')"
+      :description="t('auth.sessionMissingDesc')"
     />
-    <UButton to="/login" label="Back to sign in" block />
+    <UButton to="/login" :label="t('auth.backToSignIn')" block />
   </div>
 
   <UAuthForm
     v-else
-    title="Account recovery"
-    description="Enter one of your 43-character recovery codes. You will be asked to enroll a new authenticator afterwards."
+    :title="t('auth.recoverTitle')"
+    :description="t('auth.recoverDesc')"
     icon="i-lucide-key-round"
     :fields="fields"
     :validate="validate"
     :loading="loading"
-    :submit="{ label: 'Recover account', block: true }"
+    :submit="{ label: t('auth.recoverSubmit'), block: true }"
     @submit="onSubmit"
   >
     <template #validation>
@@ -145,10 +142,10 @@ async function onSubmit(event: FormSubmitEvent<RecoverFormState>) {
     <template #footer>
       <div class="flex items-center justify-between text-sm">
         <ULink to="/login/verify" class="text-primary font-medium">
-          Use authenticator code
+          {{ t('auth.useAuthenticator') }}
         </ULink>
         <ULink to="/login" class="text-muted hover:text-default">
-          Back to sign in
+          {{ t('auth.backToSignIn') }}
         </ULink>
       </div>
     </template>

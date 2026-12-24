@@ -59,9 +59,9 @@ async function open(page: Page, mock: Mock): Promise<void> {
     return json(200, {});
   });
   await page.goto(`/login?redirect=${encodeURIComponent(`/app/${ACTION}`)}`, { waitUntil: 'networkidle' });
-  await page.getByLabel(/^Login$/i).fill('owner@samud.test');
-  await page.getByRole('textbox', { name: /Password/i }).fill('OwnerPass123!');
-  await page.getByRole('button', { name: /Sign in|Log in|Continue/i }).click();
+  await page.getByLabel('อีเมลหรือชื่อผู้ใช้').fill('owner@samud.test');
+  await page.getByRole('textbox', { name: 'รหัสผ่าน' }).fill('OwnerPass123!');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await page.waitForURL((url) => url.pathname === `/app/${ACTION}`, { waitUntil: 'domcontentloaded' });
 }
 

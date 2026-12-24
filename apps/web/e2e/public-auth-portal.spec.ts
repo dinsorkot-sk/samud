@@ -80,6 +80,8 @@ test.describe('Public Pages', () => {
 });
 
 test.describe('Authentication Lifecycle & Middleware', () => {
+  test.use({ locale: 'en-US' }); // the English texts; auth.spec.ts signs in with the Thai ones
+
   test('validates /signup (invalid slug, short password, duplicate slug 409)', async ({ page, request }) => {
     test.setTimeout(60_000);
     const existing = await signupTenantViaApi(request, { prefix: 'dup' });
@@ -155,7 +157,35 @@ test.describe('Authentication Lifecycle & Middleware', () => {
   });
 });
 
+test.describe('Sign-in pages in Thai', () => {
+  test('show no English sentences and follow the language button', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    for (const [path, heading] of [
+      ['/login', 'เข้าสู่ระบบ SAMUD'],
+      ['/signup', 'สมัครใช้งาน SAMUD'],
+      ['/login/verify?challengeToken=x', 'ยืนยันตัวตนอีกขั้น'],
+      ['/login/recover?challengeToken=x', 'กู้คืนบัญชี'],
+    ] as const) {
+      await page.goto(path, { waitUntil: 'networkidle' });
+      await expect(page.getByText(heading, { exact: true }).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: 'กลับหน้าแรก' })).toBeVisible();
+      const text = await page.locator('body').innerText();
+      expect(text, path).not.toMatch(/sign in|sign up|back to|password|your|code/i);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
+    }
+
+    await page.goto('/login', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
+    await expect(page.getByText('กรุณากรอกรหัสผ่าน')).toBeVisible();
+    await page.getByRole('button', { name: 'Switch language' }).click();
+    await page.getByRole('menuitem', { name: /English/ }).click();
+    await expect(page.getByText('Sign in to SAMUD')).toBeVisible();
+  });
+});
+
 test.describe('Security Settings (/settings/security)', () => {
+  test.use({ locale: 'en-US' }); // the English texts; auth.spec.ts signs in with the Thai ones
+
   test('creates and revokes an API key, validates password mismatch, and changes password', async ({ page, request }) => {
     test.setTimeout(60_000);
     const tenant = await signupTenantViaApi(request, { prefix: 'sec' });
@@ -212,6 +242,8 @@ test.describe('Security Settings (/settings/security)', () => {
 });
 
 test.describe('Invitations & MFA UI', () => {
+  test.use({ locale: 'en-US' }); // the English texts; auth.spec.ts signs in with the Thai ones
+
   test('handles /invitations/accept missing token, validation, and invalid token error', async ({ page }) => {
     // Missing token warning
     await page.goto('/invitations/accept', { waitUntil: 'networkidle' });

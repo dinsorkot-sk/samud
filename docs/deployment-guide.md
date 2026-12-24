@@ -72,6 +72,7 @@ pnpm --filter @samud/api exec playwright install chromium
 NODE_ENV=production node apps/api/dist/main.js
 
 # 4. Start Nuxt Web (point NUXT_PUBLIC_API_BASE to your API URL)
+#    NUXT_PUBLIC_SIGNUP_OPEN=false hides sign-up in the web app; also block POST /api/platform/signup at your proxy
 HOST=0.0.0.0 PORT=3000 node apps/web/.output/server/index.mjs
 ```
 

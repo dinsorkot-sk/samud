@@ -355,9 +355,9 @@ async function setupStaffMocks(page: Page, state: MockState): Promise<void> {
 
 async function loginAsStaff(page: Page, redirect = '/app'): Promise<void> {
   await page.goto(`/login?redirect=${encodeURIComponent(redirect)}`, { waitUntil: 'networkidle' });
-  await page.getByLabel(/^Login$/i).fill('staff@samud.test');
-  await page.getByRole('textbox', { name: /Password/i }).fill('StaffPass123!');
-  await page.getByRole('button', { name: /Sign in|Log in|Continue/i }).click();
+  await page.getByLabel('อีเมลหรือชื่อผู้ใช้').fill('staff@samud.test');
+  await page.getByRole('textbox', { name: 'รหัสผ่าน' }).fill('StaffPass123!');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await page.waitForURL((u) => u.pathname.startsWith('/app'), { waitUntil: 'domcontentloaded', timeout: 15_000 });
 }
 

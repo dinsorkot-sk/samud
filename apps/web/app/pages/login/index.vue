@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AuthFormField, FormError, FormSubmitEvent } from '@nuxt/ui';
-import { ApiError } from '~/composables/useApi';
+import { authErrorText } from '~/utils/authError';
 
 definePageMeta({
   layout: 'auth',
@@ -22,6 +22,7 @@ const config = useRuntimeConfig();
 const url = useRequestURL();
 const auth = useAuthStore();
 const api = useApi();
+const { t, locale } = useI18n();
 const { tenant, isRootDomain } = useTenantResolver();
 
 const isSubdomainLocked = computed(() => {
@@ -38,8 +39,8 @@ const fields = computed<AuthFormField[]>(() => [
   {
     name: 'tenant',
     type: 'text',
-    label: 'Workspace',
-    placeholder: 'default',
+    label: t('auth.workspace'),
+    placeholder: t('auth.workspaceHint'),
     defaultValue: tenant.value ?? 'default',
     disabled: isSubdomainLocked.value,
     required: true,
@@ -48,7 +49,7 @@ const fields = computed<AuthFormField[]>(() => [
   {
     name: 'login',
     type: 'text',
-    label: 'Login',
+    label: t('auth.login'),
     placeholder: 'you@company.com',
     required: true,
     autocomplete: 'username',
@@ -56,8 +57,8 @@ const fields = computed<AuthFormField[]>(() => [
   {
     name: 'password',
     type: 'password',
-    label: 'Password',
-    placeholder: 'Enter your password',
+    label: t('auth.password'),
+    placeholder: t('auth.passwordHint'),
     required: true,
     autocomplete: 'current-password',
   },
@@ -78,18 +79,18 @@ function validate(state: Partial<LoginFormState>): FormError[] {
   const errors: FormError[] = [];
   const effectiveTenant = (isSubdomainLocked.value ? tenant.value : state.tenant)?.trim() ?? '';
   if (!effectiveTenant) {
-    errors.push({ name: 'tenant', message: 'Workspace slug is required.' });
+    errors.push({ name: 'tenant', message: t('auth.workspaceRequired') });
   } else if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(effectiveTenant)) {
     errors.push({
       name: 'tenant',
-      message: 'Use lowercase letters, numbers, hyphens, or underscores.',
+      message: t('auth.workspaceFormat'),
     });
   }
   if (!state.login?.trim()) {
-    errors.push({ name: 'login', message: 'Login or email is required.' });
+    errors.push({ name: 'login', message: t('auth.loginRequired') });
   }
   if (!state.password) {
-    errors.push({ name: 'password', message: 'Password is required.' });
+    errors.push({ name: 'password', message: t('auth.passwordRequired') });
   }
   return errors;
 }
@@ -132,11 +133,7 @@ async function onSubmit(event: FormSubmitEvent<LoginFormState>) {
     auth.setToken(response.accessToken);
     await navigateTo(redirectTarget.value);
   } catch (err: unknown) {
-    if (err instanceof ApiError) {
-      errorMessage.value = err.message;
-    } else {
-      errorMessage.value = 'Unable to sign in. Please try again.';
-    }
+    errorMessage.value = authErrorText(err, locale.value, t('auth.badLogin'), t('auth.signInFailed'));
   } finally {
     loading.value = false;
   }
@@ -145,19 +142,24 @@ async function onSubmit(event: FormSubmitEvent<LoginFormState>) {
 
 <template>
   <UAuthForm
-    title="Sign in to SAMUD"
+    :title="t('auth.signInTitle')"
     icon="i-lucide-lock"
     :fields="fields"
     :validate="validate"
     :loading="loading"
-    :submit="{ label: 'Sign in', block: true }"
+    :submit="{ label: t('common.signIn'), block: true }"
     @submit="onSubmit"
   >
     <template #description>
-      Don't have a workspace?
-      <ULink to="/signup" class="text-primary font-medium">
-        Sign up
-      </ULink>
+      <template v-if="config.public.signupOpen">
+        {{ t('auth.noWorkspace') }}
+        <ULink to="/signup" class="text-primary font-medium">
+          {{ t('common.signUp') }}
+        </ULink>
+      </template>
+      <template v-else>
+        {{ t('auth.signupClosed') }}
+      </template>
     </template>
 
     <template #validation>

@@ -35,6 +35,8 @@ export default defineNuxtConfig({
       apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api',
       baseDomain: process.env.NUXT_PUBLIC_BASE_DOMAIN || 'samud.app',
       defaultTenant: process.env.NUXT_PUBLIC_DEFAULT_TENANT || 'default',
+      // NUXT_PUBLIC_SIGNUP_OPEN=false sends every sign-up button to the login page
+      signupOpen: true,
     },
   },
   typescript: {

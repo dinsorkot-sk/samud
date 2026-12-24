@@ -5,6 +5,8 @@ const LOGIN_EMAIL = process.env.PLAYWRIGHT_EMAIL || '';
 const LOGIN_PASSWORD = process.env.PLAYWRIGHT_PASSWORD || '';
 const ACTION_XML_ID = process.env.PLAYWRIGHT_ACTION_XML_ID || '';
 
+test.use({ locale: 'en-US' });
+
 test.describe('Public SaaS Funnel', () => {
   test('navigates Landing (/) -> Pricing (/pricing) -> Signup (/signup)', async ({ page }) => {
     await page.goto('/');
