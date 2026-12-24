@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui';
+import type { DropdownMenuItem } from '@nuxt/ui';
 import { ApiError } from '~/composables/useApi';
 
 definePageMeta({
@@ -7,8 +7,10 @@ definePageMeta({
   middleware: ['auth', 'admin', 'company-context'],
 });
 
+const { t } = useI18n();
+
 useSeoMeta({
-  title: 'Report Designer — Studio — SAMUD ERP',
+  title: () => `${t('sidebar.reportDesigner')} — SAMUD ERP`,
 });
 
 type PaperSize = 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal';
@@ -77,6 +79,8 @@ const PAPER_SIZES: Array<{ label: string; value: PaperSize }> = [
   { label: 'Legal (8.5 × 14 in)', value: 'Legal' },
 ];
 
+const CODE_HELP = '{{ field }}, {{ amount | money(currency_id) }}, {{ date | date }}, {% if %}, {% for %}';
+
 const DEFAULT_TEMPLATE = `<h1>{{ name }}</h1>
 <p>Document overview</p>
 <table>
@@ -94,7 +98,6 @@ const DEFAULT_TEMPLATE = `<h1>{{ name }}</h1>
   </tbody>
 </table>`;
 
-const { t } = useI18n();
 const api = useApi();
 const auth = useAuthStore();
 const toast = useToast();
@@ -174,17 +177,9 @@ const filteredFields = computed(() => {
   );
 });
 
-const reportColumns: TableColumn<ReportRecord>[] = [
-  { accessorKey: 'name', header: 'Report Name' },
-  { accessorKey: 'model_name', header: 'Model' },
-  { id: 'paper', header: 'Paper Format' },
-  { id: 'status', header: 'Status' },
-  { id: 'actions', header: () => null },
-];
-
 function formatPaperSummary(pf?: PaperFormatConfig | null): string {
   const size = pf?.size ?? 'A4';
-  const orientation = pf?.landscape ? 'Landscape' : 'Portrait';
+  const orientation = pf?.landscape ? t('reportList.landscape') : t('reportList.portrait');
   return `${size} · ${orientation}`;
 }
 
@@ -203,7 +198,7 @@ async function loadInitial(): Promise<void> {
     models.value = modelsRes.models ?? [];
     reports.value = reportsRes.records ?? [];
   } catch (err: unknown) {
-    listError.value = err instanceof ApiError ? err.message : 'Unable to load report templates.';
+    listError.value = err instanceof ApiError ? err.message : t('reportList.loadFailed');
   } finally {
     listLoading.value = false;
   }
@@ -343,15 +338,15 @@ function buildSaveValues(): Record<string, unknown> {
 async function saveReport(silent = false): Promise<number | null> {
   saveError.value = null;
   if (!formName.value.trim()) {
-    saveError.value = 'Report name is required.';
+    saveError.value = t('reportList.nameRequired');
     return null;
   }
   if (!formModel.value) {
-    saveError.value = 'Target model is required.';
+    saveError.value = t('reportList.modelRequired');
     return null;
   }
   if (!formBodyHtml.value.trim()) {
-    saveError.value = 'HTML template body is required.';
+    saveError.value = t('reportList.bodyRequired');
     return null;
   }
 
@@ -363,7 +358,7 @@ async function saveReport(silent = false): Promise<number | null> {
       const createdId = res.ids[0] ?? null;
       editingId.value = createdId;
       if (!silent) {
-        toast.add({ title: 'Report template created', color: 'success' });
+        toast.add({ title: t('reportList.created'), color: 'success' });
       }
       await loadInitial();
       return createdId;
@@ -373,13 +368,13 @@ async function saveReport(silent = false): Promise<number | null> {
         values,
       });
       if (!silent) {
-        toast.add({ title: 'Report template saved', color: 'success' });
+        toast.add({ title: t('reportList.saved'), color: 'success' });
       }
       await loadInitial();
       return editingId.value;
     }
   } catch (err: unknown) {
-    saveError.value = err instanceof ApiError ? err.message : 'Unable to save report template.';
+    saveError.value = err instanceof ApiError ? err.message : t('reportList.saveFailed');
     return null;
   } finally {
     saving.value = false;
@@ -432,7 +427,7 @@ function buildPreviewDocument(bodyHtml: string, css?: string): string {
 async function handlePreviewHtml(): Promise<void> {
   previewError.value = null;
   if (!selectedSampleId.value) {
-    previewError.value = 'Select a sample record to render a preview.';
+    previewError.value = t('reportList.pickPreview');
     return;
   }
   const reportId = await saveReport(true);
@@ -446,12 +441,12 @@ async function handlePreviewHtml(): Promise<void> {
     });
     const rendered = res.result?.[0];
     if (!rendered) {
-      previewError.value = 'No preview output returned.';
+      previewError.value = t('reportList.noPreview');
       return;
     }
     previewHtml.value = buildPreviewDocument(rendered.content, rendered.css);
   } catch (err: unknown) {
-    previewError.value = err instanceof ApiError ? err.message : 'Unable to render HTML preview.';
+    previewError.value = err instanceof ApiError ? err.message : t('reportList.previewFailed');
   } finally {
     previewLoading.value = false;
   }
@@ -460,7 +455,7 @@ async function handlePreviewHtml(): Promise<void> {
 async function handleDownloadTestPdf(): Promise<void> {
   previewError.value = null;
   if (!selectedSampleId.value) {
-    previewError.value = 'Select a sample record to generate a test PDF.';
+    previewError.value = t('reportList.pickPdf');
     return;
   }
   const reportId = await saveReport(true);
@@ -487,7 +482,7 @@ async function handleDownloadTestPdf(): Promise<void> {
     link.download = `test-report-${reportId}-${selectedSampleId.value}.pdf`;
     link.click();
     URL.revokeObjectURL(url);
-    toast.add({ title: 'Test PDF downloaded', color: 'success' });
+    toast.add({ title: t('reportList.pdfDone'), color: 'success' });
   } catch (err: unknown) {
     previewError.value = t((err as { status?: number }).status === 503 ? 'reportDesign.busy' : 'screen.pdfFailed');
   } finally {
@@ -508,32 +503,54 @@ async function confirmDelete(): Promise<void> {
       closeEditor();
     }
     deleteTarget.value = null;
-    toast.add({ title: 'Report deleted', description: `${deletedName} was removed.`, color: 'success' });
+    toast.add({ title: t('reportList.deleted'), description: deletedName, color: 'success' });
     await loadInitial();
   } catch (err: unknown) {
-    deleteError.value = err instanceof ApiError ? err.message : 'Unable to delete report template.';
+    deleteError.value = err instanceof ApiError ? err.message : t('reportList.deleteFailed');
   } finally {
     deleteLoading.value = false;
   }
 }
+
+const modelLabel = (name: string): string => models.value.find((model) => model.name === name)?.description || name;
+
+const toggling = ref<number | null>(null);
+async function toggleActive(report: ReportRecord, active: boolean): Promise<void> {
+  toggling.value = report.id;
+  try {
+    await api.post('/model/ir.actions.report/write', { ids: [report.id], values: { active } });
+    report.active = active;
+    toast.add({ title: t(active ? 'reportList.switchedOn' : 'reportList.switchedOff'), color: 'success' });
+  } catch (err: unknown) {
+    toast.add({ title: err instanceof ApiError ? err.message : t('reportList.saveFailed'), color: 'error' });
+  } finally {
+    toggling.value = null;
+  }
+}
+
+/** Arranged documents open in the page designer; the code editor stays here for those who need it. */
+const reportMenu = (report: ReportRecord): DropdownMenuItem[][] => [
+  [{ label: t(report.design_source ? 'reportList.settings' : 'reportList.editCode'), icon: 'i-lucide-code', 'data-testid': 'report-code', onSelect: () => openEditEditor(report) }],
+  [{ label: t('reportList.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteTarget.value = report; } }],
+];
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 p-6 max-w-7xl mx-auto w-full">
+  <div class="flex flex-col gap-6 p-4 sm:p-6 mx-auto w-full" :class="editorOpen ? 'max-w-7xl' : 'max-w-5xl'">
     <!-- Header -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">
-          Report &amp; Print Designer
+          {{ t('reportList.title') }}
         </h1>
         <p class="text-sm text-muted">
-          Create and customize HTML/PDF print templates for any model with embedded Thai &amp; Latin fonts.
+          {{ t('reportList.subtitle') }}
         </p>
       </div>
       <div class="flex items-center gap-2">
         <UButton
           v-if="editorOpen"
-          label="Back to Templates"
+          :label="t('reportList.back')"
           icon="i-lucide-arrow-left"
           color="neutral"
           variant="outline"
@@ -542,7 +559,7 @@ async function confirmDelete(): Promise<void> {
         />
         <UButton
           v-if="!editorOpen"
-          label="New Report Template"
+          :label="t('reportList.newCode')"
           icon="i-lucide-plus"
           color="primary"
           size="sm"
@@ -559,108 +576,75 @@ async function confirmDelete(): Promise<void> {
         color="error"
         variant="subtle"
         icon="i-lucide-alert-circle"
-        title="Unable to load reports"
+        :title="t('reportList.loadFailedTitle')"
         :description="listError"
       >
         <template #actions>
-          <UButton label="Retry" size="xs" color="error" variant="outline" @click="loadInitial" />
+          <UButton :label="t('reportList.retry')" size="xs" color="error" variant="outline" @click="loadInitial" />
         </template>
       </UAlert>
 
-      <UCard>
-        <template #header>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <UInput
-              v-model="searchQuery"
-              icon="i-lucide-search"
-              placeholder="Search report name or model..."
-              class="w-full sm:w-72"
-              aria-label="Search report templates"
-            />
-            <span class="text-xs text-muted">
-              {{ filteredReports.length }} template{{ filteredReports.length === 1 ? '' : 's' }}
-            </span>
-          </div>
-        </template>
+      <UInput
+        v-if="reports.length"
+        v-model="searchQuery"
+        icon="i-lucide-search"
+        :placeholder="t('reportList.search')"
+        :aria-label="t('reportList.search')"
+        class="w-full sm:max-w-sm"
+      />
 
-        <div v-if="listLoading" class="py-12 text-center text-sm text-muted">
-          Loading report templates...
-        </div>
+      <div v-if="listLoading && !reports.length" class="space-y-2">
+        <USkeleton v-for="n in 4" :key="n" class="h-16 w-full" />
+      </div>
+      <p v-else-if="reports.length && !filteredReports.length" class="py-8 text-center text-sm text-muted">
+        {{ t('reportList.noMatch') }}
+      </p>
+      <UEmpty
+        v-else-if="!reports.length && !listError"
+        icon="i-lucide-file-text"
+        :title="t('reportList.emptyTitle')"
+        :description="t('reportList.emptyText')"
+      />
 
-        <UEmpty
-          v-else-if="filteredReports.length === 0"
-          icon="i-lucide-file-text"
-          title="No report templates yet"
-          description="Create your first HTML/PDF report template to enable printing on record forms."
-        >
-          <template #actions>
-            <UButton
-              label="New Report Template"
-              icon="i-lucide-plus"
-              color="primary"
-              @click="openCreateEditor"
-            />
-          </template>
-        </UEmpty>
-
-        <UTable v-else :data="filteredReports" :columns="reportColumns">
-          <template #name-cell="{ row }">
-            <button
-              type="button"
-              class="font-medium text-left hover:underline text-primary cursor-pointer"
-              @click="openEditEditor(row.original)"
-            >
-              {{ row.original.name }}
+      <ul v-else-if="filteredReports.length" class="divide-y divide-default overflow-hidden rounded-xl border border-default bg-default">
+        <li v-for="report in filteredReports" :key="report.id" class="relative flex items-center gap-3 p-4 hover:bg-elevated/50" :data-report="report.id">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <UIcon :name="report.design_source ? 'i-lucide-layout-template' : 'i-lucide-code'" class="size-5" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <!-- the whole row opens the document; the controls on the right sit above the link -->
+            <NuxtLink
+              v-if="report.design_source"
+              :to="`/studio/report-design/${report.id}`"
+              class="font-medium after:absolute after:inset-0"
+              data-testid="design-report-btn"
+            >{{ report.name }}</NuxtLink>
+            <button v-else type="button" class="font-medium text-left cursor-pointer after:absolute after:inset-0" @click="openEditEditor(report)">
+              {{ report.name }}
             </button>
-          </template>
-
-          <template #model_name-cell="{ row }">
-            <code class="text-xs px-1.5 py-0.5 rounded bg-elevated">{{ row.original.model_name }}</code>
-          </template>
-
-          <template #paper-cell="{ row }">
-            <UBadge :label="formatPaperSummary(row.original.paper_format)" color="neutral" variant="subtle" size="sm" />
-          </template>
-
-          <template #status-cell="{ row }">
-            <UBadge
-              :label="row.original.active === false ? 'Inactive' : 'Active'"
-              :color="row.original.active === false ? 'neutral' : 'success'"
-              variant="subtle"
-              size="sm"
+            <p class="text-xs text-muted">
+              {{ modelLabel(report.model_name) }} · {{ formatPaperSummary(report.paper_format) }}<template v-if="report.active === false"> · {{ t('reportList.off') }}</template>
+            </p>
+          </div>
+          <div class="relative z-10 flex shrink-0 items-center gap-1">
+            <USwitch
+              :model-value="report.active !== false"
+              :disabled="toggling !== null"
+              :aria-label="t('reportList.switchLabel', { name: report.name })"
+              @update:model-value="toggleActive(report, $event)"
             />
-          </template>
-
-          <template #actions-cell="{ row }">
-            <div class="flex items-center justify-end gap-1">
+            <UDropdownMenu :items="reportMenu(report)">
               <UButton
-                v-if="row.original.design_source"
-                :label="t('reportDesign.open')"
-                icon="i-lucide-layout-template"
-                size="xs"
-                :to="`/studio/report-design/${row.original.id}`"
-                data-testid="design-report-btn"
-              />
-              <UButton
-                label="Edit"
-                icon="i-lucide-pencil"
-                size="xs"
+                icon="i-lucide-ellipsis-vertical"
                 color="neutral"
                 variant="ghost"
-                @click="openEditEditor(row.original)"
+                :aria-label="t('reportList.more', { name: report.name })"
+                data-testid="report-menu"
               />
-              <UButton
-                icon="i-lucide-trash-2"
-                size="xs"
-                color="error"
-                variant="ghost"
-                :aria-label="`Delete ${row.original.name}`"
-                @click="deleteTarget = row.original"
-              />
-            </div>
-          </template>
-        </UTable>
-      </UCard>
+            </UDropdownMenu>
+          </div>
+        </li>
+      </ul>
     </template>
 
     <!-- Editor View -->
@@ -670,7 +654,7 @@ async function confirmDelete(): Promise<void> {
         color="error"
         variant="subtle"
         icon="i-lucide-alert-triangle"
-        title="Validation error"
+        :title="t('reportList.checkForm')"
         :description="saveError"
       />
       <UAlert
@@ -687,14 +671,14 @@ async function confirmDelete(): Promise<void> {
         <div class="lg:col-span-2 flex flex-col gap-5">
           <UCard>
             <template #header>
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-base font-semibold">
-                  {{ editingId === null ? 'New Report Template' : `Edit Report #${editingId}` }}
+                  {{ editingId === null ? t('reportList.newTitle') : t('reportList.editTitle', { id: editingId }) }}
                 </h2>
                 <div class="flex items-center gap-2">
-                  <USwitch v-model="formActive" label="Active" />
+                  <USwitch v-model="formActive" :label="t('reportList.active')" />
                   <UButton
-                    label="Save Template"
+                    :label="t('reportList.save')"
                     icon="i-lucide-save"
                     color="primary"
                     size="sm"
@@ -707,7 +691,7 @@ async function confirmDelete(): Promise<void> {
             </template>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <UFormField label="Report Name" required>
+              <UFormField :label="t('reportList.name')" required>
                 <UInput
                   v-model="formName"
                   placeholder="e.g. Tax Invoice / ใบกำกับภาษี"
@@ -715,13 +699,13 @@ async function confirmDelete(): Promise<void> {
                 />
               </UFormField>
 
-              <UFormField label="Target Model" required>
+              <UFormField :label="t('reportList.model')" required>
                 <USelect
                   v-model="formModel"
                   :items="modelOptions"
                   value-key="value"
                   label-key="label"
-                  placeholder="Select model"
+                  :placeholder="t('reportList.pickModel')"
                   class="w-full"
                 />
               </UFormField>
@@ -730,10 +714,10 @@ async function confirmDelete(): Promise<void> {
             <!-- Paper Format -->
             <div class="mt-5 pt-4 border-t border-default">
               <h3 class="text-sm font-medium mb-3">
-                Paper Format &amp; Margins (mm)
+                {{ t('reportList.paper') }}
               </h3>
               <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
-                <UFormField label="Paper Size" class="col-span-2">
+                <UFormField :label="t('reportList.size')" class="col-span-2">
                   <USelect
                     v-model="formPaperSize"
                     :items="PAPER_SIZES"
@@ -743,29 +727,29 @@ async function confirmDelete(): Promise<void> {
                   />
                 </UFormField>
 
-                <UFormField label="Top">
+                <UFormField :label="t('reportList.top')">
                   <UInput v-model.number="formMargins.top" type="number" min="0" max="40" class="w-full" />
                 </UFormField>
-                <UFormField label="Right">
+                <UFormField :label="t('reportList.right')">
                   <UInput v-model.number="formMargins.right" type="number" min="0" max="40" class="w-full" />
                 </UFormField>
-                <UFormField label="Bottom">
+                <UFormField :label="t('reportList.bottom')">
                   <UInput v-model.number="formMargins.bottom" type="number" min="0" max="40" class="w-full" />
                 </UFormField>
-                <UFormField label="Left">
+                <UFormField :label="t('reportList.left')">
                   <UInput v-model.number="formMargins.left" type="number" min="0" max="40" class="w-full" />
                 </UFormField>
               </div>
               <div class="mt-3">
-                <USwitch v-model="formLandscape" label="Landscape orientation" />
+                <USwitch v-model="formLandscape" :label="t('reportList.landscapeSwitch')" />
               </div>
             </div>
 
             <!-- Template Body -->
             <div class="mt-5 pt-4 border-t border-default flex flex-col gap-4">
               <UFormField
-                label="HTML Template Body"
-                description="Supports {{ field }}, {{ amount | money(currency_id) }}, {{ date | date }}, {% if %}, and {% for %}."
+                :label="t('reportList.body')"
+                :description="`${t('reportList.bodyHelp')} ${CODE_HELP}`"
                 required
               >
                 <UTextarea
@@ -779,8 +763,8 @@ async function confirmDelete(): Promise<void> {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <UFormField
-                  label="Header HTML (Optional)"
-                  description="Displayed at the top of every PDF page."
+                  :label="t('reportList.header')"
+                  :description="t('reportList.headerHelp')"
                 >
                   <UTextarea
                     v-model="formHeaderHtml"
@@ -792,8 +776,8 @@ async function confirmDelete(): Promise<void> {
                 </UFormField>
 
                 <UFormField
-                  label="Footer HTML (Optional)"
-                  description="Use <span class=&quot;pageNumber&quot;></span> and <span class=&quot;totalPages&quot;></span> for page numbers."
+                  :label="t('reportList.footer')"
+                  :description="t('reportList.footerHelp')"
                 >
                   <UTextarea
                     v-model="formFooterHtml"
@@ -812,7 +796,7 @@ async function confirmDelete(): Promise<void> {
             <template #header>
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-base font-semibold">
-                  Live Preview &amp; Test PDF
+                  {{ t('reportList.testTitle') }}
                 </h2>
                 <div class="flex flex-wrap items-center gap-2">
                   <USelect
@@ -821,12 +805,12 @@ async function confirmDelete(): Promise<void> {
                     value-key="value"
                     label-key="label"
                     :loading="samplesLoading"
-                    placeholder="Select sample record"
+                    :placeholder="t('reportList.pickSample')"
                     class="w-56"
                     size="sm"
                   />
                   <UButton
-                    label="Preview HTML"
+                    :label="t('reportList.preview')"
                     icon="i-lucide-eye"
                     color="neutral"
                     variant="outline"
@@ -837,7 +821,7 @@ async function confirmDelete(): Promise<void> {
                     @click="handlePreviewHtml"
                   />
                   <UButton
-                    label="Download Test PDF"
+                    :label="t('reportList.testPdf')"
                     icon="i-lucide-file-down"
                     color="primary"
                     variant="subtle"
@@ -861,7 +845,7 @@ async function confirmDelete(): Promise<void> {
             />
 
             <div v-if="sampleRecords.length === 0 && !samplesLoading" class="py-6 text-center text-sm text-muted">
-              No records exist for <code>{{ formModel }}</code> yet. Create a record first to preview this template.
+              {{ t('reportList.noRecords') }}
             </div>
 
             <iframe
@@ -873,7 +857,7 @@ async function confirmDelete(): Promise<void> {
             />
 
             <div v-else class="py-8 text-center text-sm text-muted">
-              Select a sample record and click <strong>Preview HTML</strong> to inspect the rendered output.
+              {{ t('reportList.previewHint') }}
             </div>
           </UCard>
         </div>
@@ -884,10 +868,10 @@ async function confirmDelete(): Promise<void> {
             <template #header>
               <div class="flex items-center justify-between">
                 <h2 class="text-sm font-semibold">
-                  Snippets &amp; Model Fields
+                  {{ t('reportList.fields') }}
                 </h2>
                 <UBadge
-                  :label="`Insert into: ${activeTarget}`"
+                  :label="t('reportList.insertInto', { part: t(({ body: 'reportList.partBody', header: 'reportList.partHeader', footer: 'reportList.partFooter' } as const)[activeTarget]) })"
                   color="primary"
                   variant="subtle"
                   size="xs"
@@ -898,7 +882,7 @@ async function confirmDelete(): Promise<void> {
             <div class="flex flex-col gap-3">
               <div class="flex flex-wrap gap-1.5">
                 <UButton
-                  label="Page X / Y"
+                  :label="t('reportList.pageXY')"
                   size="xs"
                   color="neutral"
                   variant="outline"
@@ -912,7 +896,7 @@ async function confirmDelete(): Promise<void> {
                   @click="insertSnippet('{% if true %}\n  <p>Condition met</p>\n{% endif %}')"
                 />
                 <UButton
-                  label="Table"
+                  :label="t('reportList.table')"
                   size="xs"
                   color="neutral"
                   variant="outline"
@@ -923,17 +907,17 @@ async function confirmDelete(): Promise<void> {
               <UInput
                 v-model="fieldSearch"
                 icon="i-lucide-search"
-                placeholder="Filter model fields..."
+                :placeholder="t('reportList.filterFields')"
                 size="sm"
-                aria-label="Filter model fields"
+                :aria-label="t('reportList.filterFields')"
               />
 
               <div v-if="fieldsLoading" class="py-4 text-center text-xs text-muted">
-                Loading fields...
+                {{ t('reportList.loadingFields') }}
               </div>
 
               <div v-else-if="filteredFields.length === 0" class="py-4 text-center text-xs text-muted">
-                No matching fields.
+                {{ t('reportList.noFields') }}
               </div>
 
               <div v-else class="max-h-[32rem] overflow-y-auto divide-y divide-default border border-default rounded">
@@ -967,11 +951,11 @@ async function confirmDelete(): Promise<void> {
         <UCard>
           <template #header>
             <h3 class="text-base font-semibold">
-              Delete Report Template
+              {{ t('reportList.deleteTitle') }}
             </h3>
           </template>
           <p class="text-sm">
-            Delete <strong>{{ deleteTarget?.name }}</strong>? Users will no longer be able to print this template from record forms.
+            {{ t('reportList.deleteText', { name: deleteTarget?.name ?? '' }) }}
           </p>
           <UAlert
             v-if="deleteError"
@@ -982,8 +966,8 @@ async function confirmDelete(): Promise<void> {
           />
           <template #footer>
             <div class="flex justify-end gap-2">
-              <UButton label="Cancel" color="neutral" variant="outline" @click="deleteTarget = null" />
-              <UButton label="Delete" color="error" :loading="deleteLoading" @click="confirmDelete" />
+              <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="deleteTarget = null" />
+              <UButton :label="t('reportList.delete')" color="error" :loading="deleteLoading" @click="confirmDelete" />
             </div>
           </template>
         </UCard>

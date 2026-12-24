@@ -139,7 +139,7 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
 
     // Return to list view and verify template is listed
     await page.getByRole('button', { name: 'Back to Templates' }).click();
-    await expect(page.locator('table tbody tr', { hasText: reportName })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-report]', { hasText: reportName })).toBeVisible({ timeout: 15_000 });
 
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
     expect(hydrationWarnings, `Unexpected hydration warnings: ${hydrationWarnings.join('; ')}`).toEqual([]);

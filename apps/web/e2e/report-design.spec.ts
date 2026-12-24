@@ -252,6 +252,19 @@ test.describe('Report designer', () => {
     await expect(page.getByTestId('design-report-btn').first()).toBeVisible();
   });
 
+  test('opens the page designer from the document name, on a phone too', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.goto('/studio/reports');
+    const row = page.locator(`[data-report="${reportId}"]`);
+    await expect(row).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(row.getByTestId('report-menu')).toBeInViewport();
+    await row.getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp(`/studio/report-design/${reportId}$`));
+    await expect(page.locator('[data-sheet]')).toBeVisible();
+  });
+
   test('fits a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
