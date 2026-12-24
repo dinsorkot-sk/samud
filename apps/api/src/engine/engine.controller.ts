@@ -1139,7 +1139,7 @@ export class EngineController {
     const report = pathRecordId.parse(id);
     const { recordId } = designSampleRequest.parse(body ?? {});
     const env = await this.designerEnv(caller);
-    return { ...await new ReportService(env).designSample(report, recordId), fontCss: loadEmbeddedFontCss(true) };
+    return { ...await new ReportService(env).designSample(report, recordId), fontCss: loadEmbeddedFontCss() };
   }
 
   /** The real PDF of a layout that is not saved. */

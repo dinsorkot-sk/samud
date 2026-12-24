@@ -37,14 +37,14 @@ export const REPORT_PDF_CSP = [
 
 const LATIN_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212,U+2215';
 const FONT_FILES = [
-  { file: 'Sarabun-Regular.woff2', weight: 400, range: '' },
-  { file: 'Sarabun-Bold.woff2', weight: 700, range: '' },
+  { file: 'IBMPlexSansThai-Regular.woff2', weight: 400, range: '' },
+  { file: 'IBMPlexSansThai-Bold.woff2', weight: 700, range: '' },
   // the files above only hold Thai; without these, digits and English would fall back to whatever font the server has
-  { file: 'Sarabun-Latin-Regular.woff2', weight: 400, range: LATIN_RANGE },
-  { file: 'Sarabun-Latin-Bold.woff2', weight: 700, range: LATIN_RANGE },
+  { file: 'IBMPlexSansThai-Latin-Regular.woff2', weight: 400, range: LATIN_RANGE },
+  { file: 'IBMPlexSansThai-Latin-Bold.woff2', weight: 700, range: LATIN_RANGE },
 ] as const;
 
-const cachedFontFaceCss = new Map<boolean, string>();
+let cachedFontFaceCss: string | undefined;
 
 function resolveFontsDir(): string | null {
   const candidates = [
@@ -54,34 +54,31 @@ function resolveFontsDir(): string | null {
     resolve(process.cwd(), 'apps/api/assets/fonts'),
   ];
   for (const dir of candidates) {
-    if (existsSync(join(dir, 'Sarabun-Regular.woff2'))) {
+    if (existsSync(join(dir, 'IBMPlexSansThai-Regular.woff2'))) {
       return dir;
     }
   }
   return null;
 }
 
-/** `latin`: also embed digits and English (arranged reports); other reports keep the look they always had. */
-export function loadEmbeddedFontCss(latin = false): string {
-  const cached = cachedFontFaceCss.get(latin);
-  if (cached !== undefined) return cached;
+export function loadEmbeddedFontCss(): string {
+  if (cachedFontFaceCss !== undefined) return cachedFontFaceCss;
   const dir = resolveFontsDir();
   if (!dir) {
-    cachedFontFaceCss.set(latin, '');
+    cachedFontFaceCss = '';
     return '';
   }
   const rules: string[] = [];
   for (const { file, weight, range } of FONT_FILES) {
-    if (range && !latin) continue;
     const filePath = join(dir, file);
     if (!existsSync(filePath)) continue;
     const base64 = readFileSync(filePath).toString('base64');
     rules.push(
-      `@font-face{font-family:'Sarabun';font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${base64}) format('woff2');${range ? `unicode-range:${range};` : ''}}`,
+      `@font-face{font-family:'IBM Plex Sans Thai';font-style:normal;font-weight:${weight};src:url(data:font/woff2;base64,${base64}) format('woff2');${range ? `unicode-range:${range};` : ''}}`,
     );
   }
   const css = rules.join('');
-  cachedFontFaceCss.set(latin, css);
+  cachedFontFaceCss = css;
   return css;
 }
 
@@ -107,13 +104,13 @@ export class ReportPdfService implements OnModuleDestroy {
 
   buildDocumentHtml(html: string, css = ''): string {
     if (css.includes('<')) throw new InternalServerErrorException('PDF styles are invalid');
-    const fontCss = loadEmbeddedFontCss(css !== '');
+    const fontCss = loadEmbeddedFontCss();
     return (
       '<!doctype html><html><head><meta charset="utf-8">' +
       `<meta http-equiv="Content-Security-Policy" content="${REPORT_PDF_CSP}">` +
       '<style>' +
       fontCss +
-      "html{font-family:'Sarabun',Arial,sans-serif;line-height:1.5}" +
+      "html{font-family:'IBM Plex Sans Thai',Arial,sans-serif;line-height:1.5}" +
       'body{overflow-wrap:anywhere;margin:0}' +
       'table{border-collapse:collapse;width:100%}' +
       'th,td{padding:4px 6px;vertical-align:top}' +
@@ -125,11 +122,11 @@ export class ReportPdfService implements OnModuleDestroy {
     );
   }
 
-  buildChromeTemplate(chromeHtml?: string, latin = false): string {
+  buildChromeTemplate(chromeHtml?: string): string {
     if (!chromeHtml || !chromeHtml.trim()) return '<span></span>';
-    const fontCss = loadEmbeddedFontCss(latin);
+    const fontCss = loadEmbeddedFontCss();
     return (
-      `<style>${fontCss}.nx-pdf-chrome{width:100%;font-family:'Sarabun',Arial,sans-serif;font-size:9px;color:#475569;padding:0 12mm;box-sizing:border-box}</style>` +
+      `<style>${fontCss}.nx-pdf-chrome{width:100%;font-family:'IBM Plex Sans Thai',Arial,sans-serif;font-size:9px;color:#475569;padding:0 12mm;box-sizing:border-box}</style>` +
       `<div class="nx-pdf-chrome">${chromeHtml}</div>`
     );
   }
@@ -172,8 +169,8 @@ export class ReportPdfService implements OnModuleDestroy {
         ...(hasChrome
           ? {
               displayHeaderFooter: true,
-              headerTemplate: this.buildChromeTemplate(headerHtml, Boolean(css)),
-              footerTemplate: this.buildChromeTemplate(footerHtml, Boolean(css)),
+              headerTemplate: this.buildChromeTemplate(headerHtml),
+              footerTemplate: this.buildChromeTemplate(footerHtml),
             }
           : {}),
       }), 'PDF generation timed out');

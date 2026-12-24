@@ -173,25 +173,25 @@ describe('PDF reports through the API', () => {
     expect(response.bytes.length).toBeGreaterThan(100);
   }, 30_000);
 
-  it('embeds Sarabun WOFF2 @font-face, enforces data-only font/img CSP, and formats header/footer chrome', () => {
+  it('embeds IBM Plex Sans Thai WOFF2 @font-face, enforces data-only font/img CSP, and formats header/footer chrome', () => {
     expect(REPORT_PDF_CSP).toContain("default-src 'none'");
     expect(REPORT_PDF_CSP).toContain('font-src data:');
     expect(REPORT_PDF_CSP).toContain('img-src data:');
     expect(REPORT_PDF_CSP).toContain("connect-src 'none'");
 
     const fontCss = loadEmbeddedFontCss();
-    expect(fontCss).toContain("font-family:'Sarabun'");
+    expect(fontCss).toContain("font-family:'IBM Plex Sans Thai'");
     expect(fontCss).toContain('font-weight:400');
     expect(fontCss).toContain('font-weight:700');
     expect(fontCss).toContain('data:font/woff2;base64,');
-    // digits and English are embedded for arranged reports only: older reports keep their look
-    expect(fontCss).not.toContain('unicode-range');
-    expect(loadEmbeddedFontCss(true)).toContain('unicode-range');
+    // Thai and Latin, regular and bold: digits must not fall back to a font of the server
+    expect(fontCss.match(/@font-face/g)).toHaveLength(4);
+    expect(fontCss.match(/unicode-range/g)).toHaveLength(2);
 
     const pdfService = new ReportPdfService();
     const docHtml = pdfService.buildDocumentHtml('<h1>ใบกำกับภาษี</h1>');
     expect(docHtml).toContain(`content="${REPORT_PDF_CSP}"`);
-    expect(docHtml).toContain("font-family:'Sarabun',Arial,sans-serif");
+    expect(docHtml).toContain("font-family:'IBM Plex Sans Thai',Arial,sans-serif");
     expect(docHtml).toContain('data:font/woff2;base64,');
     expect(docHtml).toContain('<h1>ใบกำกับภาษี</h1>');
 

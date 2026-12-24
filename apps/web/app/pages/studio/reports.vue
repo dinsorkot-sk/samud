@@ -422,7 +422,7 @@ function buildPreviewDocument(bodyHtml: string, css?: string): string {
     ? `<footer style="font-size:11px;color:#475569;border-top:1px solid #e2e8f0;padding-top:6px;margin-top:16px;">${formFooterHtml.value}</footer>`
     : '';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-    body{font-family:'Sarabun',Arial,sans-serif;line-height:1.5;margin:16px;color:#0f172a;background:#fff}
+    body{font-family:'IBM Plex Sans Thai',Arial,sans-serif;line-height:1.5;margin:16px;color:#0f172a;background:#fff}
     table{border-collapse:collapse;width:100%;margin:8px 0}
     th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;vertical-align:top}
     th{background:#f8fafc}

@@ -481,7 +481,7 @@ export function designQr(payload: string): string | null {
 
 /** Shared by the PDF and the designer's canvas, so both look the same. */
 export const DESIGN_CSS = [
-  ".rd{--rd-c:#1d5fd1;font-family:'Sarabun',Arial,sans-serif;font-size:14px;line-height:1.5;color:#1b2432;overflow-wrap:anywhere}",
+  ".rd{--rd-c:#1d5fd1;font-family:'IBM Plex Sans Thai',Arial,sans-serif;font-size:14px;line-height:1.5;color:#1b2432;overflow-wrap:anywhere}",
   '.rd.rd-A5{font-size:12px}',
   '.rd *{box-sizing:border-box}',
   '.rd b,.rd strong{font-weight:700}',
