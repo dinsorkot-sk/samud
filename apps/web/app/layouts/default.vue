@@ -50,13 +50,19 @@ const footerColumns = computed<FooterColumn[]>(() => [
 
       <template #right>
         <LocaleSwitcher />
-        <UColorModeButton />
-        <UButton :label="t('common.signIn')" to="/login" color="neutral" variant="ghost" />
-        <UButton :label="t('common.signUp')" to="/signup" color="primary" />
+        <!-- phones have no room for these beside the name: they are in the menu -->
+        <UColorModeButton class="hidden sm:inline-flex" />
+        <UButton :label="t('common.signIn')" to="/login" color="neutral" variant="ghost" class="max-[359px]:hidden" />
+        <UButton :label="t('common.signUp')" to="/signup" color="primary" class="hidden sm:inline-flex" />
       </template>
 
       <template #body>
         <UNavigationMenu :items="navItems" orientation="vertical" class="-mx-2.5" />
+        <div class="mt-4 flex items-center gap-2 sm:hidden">
+          <UButton :label="t('common.signIn')" to="/login" color="neutral" variant="outline" block class="flex-1" />
+          <UButton :label="t('common.signUp')" to="/signup" color="primary" block class="flex-1" />
+          <UColorModeButton />
+        </div>
       </template>
     </UHeader>
 

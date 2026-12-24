@@ -104,7 +104,7 @@ const ctaLinks = computed<ButtonProps[]>(() => [
 <template>
   <div>
     <div class="relative overflow-hidden border-b border-muted">
-      <AsciiMatrixBg density="medium" align="right" />
+      <AsciiMatrixBg density="medium" align="right" class="hidden sm:block" />
 
       <UPageHero
         orientation="horizontal"

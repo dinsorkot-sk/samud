@@ -30,9 +30,14 @@ function resolvePath(obj: Record<string, unknown>, path: string): string | undef
   return typeof current === 'string' ? current : undefined;
 }
 
+/** Call in a setup context: on the server the browser's languages come from the request. */
+export function defaultLocale(): SupportedLocale {
+  return visitorLocale(import.meta.server ? useRequestHeaders(['accept-language'])['accept-language'] : navigator.languages);
+}
+
 export function useI18n() {
   const localeCookie = useCookie<SupportedLocale>('samud_locale', {
-    default: () => 'en',
+    default: defaultLocale,
     sameSite: 'lax',
   });
 

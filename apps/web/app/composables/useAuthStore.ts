@@ -43,7 +43,7 @@ export function useAuthStore() {
   const me = useState<MeResponse | null>('samud_me', () => null);
   // created here, in the setup context: composables cannot be called after an await (fetchMe)
   const localeChosen = useCookie<boolean>('samud_locale_chosen', { default: () => false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
-  const localeCookie = useCookie<string>('samud_locale', { default: () => 'en', sameSite: 'lax' });
+  const localeCookie = useCookie<string>('samud_locale', { default: defaultLocale, sameSite: 'lax' });
   const menus = useState<MenuNode[]>('samud_menus', () => []);
   const suspended = useState<boolean>('samud_tenant_suspended', () => false);
 

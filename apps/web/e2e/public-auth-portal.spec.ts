@@ -2,11 +2,29 @@ import { expect, test } from '@playwright/test';
 import { injectAuthSession, mockSseBus, signupTenantViaApi } from './helpers/samud';
 
 test.describe('Public Pages', () => {
+  test('a first visit follows the browser language and the phone header does not overlap', async ({ browser, baseURL }) => {
+    for (const [locale, signIn] of [['th-TH', 'เข้าสู่ระบบ'], ['en-US', 'Sign in']] as const) {
+      for (const width of [320, 390]) {
+        const context = await browser.newContext({ baseURL, locale, viewport: { width, height: 844 } });
+        const page = await context.newPage();
+        await page.goto('/', { waitUntil: 'networkidle' });
+        const header = page.getByRole('banner');
+        const name = await header.getByText('SAMUD ERP', { exact: true }).boundingBox();
+        const language = await header.getByRole('button', { name: 'Switch language' }).boundingBox();
+        expect(name!.x + name!.width).toBeLessThanOrEqual(language!.x);
+        await header.getByRole('button').last().click();
+        await expect(page.getByRole('dialog').getByRole('link', { name: signIn, exact: true }).last()).toBeVisible();
+        await context.close();
+      }
+    }
+  });
+
   test('renders Landing (/), Pricing (/pricing), Docs (/docs, /docs/build-module), and Updates (/updates)', async ({ page }) => {
     // 1. Landing page (/)
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page).toHaveTitle(/SAMUD ERP/);
-    await expect(page.getByRole('link', { name: /View Pricing/i }).first()).toBeVisible();
+    // the test browser asks for Thai, so a first visit is in Thai
+    await expect(page.getByRole('link', { name: 'ดูแพ็กเกจและราคา' })).toBeVisible();
 
     // 2. Pricing (/pricing) — Starter, Pro, Enterprise
     await page.goto('/pricing', { waitUntil: 'networkidle' });
