@@ -1,5 +1,5 @@
 import { ValidationError, type Env } from '../contracts/index.js';
-import { assertSystem, tenantDriver } from './common.js';
+import { assertSystem, ensureServiceTables, tenantDriver } from './common.js';
 
 const MODULE_RE = /^[a-z][a-z0-9_]{0,99}$/;
 const NAME_RE = /^[a-z0-9][a-z0-9_.-]{0,199}$/;
@@ -33,6 +33,12 @@ export class ExternalIdService {
              ON CONFLICT (module, name) DO UPDATE SET model = EXCLUDED.model, res_id = EXCLUDED.res_id, noupdate = EXCLUDED.noupdate`,
       params: [module, name, model, resId, noupdate],
     });
+    if (model === 'ir.automation') {
+      await ensureServiceTables(this.env);
+      await tenantDriver(this.env).query({
+        text: `UPDATE nx_automation a SET system = true FROM ir_automation r WHERE r.key = a.key AND r.id = $1`, params: [resId],
+      });
+    }
   }
 }
 

@@ -3,12 +3,14 @@ import { userTimeZone } from '../base/lang.js';
 import { userSecurity } from '../security/access.js';
 import { EnvImpl, SUPERUSER_ID } from '../orm/env.js';
 import {
-  assertReadable, assertSystem, assertWritable, ensureServiceTables, nonNegativeInt, positiveInt, requireKey, requireModel, tenantDriver,
+  COMPANY_RULE_PREFIX, assertReadable, assertSystem, assertWritable, ensureServiceTables, nonNegativeInt, positiveInt, requireKey, requireModel, tenantDriver,
 } from './common.js';
 import { ServerActionService, lockActionReferences, postMessage } from './actions.js';
 import { runTimeAutomations } from './automation.js';
+import { recordAutomationFailure, recordAutomationSuccess } from './automation-log.js';
+import './text-template.js';
 
-export { ensureServiceTables } from './common.js';
+export { COMPANY_RULE_PREFIX, COMPANY_RULE_TIME_ZONE, ensureServiceTables } from './common.js';
 export {
   ServerActionService, ButtonService, postMessage,
   type ServerActionDef, type ServerActionType, type ServerActionRunOptions, type ServerActionLimits, type ButtonDef, type ButtonCall,
@@ -17,11 +19,30 @@ export { SequenceService, interpolateSequence, SEQUENCE_PLACEHOLDERS, type Seque
 export {
   ConfigParameterService, DefaultService, importServiceConfigRecords, storedDefaults, type DefaultScope, type DefaultScopeOptions,
 } from './config.js';
+export {
+  AUTOMATION_HISTORY_DAYS, allowSystemRuleChange, flushAutomationHistory, purgeAutomationHistory,
+} from './automation-log.js';
+export { fillText, MAX_TEXT_TEMPLATE } from './text-template.js';
 export { AutomationRuleService, MAX_AUTOMATION_DEPTH, type AutomationRuleDef, type AutomationTrigger } from './automation.js';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /** Built-in job bodies that need no application handler. */
+async function runJobAction(env: Env, key: string, action: string): Promise<void> {
+  const service = new ServerActionService(env);
+  if (!key.startsWith(COMPANY_RULE_PREFIX)) { await service.run(action); return; }
+  const run = { rule: key, model: null, ids: [], system: false };
+  try {
+    await env.transaction(async () => {
+      await service.run(action);
+      await recordAutomationSuccess(env as EnvImpl, run);
+    });
+  } catch (error) {
+    recordAutomationFailure(env as EnvImpl, run, error);
+    throw error;
+  }
+}
+
 export type ScheduledBuiltin = 'automation.on_time';
 
 export interface ScheduledJob {
@@ -95,7 +116,10 @@ export class SchedulerService {
     await ensureCronLastRunColumn(this.env);
     const rows = await tenantDriver(this.env).query<ClaimedJob>({
       text: `WITH due AS (SELECT id FROM nx_scheduled_job WHERE enabled AND next_run <= $1 ORDER BY next_run, id LIMIT $2 FOR UPDATE SKIP LOCKED)
-        UPDATE nx_scheduled_job j SET next_run = $1::timestamptz + (j.interval_ms * interval '1 millisecond'), last_run = $1, last_error = NULL, updated_at=now()
+        UPDATE nx_scheduled_job j SET next_run = CASE WHEN j.interval_ms >= 86400000
+            -- daily and weekly jobs keep their time of day instead of drifting by the scheduler's delay
+            THEN j.next_run + ((floor(extract(epoch FROM ($1::timestamptz - j.next_run)) * 1000 / j.interval_ms) + 1) * j.interval_ms) * interval '1 millisecond'
+            ELSE $1::timestamptz + (j.interval_ms * interval '1 millisecond') END, last_run = $1, last_error = NULL, updated_at=now()
         FROM due WHERE j.id=due.id RETURNING j.id, j.key`,
       params: [now, limit],
     });
@@ -136,7 +160,7 @@ export class SchedulerService {
     });
     try {
       if (config.builtin === 'automation.on_time') await runTimeAutomations(execEnv, now);
-      else await new ServerActionService(execEnv).run(config.action!);
+      else await runJobAction(execEnv, key, config.action!);
       return { key, ok: true, error: null };
     } catch (error) {
       await this.recordFailure(key, error);
@@ -164,7 +188,7 @@ export class SchedulerService {
           // time automations commit per rule page (one failing rule must not undo the others);
           // a server action is atomic on its own (ServerActionService.run is transactional)
           if (config.builtin === 'automation.on_time') await runTimeAutomations(env, now);
-          else await new ServerActionService(env).run(config.action!);
+          else await runJobAction(env, job.key, config.action!);
           completed.push(job.key);
         } catch (error) {
           await this.recordFailure(job.key, error);

@@ -107,7 +107,7 @@ describe('base manifest', () => {
     expect(baseModule.models!.map((m) => m.name)).toContain('ir.lifecycle');
     expect(configAccess.filter((a) => a.model === 'ir.lifecycle').map((a) => a.group)).toEqual(['base.group_system']);
     expect(baseModule.menus!.find((m) => m.xmlId === 'menu_lifecycles')?.parent).toBe('menu_technical');
-    expect(baseModule.version).toBe('1.6.0');
+    expect(baseModule.version).toBe('1.7.0');
   });
 
   it('cannot be targeted by access rights or record rules', async () => {

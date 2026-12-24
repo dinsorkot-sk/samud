@@ -63,5 +63,14 @@ missing for Studio administration and testing:
   business, pack, or domain logic in `packages/engine`.
 - **Multi-tenant & driver parity**: All queries run strictly against the caller's tenant driver and
   use standard PostgreSQL SQL compatible with both PGlite and PostgreSQL.
-- **Studio UI**: Studio Automation (`/studio/automation`) can inspect job/rule health and trigger
+- **Studio UI**: The advanced automation page (`/studio/automation/advanced`) can inspect job/rule health and trigger
   jobs on demand using only the generic `/api/model/*` endpoints.
+
+## Addendum: rules made in Studio
+
+- Rules a company makes itself have keys starting with `company_`. They count days in the company's time
+  zone (default `Asia/Bangkok`); rules of packs keep counting UTC days.
+- A date rule never catches up on what came due while the rule, or the job that looks at date rules, was off.
+- In a company date rule a record that fails is logged and passed over once. A pack rule still rolls the page back.
+- Known limit: daily and weekly routines repeat on a fixed interval, so in a time zone with daylight saving
+  they shift by an hour when the clock changes. Thailand has none.

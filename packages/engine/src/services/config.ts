@@ -6,7 +6,8 @@ import { EnvImpl, SUPERUSER_ID, recordHooks, setDefaultsProvider, setRecordHooks
 import { userSecurity } from '../security/access.js';
 import { securityRecordsAfterWrite, securityRecordsBeforeUnlink } from '../security/records.js';
 import { assertSystem, ensureServiceTables, requireKey, tenantDriver } from './common.js';
-import { AutomationRuleService, type AutomationTrigger } from './automation.js';
+import { AutomationRuleService, restartCompanyDateRules, type AutomationTrigger } from './automation.js';
+import { guardSystemRules } from './automation-log.js';
 import { SchedulerService } from './index.js';
 import {
   ButtonService, ServerActionService, removeButtonDefinitions, removeServerActionDefinitions, type ServerActionType,
@@ -273,6 +274,9 @@ export async function checkCronRecords(records: Recordset, useNextcall: boolean)
     params: [[...records.ids]],
   });
   await ensureServiceTables(env);
+  const [dateRules] = await tenantDriver(env).query<{ on: boolean }>({
+    text: `SELECT EXISTS (SELECT 1 FROM nx_scheduled_job WHERE builtin='automation.on_time' AND enabled) AS on`, params: [],
+  });
   for (const row of rows) {
     requireKey(row.key, 'job key');
     const unit = UNIT_MS[row.interval_type];
@@ -290,6 +294,8 @@ export async function checkCronRecords(records: Recordset, useNextcall: boolean)
       ...(row.user_id !== null ? { userId: Number(row.user_id) } : {}),
     });
   }
+  // date rules were not looked at until now, from whichever page the job was switched on
+  if (!dateRules?.on && rows.some((row) => row.active && row.builtin === 'automation.on_time')) await restartCompanyDateRules(env);
 }
 
 function toDateOrNull(v: Date | string | null | undefined): Date | null {
@@ -700,6 +706,7 @@ if (!previous) throw new Error('Automation record hooks must be installed before
 setRecordHooks({
   afterCreate: async (env, model, ids) => { await previous?.afterCreate(env, model, ids); },
   beforeWrite: async (env, model, ids, vals) => {
+    if (model === 'ir.automation') await guardSystemRules(env, ids, vals);
     if (model === 'ir.match.rule') await matchingBeforeMutation(env, ids, vals);
     for (const field of IMMUTABLE[model] ?? []) {
       if (!(field in vals)) continue;
@@ -725,6 +732,7 @@ setRecordHooks({
     await securityRecordsAfterWrite(env, model, vals);
   },
   beforeUnlink: async (env, model, ids) => {
+    if (model === 'ir.automation') await guardSystemRules(env, ids);
     if (model === 'ir.match.rule') await matchingBeforeMutation(env, ids);
     await previous?.beforeUnlink(env, model, ids);
     await removeRuntime(env, model, ids);

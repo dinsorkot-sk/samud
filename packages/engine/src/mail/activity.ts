@@ -2,7 +2,7 @@ import { AccessError, ValidationError, type Domain, type Env, type Recordset } f
 import { withUserContext } from '../base/lang.js';
 import type { EnvImpl } from '../orm/env.js';
 import { checkRecordRules } from '../security/access.js';
-import { assertReadable, assertWritable, positiveInt, requireModel } from '../services/common.js';
+import { assertAnnotatable, assertReadable, assertWritable, positiveInt, requireModel } from '../services/common.js';
 import { BusService, userChannel } from '../bus/service.js';
 import { createMessage, mailInstalled, resolveSubtype, xmlRef } from './message.js';
 import { escapeHtml, sanitizeHtml } from './sanitize.js';
@@ -94,7 +94,7 @@ export async function checkActivityDocument(records: Recordset): Promise<void> {
     if (!(await records.env.sudo().withContext({ activeTest: false }).model(model).search([['id', '=', resId]])).ids.length) {
       throw new ValidationError('The activity document does not exist');
     }
-    if (!records.env.su) await assertWritable(records.env, model, resId);
+    if (!records.env.su) await assertAnnotatable(records.env, model, resId);
   }
 }
 
@@ -189,8 +189,9 @@ export class ActivityService {
 
   /**
    * Mark activities done: needs write access to the activity (assignee, creator or admin by the
-   * activity record rules) and read access to its document. Posts a "done" message on the document,
-   * schedules the chained next activity type, then deletes the activity. Returns the posted message ids.
+   * activity record rules). Posts a "done" message on the document, schedules the chained next activity
+   * type, then deletes the activity. Returns the posted message ids. Without read access to the document
+   * only the assignee may finish the activity, and nothing is posted on the document.
    */
   async done(activityIds: number[], feedback?: string): Promise<number[]> {
     requireMail(this.env);
@@ -210,12 +211,19 @@ export class ActivityService {
       for (const row of rows) {
         const model = row.res_model as string;
         const resId = row.res_id as number;
-        await assertReadable(env, model, resId);
+        let readable = true;
+        try {
+          await assertReadable(env, model, resId);
+        } catch (error) {
+          // an automation can assign work about a document its assignee may not open; it must not stay on their list forever
+          if (!(error instanceof AccessError) || row.user_id !== env.uid) throw error;
+          readable = false;
+        }
         const typeId = row.activity_type_id as number | null;
         const [type] = typeId ? await su.model('mail.activity.type').browse(typeId).read(['name', 'next_type_id']) : [undefined];
         const title = escapeHtml(String(type?.name ?? 'Activity')) + (row.summary ? `: ${escapeHtml(String(row.summary))}` : '');
         const body = `<p>${title} done</p>${feedback ? `<p>${escapeHtml(feedback)}</p>` : ''}${row.note ? `<div>${String(row.note)}</div>` : ''}`;
-        messages.push(await createMessage(env, { model, resId, body, messageType: 'notification', subtypeId: subtype }));
+        if (readable) messages.push(await createMessage(env, { model, resId, body, messageType: 'notification', subtypeId: subtype }));
         const next = type?.next_type_id as number | null | undefined;
         if (next) {
           const [nextType] = await su.model('mail.activity.type').browse(next).read(['delay_count', 'delay_unit', 'default_user_id', 'summary']);

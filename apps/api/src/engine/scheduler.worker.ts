@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
-import { deliverWebhooks, SchedulerService, SUPERUSER_ID, vacuumTransientModels } from '@samud/engine';
+import { deliverWebhooks, purgeAutomationHistory, SchedulerService, SUPERUSER_ID, vacuumTransientModels } from '@samud/engine';
 import { purgeFieldLocations } from './field/field.service';
 import { EngineService } from './engine.service';
 import { loadWebhookSenders, type WebhookSenders } from './webhook-delivery';
@@ -74,6 +74,7 @@ export class SchedulerWorker implements OnApplicationBootstrap, OnModuleDestroy 
         const day = tickTime.toISOString().slice(0, 10);
         if (!this.stopped && this.locationsPurged.get(tenant) !== day) {
           await purgeFieldLocations(handle.driver, handle.env({ uid: SUPERUSER_ID }));
+          await purgeAutomationHistory(handle.env({ uid: SUPERUSER_ID }));
           this.locationsPurged.set(tenant, day);
         }
         const senders = this.webhookSenders.get(tenant);

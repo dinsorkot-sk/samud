@@ -107,7 +107,7 @@ const entries: ChangelogEntry[] = [
     },
     highlights: [
       'Report & Print Designer (/studio/reports): ออกแบบเทมเพลต PDF แบบกำหนดหัว/ท้ายกระดาษ (header_html / footer_html), พรีวิวสดจากข้อมูลจริง และฝังฟอนต์ภาษาไทย Sarabun WOFF2 ออฟไลน์แบบปลอดภัยภายใต้ CSP data-only',
-      'Automation Studio (/studio/automation): จัดการ Scheduled Actions (ir.cron) พร้อมปุ่ม Run Now (ir.cron.run_now) และติดตามสถานะ last_run / last_error, Automated Rules (ir.automation) ทั้ง 6 triggers และ Server Actions (ir.actions.server) ทั้ง 13 ประเภท',
+      'Automation Studio (/studio/automation/advanced): จัดการ Scheduled Actions (ir.cron) พร้อมปุ่ม Run Now (ir.cron.run_now) และติดตามสถานะ last_run / last_error, Automated Rules (ir.automation) ทั้ง 6 triggers และ Server Actions (ir.actions.server) ทั้ง 13 ประเภท',
       'XLSX Export & Column-Mapping Import: ส่งออกข้อมูลเป็น Excel (.xlsx) พร้อมป้องกัน formula injection และนำเข้า CSV/XLSX พร้อมพรีวิวแถวตัวอย่างและจับคู่คอลัมน์ก่อน Dry-Run/Commit',
       'Integrations Console (/admin/integrations): จัดการ Incoming Webhooks, Outgoing Webhooks (HMAC) และ REST API Keys ครบในหน้าเดียวสำหรับผู้ดูแลระบบ',
       'Thai e-Tax Invoice Connector (ETDA v2.0): เพิ่ม endpoint /api/connectors/etax/invoice/:id/validate และ /xml สำหรับตรวจสอบเลขผู้เสียภาษี 13 หลัก/รหัสสาขา 5 หลัก และสร้าง XML มาตรฐานกรมสรรพากร (388/81/80) ใน apps/api โดยไม่ปนตรรกะธุรกิจใน engine',

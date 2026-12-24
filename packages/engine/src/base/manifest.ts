@@ -19,7 +19,7 @@ const readOnly = { read: true, write: false, create: false, unlink: false };
  */
 export const baseModule: ModuleManifest = {
   name: 'base',
-  version: '1.6.0',
+  version: '1.7.0',
   summary: 'Companies, users, groups, access control, partners, currencies, countries and languages',
   depends: [],
   models: [...securityModels, ...configModels, ...currencyModels, ...countryModels, ...langModels, ...partnerModels, ...mailModels, ...reportModels],

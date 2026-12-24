@@ -72,7 +72,7 @@ test.describe('Authenticated Studio & Dynamic Workspace', () => {
       await page.goto(`/app/${encodeURIComponent(ACTION_XML_ID)}`);
     } else {
       await page.goto('/app');
-      const firstActionLink = page.locator('a[href^="/app/"]:not([href="/app/pos"]):not([href="/app/reconciliation"])').first();
+      const firstActionLink = page.locator('a[href^="/app/"]:not([href="/app/pos"]):not([href="/app/reconciliation"]):not([href="/app/todos"])').first();
       await expect(firstActionLink).toBeVisible();
       await firstActionLink.click();
     }

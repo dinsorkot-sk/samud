@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AccessError, applyPatches, assertSlug, compileDomain, menuSlug, SLUG_RE, ConcurrencyError, ConfigParameterService, EngineError, EnvImpl, ExternalIdService, MetadataStore, ModelRegistry, ModuleService, parseExpression, PgDriver, RecordsetImpl, parseSelector, resolveModels, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type MetadataWriter, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode, type ViewPatch } from '@samud/engine';
+import { AccessError, allowSystemRuleChange, applyPatches, assertSlug, compileDomain, menuSlug, SLUG_RE, ConcurrencyError, ConfigParameterService, EngineError, EnvImpl, ExternalIdService, MetadataStore, ModelRegistry, ModuleService, parseExpression, PgDriver, RecordsetImpl, parseSelector, resolveModels, validateViews, ValidationError, VIEW_TYPES, type Domain, type Env, type MetadataWriter, type Registry, type ResolvedModel, type SqlDriver, type TenantHandle, type ViewNode, type ViewPatch } from '@samud/engine';
 import { z } from 'zod';
 import { loadEngineConfig } from './config';
 import { assertStudioTarget, createStudioField, createStudioModel, modelName, studioExpressions, studioField, studioModel, studioRecName } from './studio-ops';
@@ -400,7 +400,7 @@ export class PacksService {
     this.applyLocks.set(key, current);
     await previous;
     try {
-      if (!(handle.driver instanceof PgDriver)) return await this.applyLocked(handle, freshEnv, pack, params);
+      if (!(handle.driver instanceof PgDriver)) return await allowSystemRuleChange(() => this.applyLocked(handle, freshEnv, pack, params));
       const [{ database }] = await handle.driver.query<{ database: string }>({ text: 'SELECT current_database() AS database', params: [] });
       const pgUrl = loadEngineConfig().pgUrl;
       if (!pgUrl) throw new EngineError('PostgreSQL pack lock requires the tenant server configuration');
@@ -420,7 +420,7 @@ export class PacksService {
           // Another worker may have committed schema steps while this worker waited.
           await handle.registry.reload();
           const assertLocked = async () => { await tx.query({ text: 'SELECT 1', params: [] }); };
-          return await this.applyLocked(handle, freshEnv, pack, params, assertLocked);
+          return await allowSystemRuleChange(() => this.applyLocked(handle, freshEnv, pack, params, assertLocked));
         });
       } finally {
         await lock.close();

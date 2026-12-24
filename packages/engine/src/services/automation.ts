@@ -1,8 +1,11 @@
 import { ValidationError, type Domain, type Env } from '../contracts/index.js';
 import { setRecordHooks, type EnvImpl, type RecordHooks } from '../orm/env.js';
-import { assertSystem, ensureServiceTables, requireKey, tenantDriver } from './common.js';
+import { userTimeZone } from '../base/lang.js';
+import { localClock } from '../orm/clock.js';
+import { assertSystem, COMPANY_RULE_PREFIX, COMPANY_RULE_TIME_ZONE, ensureServiceTables, requireKey, tenantDriver } from './common.js';
 import { ServerActionService, lockActionReferences } from './actions.js';
 import { isElevationBlocked } from '../security/records.js';
+import { isRetryable, recordAutomationFailure, recordAutomationSuccess } from './automation-log.js';
 
 /** Odoo base_automation triggers. */
 export type AutomationTrigger = 'on_create' | 'on_write' | 'on_create_or_write' | 'on_unlink' | 'on_change_fields' | 'on_time';
@@ -31,7 +34,8 @@ export interface AutomationRuleDef {
   enabled?: boolean;
 }
 
-const SAME_SCHEDULE = `(nx_automation.model,nx_automation.trigger,nx_automation.date_field,nx_automation.delay_minutes)
+const KEEP_WATERMARK = `nx_automation.last_run IS NOT NULL AND (nx_automation.enabled OR NOT EXCLUDED.enabled)
+  AND (nx_automation.model,nx_automation.trigger,nx_automation.date_field,nx_automation.delay_minutes)
   IS NOT DISTINCT FROM (EXCLUDED.model,EXCLUDED.trigger,EXCLUDED.date_field,EXCLUDED.delay_minutes)`;
 
 const TRIGGERS = new Set<AutomationTrigger>(['on_create', 'on_write', 'on_create_or_write', 'on_unlink', 'on_change_fields', 'on_time']);
@@ -46,7 +50,14 @@ interface RuleRow {
   key: string; model: string; trigger: AutomationTrigger; trigger_fields: string[]; filter_pre: Domain | null; filter: Domain | null;
   action: string; date_field: string | null; delay_minutes: number; last_run: Date | null; last_id?: number | string | null; last_value?: string | null;
   run_as: 'caller' | 'system'; elevated_models: string[] | null;
+  /** belongs to a starter pack */
+  system: boolean;
+  /** the tenant already has the history table */
+  logged: boolean;
 }
+
+/** Read through to_jsonb: a tenant whose service tables were not upgraded yet has no such column. */
+const RULE_STATE = `COALESCE((to_jsonb(a)->>'system')::boolean, false) AS system, to_regclass('nx_automation_run') IS NOT NULL AS logged`;
 
 /** Data-driven automation rules. Definitions are admin-only; actions run with the triggering user's rights. */
 export class AutomationRuleService {
@@ -106,15 +117,15 @@ export class AutomationRuleService {
     await ensureServiceTables(this.env);
     await tenantDriver(this.env).query({
       // Time rules start from "now": enabling one never replays history. The watermark survives a
-      // re-definition unless what it measures (model, trigger, date field, delay) changed.
+      // re-definition unless what it measures (model, trigger, date field, delay) changed or the rule was off.
       text: `INSERT INTO nx_automation(key,model,trigger,trigger_fields,filter_pre,filter,action,date_field,delay_minutes,enabled,last_run,run_as,elevated_models)
         VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,$10,$11,$12,$13::jsonb)
         ON CONFLICT(key) DO UPDATE SET model=EXCLUDED.model,trigger=EXCLUDED.trigger,trigger_fields=EXCLUDED.trigger_fields,
           filter_pre=EXCLUDED.filter_pre,filter=EXCLUDED.filter,action=EXCLUDED.action,date_field=EXCLUDED.date_field,
           delay_minutes=EXCLUDED.delay_minutes,enabled=EXCLUDED.enabled,run_as=EXCLUDED.run_as,elevated_models=EXCLUDED.elevated_models,
-          last_run=CASE WHEN ${SAME_SCHEDULE} AND nx_automation.last_run IS NOT NULL THEN nx_automation.last_run ELSE EXCLUDED.last_run END,
-          last_id=CASE WHEN ${SAME_SCHEDULE} AND nx_automation.last_run IS NOT NULL THEN nx_automation.last_id ELSE NULL END,
-          last_value=CASE WHEN ${SAME_SCHEDULE} AND nx_automation.last_run IS NOT NULL THEN nx_automation.last_value ELSE NULL END`,
+          last_run=CASE WHEN ${KEEP_WATERMARK} THEN nx_automation.last_run ELSE EXCLUDED.last_run END,
+          last_id=CASE WHEN ${KEEP_WATERMARK} THEN nx_automation.last_id ELSE NULL END,
+          last_value=CASE WHEN ${KEEP_WATERMARK} THEN nx_automation.last_value ELSE NULL END`,
       params: [
         def.key, def.model, def.trigger, fields, def.filterPre ? JSON.stringify(def.filterPre) : null,
         def.filter ? JSON.stringify(def.filter) : null, def.action, def.dateField ?? null, delay, def.enabled ?? true,
@@ -131,19 +142,29 @@ export class AutomationRuleService {
   }
 }
 
+/** The job that looks at date rules was off: what came due meanwhile is not caught up by company rules. Admin-only. */
+export async function restartCompanyDateRules(env: Env, now = new Date()): Promise<void> {
+  await assertSystem(env);
+  await tenantDriver(env).query({
+    text: `UPDATE nx_automation SET last_run=$1, last_value=NULL, last_id=NULL WHERE trigger='on_time' AND starts_with(key, $2)`,
+    params: [now, COMPANY_RULE_PREFIX],
+  });
+}
+
 /**
  * Runs due `on_time` rules as `env`'s user. A record fires once, when date + delay passes: each rule keeps
  * a watermark (last_run, plus last_id as tie-breaker inside a partly processed instant). Records are
  * searched with the job user's own rights, so records it cannot see are skipped instead of failing the
- * batch. Every page commits on its own; a failing rule records last_error and the others still run.
+ * batch. Every page commits on its own. In a company rule a record that fails is logged and passed over;
+ * any other failing rule records last_error, and the rules after it still run.
  * Must not be wrapped in an outer transaction. Internal: the scheduler calls it for admin-configured jobs.
  */
 export async function runTimeAutomations(env: Env, now: Date): Promise<number> {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new ValidationError('Invalid time');
   await ensureServiceTables(env);
   const rules = await tenantDriver(env).query<RuleRow>({
-    text: `SELECT key,model,trigger,trigger_fields,filter_pre,filter,action,date_field,delay_minutes,last_run,last_id,last_value,run_as,elevated_models
-      FROM nx_automation WHERE enabled AND trigger='on_time' ORDER BY id`, params: [],
+    text: `SELECT key,model,trigger,trigger_fields,filter_pre,filter,action,date_field,delay_minutes,last_run,last_id,last_value,run_as,elevated_models,${RULE_STATE}
+      FROM nx_automation a WHERE enabled AND trigger='on_time' ORDER BY id`, params: [],
   });
   let fired = 0;
   const failed: string[] = [];
@@ -168,9 +189,18 @@ async function runTimeRule(env: EnvImpl, rule: RuleRow, now: Date): Promise<numb
   if (!field) return 0;
   const dateField = rule.date_field;
   const delayMs = rule.delay_minutes * 60_000;
+  const company = rule.key.startsWith(COMPANY_RULE_PREFIX);
+  // a day begins at local midnight for company rules; the rules of packs keep counting UTC days
+  const localDays = company && field.type === 'date';
+  let clock: Env = env;
+  if (localDays && !(typeof env.context.tz === 'string' && env.context.tz)) {
+    const own = registry.get('res.users').fields.has('tz') ? await userTimeZone(env) : undefined;
+    clock = env.withContext({ tz: own ?? COMPANY_RULE_TIME_ZONE });
+  }
   const toValue = (d: Date): string => {
-    const iso = new Date(d.getTime() - delayMs).toISOString();
-    return field.type === 'date' ? iso.slice(0, 10) : iso;
+    const at = new Date(d.getTime() - delayMs);
+    if (field.type !== 'date') return at.toISOString();
+    return localDays ? localClock(clock, at).today : at.toISOString().slice(0, 10);
   };
   const table = registry.get(rule.model).table;
   // Two watermark forms: after a drained run, `last_run` (a "now" instant, compared as date + delay);
@@ -181,24 +211,53 @@ async function runTimeRule(env: EnvImpl, rule: RuleRow, now: Date): Promise<numb
   let lastId = rule.last_id === null || rule.last_id === undefined ? null : Number(rule.last_id);
   const actor = env.withAutomation(rule.key);
   let processed = 0;
+  const run = { rule: rule.key, model: rule.model, system: rule.system };
+  /** The exact stored dates, read before the action can change them. */
+  const datesOf = async (ids: readonly number[]): Promise<Map<number, string>> => new Map((await tenantDriver(env).query<{ id: number | string; v: string }>({
+    text: `SELECT id, "${dateField}"::text AS v FROM "${table}" WHERE id = ANY($1)`, params: [[...ids]],
+  })).map((row) => [Number(row.id), row.v]));
+  const passed = (value: string, id: number) => tenantDriver(env).query({
+    text: `UPDATE nx_automation SET last_value=$2, last_id=$3 WHERE key=$1`, params: [rule.key, value, id],
+  });
+  /** One bad record must not hold back the others: each runs on its own, and what fails is logged and passed. */
+  const oneByOne = async (ids: readonly number[], dates: Map<number, string>): Promise<void> => {
+    const done: number[] = [];
+    const failures = new Map<string, { error: unknown; ids: number[] }>();
+    try {
+      for (const id of ids) {
+        const date = dates.get(id)!;
+        try {
+          await env.transaction(async () => { await act(env, rule, [id]); await passed(date, id); });
+          done.push(id);
+        } catch (error) {
+          if (isRetryable(error)) throw error;
+          await passed(date, id);
+          const message = error instanceof Error ? error.message : '';
+          const same = failures.get(message);
+          if (same) same.ids.push(id); else failures.set(message, { error, ids: [id] });
+        }
+      }
+    } finally {
+      if (rule.logged) {
+        if (done.length) await recordAutomationSuccess(env, { ...run, ids: done });
+        for (const failure of failures.values()) recordAutomationFailure(env, { ...run, ids: failure.ids }, failure.error);
+      }
+    }
+  };
   for (let page = 0; page < MAX_TIME_PAGES; page++) {
     const window: Domain = lastValue !== null && lastId !== null
       ? ['|', [dateField, '>', lastValue], '&', [dateField, '=', lastValue], ['id', '>', lastId]]
       : [[dateField, '>', toValue(lastRun)]];
     const domain: Domain = [[dateField, '<=', toValue(now)], ...window, ...(rule.filter ?? [])];
-    const drained = await env.transaction(async () => {
-      const due = await actor.model(rule.model).search(domain, { limit: TIME_BATCH, order: `${dateField} asc, id asc` });
-      if (due.ids.length) await new ServerActionService(await ruleEnv(env, rule, due.ids)).run(rule.action, { model: rule.model, ids: [...due.ids] });
-      processed += due.ids.length;
-      const full = due.ids.length >= TIME_BATCH;
+    let ids: number[] = [];
+    let dates = new Map<number, string>();
+    const finish = async (): Promise<boolean> => {
+      processed += ids.length;
+      const full = ids.length >= TIME_BATCH;
       if (full) {
-        const last = due.ids[due.ids.length - 1]!;
-        const [row] = await tenantDriver(env).query<{ v: string }>({
-          text: `SELECT "${dateField}"::text AS v FROM "${table}" WHERE id = $1`, params: [last],
-        });
-        lastValue = row!.v;
-        lastId = last;
-        await tenantDriver(env).query({ text: `UPDATE nx_automation SET last_value=$2, last_id=$3 WHERE key=$1`, params: [rule.key, lastValue, lastId] });
+        lastId = ids.at(-1)!;
+        lastValue = dates.get(lastId)!;
+        await passed(lastValue, lastId);
       } else {
         lastValue = null;
         lastId = null;
@@ -207,7 +266,24 @@ async function runTimeRule(env: EnvImpl, rule: RuleRow, now: Date): Promise<numb
         });
       }
       return !full;
-    });
+    };
+    let failed = false;
+    let drained = false;
+    try {
+      drained = await env.transaction(async () => {
+        ids = [...(await actor.model(rule.model).search(domain, { limit: TIME_BATCH, order: `${dateField} asc, id asc` })).ids];
+        dates = await datesOf(ids);
+        if (company) {
+          try { await act(env, rule, ids); } catch (error) { failed = true; throw error; }
+          if (ids.length && rule.logged) await recordAutomationSuccess(env, { ...run, ids });
+        } else await fire(env, rule, ids);
+        return finish();
+      });
+    } catch (error) {
+      if (!failed || isRetryable(error)) throw error;
+      await oneByOne(ids, dates);
+      drained = await finish();
+    }
     if (drained) break;
   }
   return processed;
@@ -221,8 +297,8 @@ async function rulesFor(env: EnvImpl, model: string, triggers: AutomationTrigger
   const [table] = await env.db.query<{ ok: boolean }>({ text: `SELECT to_regclass('nx_automation') IS NOT NULL AS ok`, params: [] });
   if (!table?.ok) return [];
   const rows = await env.db.query<RuleRow>({
-    text: `SELECT key,model,trigger,trigger_fields,filter_pre,filter,action,date_field,delay_minutes,last_run,run_as,elevated_models
-      FROM nx_automation WHERE enabled AND model=$1 AND trigger = ANY($2) ORDER BY id`,
+    text: `SELECT key,model,trigger,trigger_fields,filter_pre,filter,action,date_field,delay_minutes,last_run,run_as,elevated_models,${RULE_STATE}
+      FROM nx_automation a WHERE enabled AND model=$1 AND trigger = ANY($2) ORDER BY id`,
     params: [model, triggers],
   });
   // a rule never re-triggers itself (directly or through other rules) within its own run
@@ -263,9 +339,21 @@ async function ruleEnv(env: EnvImpl, rule: RuleRow, ids: readonly number[]): Pro
   return scoped.withElevatedModels(new Set(elevatedModels));
 }
 
+async function act(env: EnvImpl, rule: RuleRow, ids: readonly number[]): Promise<void> {
+  if (ids.length) await new ServerActionService(await ruleEnv(env, rule, ids)).run(rule.action, { model: rule.model, ids });
+}
+
 async function fire(env: EnvImpl, rule: RuleRow, ids: readonly number[]): Promise<void> {
   if (!ids.length) return;
-  await new ServerActionService(await ruleEnv(env, rule, ids)).run(rule.action, { model: rule.model, ids });
+  const run = { rule: rule.key, model: rule.model, ids, system: rule.system };
+  try {
+    await act(env, rule, ids);
+  } catch (error) {
+    if (rule.logged) recordAutomationFailure(env, run, error);
+    throw error;
+  }
+  // system rules run on nearly every save: only what they stopped is worth a line
+  if (rule.logged && !rule.system) await recordAutomationSuccess(env, run);
 }
 
 interface PendingWrite { rule: RuleRow; ids: number[]; before?: Map<number, string> }

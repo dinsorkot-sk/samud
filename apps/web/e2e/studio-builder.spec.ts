@@ -287,7 +287,7 @@ test.describe('No-Code Studio Builder', () => {
     await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 15_000 });
   });
 
-  test('Studio Pack Marketplace: list all 16 built-in packs, verify JSON export preview, and apply a pack from UI', async ({
+  test('Studio Pack Marketplace: list all 17 built-in packs, verify JSON export preview, and apply a pack from UI', async ({
     page,
     request,
   }) => {
@@ -300,7 +300,7 @@ test.describe('No-Code Studio Builder', () => {
     await page.goto('/studio/marketplace');
     await expect(page.getByRole('heading', { name: 'Pack Marketplace' })).toBeVisible({ timeout: 15_000 });
 
-    // Verify all 16 built-in packs are listed
+    // Verify all 17 built-in packs are listed
     const expectedPacks = [
       'th_accounting',
       'th_product',
@@ -318,6 +318,7 @@ test.describe('No-Code Studio Builder', () => {
       'th_marketing',
       'th_wholesale_delivery',
       'th_wholesale_delivery_demo',
+      'th_field_tracking',
     ];
     await expect(page.getByText(`${expectedPacks.length} available`)).toBeVisible({ timeout: 15_000 });
     for (const packName of expectedPacks) {

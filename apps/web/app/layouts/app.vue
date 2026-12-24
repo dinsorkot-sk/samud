@@ -226,6 +226,7 @@ const workspaceNavItems = computed<NavigationMenuItem[]>(() => {
       label: t('appShell.workspace'),
       type: 'label',
     },
+    { label: t('sidebar.todos'), icon: 'i-lucide-list-checks', to: '/app/todos' },
     ...mapped,
     ...(hasPackMenu('th_pos') ? [posItem] : []),
     ...(hasPackMenu('th_ecommerce') ? [shopItem] : []),

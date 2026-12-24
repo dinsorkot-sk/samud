@@ -25,6 +25,21 @@ export async function assertWritable(env: Env, model: string, recordId: number):
   }
 }
 
+/** Keys of rules made in the rule editor. Its scheduled actions (`ir.cron`) appear in the automation history. */
+export const COMPANY_RULE_PREFIX = 'company_';
+/** The clock of company rules while neither the user nor the company has a time zone. */
+export const COMPANY_RULE_TIME_ZONE = 'Asia/Bangkok';
+
+/**
+ * Leaving a note or a to-do on a document: needs write access, except inside a rule an administrator made in the rule
+ * editor. That rule runs as whoever saved the document (often someone who may only read it), and refusing the note
+ * would undo their save.
+ */
+export async function assertAnnotatable(env: Env, model: string, recordId: number): Promise<void> {
+  const rule = (env as Env & { automationStack?: readonly string[] }).automationStack?.at(-1);
+  await (rule?.startsWith(COMPANY_RULE_PREFIX) ? assertReadable : assertWritable)(env, model, recordId);
+}
+
 /** Configuration changes require superuser or base.group_system. */
 export async function assertSystem(env: Env): Promise<void> {
   if (env.su) return;
@@ -54,7 +69,7 @@ export function tenantDriver(env: Env): SqlDriver {
 }
 
 /** Bump whenever createServiceTables changes, so existing tenants re-run the (idempotent) DDL. */
-export const SERVICE_SCHEMA_VERSION = 9;
+export const SERVICE_SCHEMA_VERSION = 10;
 
 /**
  * Creates the tenant-local persistence used by the optional engine services. One catalog query per call:
@@ -139,6 +154,22 @@ async function createServiceTables(driver: SqlDriver): Promise<void> {
   await driver.query({ text: `ALTER TABLE nx_automation ADD COLUMN IF NOT EXISTS run_as TEXT NOT NULL DEFAULT 'caller' CHECK (run_as IN ('caller','system'))`, params: [] });
   await driver.query({ text: `ALTER TABLE nx_automation ADD COLUMN IF NOT EXISTS elevated_models JSONB`, params: [] });
   await driver.query({ text: `CREATE INDEX IF NOT EXISTS nx_automation_model_idx ON nx_automation(model, trigger)`, params: [] });
+  // system: the rule belongs to a starter pack (set when the pack binds its external id)
+  await driver.query({ text: `ALTER TABLE nx_automation ADD COLUMN IF NOT EXISTS system BOOLEAN NOT NULL DEFAULT false`, params: [] });
+  await driver.query({ text: `DO $$ BEGIN
+    IF to_regclass('ir_automation') IS NOT NULL AND to_regclass('nx_model_data') IS NOT NULL THEN
+      UPDATE nx_automation a SET system = true FROM ir_automation r
+        JOIN nx_model_data d ON d.model = 'ir.automation' AND d.res_id = r.id AND d.module LIKE 'pack\\_%'
+        WHERE r.key = a.key AND NOT a.system;
+    END IF; END $$`, params: [] });
+  await driver.query({ text: `
+    CREATE TABLE IF NOT EXISTS nx_automation_run (
+      id BIGSERIAL PRIMARY KEY, rule TEXT NOT NULL, model TEXT, record_ids JSONB NOT NULL DEFAULT '[]', record_count INTEGER NOT NULL DEFAULT 0,
+      ok BOOLEAN NOT NULL, error TEXT, uid INTEGER, system BOOLEAN NOT NULL DEFAULT false, times INTEGER NOT NULL DEFAULT 1,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`, params: [] });
+  await driver.query({ text: `CREATE INDEX IF NOT EXISTS nx_automation_run_rule_idx ON nx_automation_run(rule, created_at DESC, id DESC)`, params: [] });
+  await driver.query({ text: `CREATE INDEX IF NOT EXISTS nx_automation_run_time_idx ON nx_automation_run(created_at DESC, id DESC)`, params: [] });
   await driver.query({ text: `
     CREATE TABLE IF NOT EXISTS nx_button (
       id BIGSERIAL PRIMARY KEY, model TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('action','object')),

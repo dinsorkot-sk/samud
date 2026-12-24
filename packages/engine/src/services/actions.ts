@@ -10,7 +10,7 @@ import { textToHtml } from '../mail/sanitize.js';
 import { MailTemplateService } from '../mail/template.js';
 import type { PdfRenderer, ReportFormat } from '../report/service.js';
 import {
-  assertSystem, assertWritable, ensureServiceTables, positiveInt, requireKey, requireModel, tenantDriver,
+  assertAnnotatable, assertSystem, ensureServiceTables, positiveInt, requireKey, requireModel, tenantDriver,
 } from './common.js';
 import { ExternalIdService } from './external-ids.js';
 import { TransitionService } from '../policy/transition.js';
@@ -578,7 +578,7 @@ export async function postMessage(env: Env, model: string, recordId: number, mes
   if (message.length > 100_000) throw new ValidationError('Chatter message is too long');
   requireModel(model);
   positiveInt(recordId, 'record id');
-  await assertWritable(env, model, recordId);
+  await assertAnnotatable(env, model, recordId);
   if (mailInstalled(env)) {
     // mail module installed: a real chatter message (plain text, escaped) instead of the audit log, with
     // the same semantics as MailThreadService.post (the author follows the document). The returned id is

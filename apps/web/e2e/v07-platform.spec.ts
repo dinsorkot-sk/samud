@@ -145,7 +145,7 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     expect(hydrationWarnings, `Unexpected hydration warnings: ${hydrationWarnings.join('; ')}`).toEqual([]);
   });
 
-  test('/studio/automation: inspect Scheduled Actions, create server action & cron job, click Run Now, verify Automated Rules tab', async ({
+  test('/studio/automation/advanced: inspect Scheduled Actions, create server action & cron job, click Run Now, verify Automated Rules tab', async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -153,7 +153,7 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     const hydrationWarnings = trackHydrationWarnings(page);
 
     await injectAuthSession(page, tenant.accessToken, { companyId: tenant.companyId });
-    await page.goto('/studio/automation');
+    await page.goto('/studio/automation/advanced');
     await waitForHydration(page);
 
     await expect(page.getByRole('heading', { name: 'Studio Automation' })).toBeVisible({ timeout: 15_000 });
@@ -329,7 +329,7 @@ test.describe('v0.7 Platform Features: Report Designer, Automation Studio, Integ
     await expect(page.getByRole('link', { name: 'Integrations' })).toBeHidden();
 
     // 2. Verify /studio/reports, /studio/automation, /admin/integrations return 403
-    const protectedRoutes = ['/studio/reports', '/studio/automation', '/admin/integrations'];
+    const protectedRoutes = ['/studio/reports', '/studio/automation', '/studio/automation/advanced', '/admin/integrations'];
     for (const routePath of protectedRoutes) {
       const response = await page.goto(routePath);
       const status = response?.status() ?? 200;
